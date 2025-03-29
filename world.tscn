@@ -1,10 +1,11 @@
-[gd_scene load_steps=9 format=3 uid="uid://cb3oc6lk06l4b"]
+[gd_scene load_steps=10 format=3 uid="uid://cb3oc6lk06l4b"]
 
 [ext_resource type="PackedScene" uid="uid://bfk1k0ijfkxfk" path="res://scenes/world/statics/road_block.tscn" id="1_aqk2v"]
 [ext_resource type="PackedScene" uid="uid://b6es758caq47" path="res://scenes/world/statics/grass_block.tscn" id="2_036b0"]
 [ext_resource type="PackedScene" uid="uid://c8s713fcv2ee6" path="res://scenes/world/statics/fence_block.tscn" id="3_dwbse"]
 [ext_resource type="PackedScene" uid="uid://dap82bqq6di2t" path="res://scenes/world/workstations/stand_basic.tscn" id="4_pkg7o"]
 [ext_resource type="PackedScene" uid="uid://d337ay5e2ca5t" path="res://scenes/logic/SpawnPoint.tscn" id="5_036b0"]
+[ext_resource type="PackedScene" uid="uid://cpqf76efurvgn" path="res://scenes/logic/Waypoint.tscn" id="6_gbfbk"]
 [ext_resource type="Script" uid="uid://rmbrohdck05i" path="res://scripts/GameManager.cs" id="6_pkg7o"]
 [ext_resource type="PackedScene" uid="uid://dxetry241v03r" path="res://scenes/characters/customer.tscn" id="7_gbfbk"]
 [ext_resource type="PackedScene" uid="uid://dg4bkqq3piwar" path="res://scenes/debugging/waypoints_debug_drawer.tscn" id="9_ioo17"]
@@ -360,6 +361,26 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 4)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 1)
 
 [node name="Waypoints" type="Node" parent="World/Logic"]
+
+[node name="WayPoint" parent="World/Logic/Waypoints" instance=ExtResource("6_gbfbk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1)
+Reach = 5.0
+
+[node name="WayPoint2" parent="World/Logic/Waypoints" instance=ExtResource("6_gbfbk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 1)
+Reach = 3.0
+
+[node name="WayPoint5" parent="World/Logic/Waypoints" instance=ExtResource("6_gbfbk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 1)
+Reach = 3.0
+
+[node name="WayPoint3" parent="World/Logic/Waypoints" instance=ExtResource("6_gbfbk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 4)
+Reach = 1.2
+
+[node name="WayPoint4" parent="World/Logic/Waypoints" instance=ExtResource("6_gbfbk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 1)
+Reach = 1.2
 
 [node name="Runtime" type="Node" parent="."]
 

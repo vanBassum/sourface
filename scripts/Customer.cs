@@ -2,19 +2,26 @@ using Godot;
 using System;
 using System.Collections.Generic;
 
+
+
 public partial class Customer : CharacterBody3D
 {
     private const float Speed = 2.5f;
-    private Vector3 _targetPosition;
     private CustomerState currentState;
 
     // Set externally during spawn
     public SpawnPoint SpawnOrigin { get; set; }
     public List<SpawnPoint> AllSpawnPoints { get; set; }
+    public WaypointContainer waypoints;
+
 
     public override void _Ready()
     {
-        ChangeState(new Customer_IdleState());
+        Node root = Engine.IsEditorHint() ? GetTree().EditedSceneRoot : GetTree().Root;
+        waypoints = new ( NodeHelper.FindNodesRecurively<Waypoint>(root));
+
+        // Start by moving to the closest waypoint
+        ChangeState(new Customer_MoveToClosestWaypointState());
     }
 
     public override void _PhysicsProcess(double delta)
@@ -28,22 +35,15 @@ public partial class Customer : CharacterBody3D
         currentState.Enter(this);
     }
 
-    public void SetTarget(Vector3 pos)
+    public bool StepTowards(Vector3 target, double delta)
     {
-        _targetPosition = pos;
-    }
-
-    public bool MoveTowardsTarget(double delta)
-    {
-        var dir = _targetPosition - GlobalTransform.Origin;
+        var dir = target - GlobalTransform.Origin;
         dir.Y = 0;
-
         if (dir.Length() < 0.1f)
         {
             Velocity = Vector3.Zero;
             return true;
         }
-
         dir = dir.Normalized();
         Velocity = dir * Speed;
         MoveAndSlide();
@@ -52,10 +52,10 @@ public partial class Customer : CharacterBody3D
 
     public Vector3 GetStallPosition()
     {
-        // TODO: Replace with real stall logic
-        return new Vector3(0, 0, 0);
+        return new Vector3(0, 0, 0); // todo, replace with stall
     }
-
+       
+    // Returns a random exit spawn point.
     public SpawnPoint GetRandomExit()
     {
         if (AllSpawnPoints == null || AllSpawnPoints.Count <= 1)
@@ -66,7 +66,6 @@ public partial class Customer : CharacterBody3D
 
         var rand = new RandomNumberGenerator();
         rand.Randomize();
-
         return candidates[rand.RandiRange(0, candidates.Count - 1)];
     }
 
@@ -78,67 +77,115 @@ public abstract class CustomerState
     public virtual void PhysicsProcess(Customer customer, double delta) { }
 }
 
-public class Customer_IdleState : CustomerState
-{
-    public override void Enter(Customer customer)
-    {
-        GD.Print("Customer: Idle → MoveToStall");
-        customer.ChangeState(new Customer_MoveToStallState());
-    }
-}
 
-public class Customer_MoveToStallState : CustomerState
+public class Customer_IdleState : CustomerState
 {
     private Vector3 target;
 
     public override void Enter(Customer customer)
     {
-        target = customer.GetStallPosition(); // Implement this in Customer.cs
-        customer.SetTarget(target);
+
     }
 
     public override void PhysicsProcess(Customer customer, double delta)
     {
-        if (customer.MoveTowardsTarget(delta))
+
+    }
+}
+
+
+public class Customer_MoveToClosestWaypointState : CustomerState
+{
+    private Waypoint targetWaypoint;
+
+    public override void Enter(Customer customer)
+    {
+        targetWaypoint = customer.waypoints.GetClosestWaypoint(customer.GlobalTransform.Origin);
+    }
+
+    public override void PhysicsProcess(Customer customer, double delta)
+    {
+        if(targetWaypoint == null)
+            return;
+
+        if (customer.StepTowards(targetWaypoint.GlobalTransform.Origin , delta))
+            customer.ChangeState(new Customer_MoveToStallWaypointState());  
+    }
+}
+
+public class Customer_MoveToStallWaypointState : CustomerState
+{   
+    int routeStep = 0;
+    private List<Waypoint> route;
+
+    public override void Enter(Customer customer)
+    {
+        Waypoint firstWayPoint = customer.waypoints.GetClosestWaypoint(customer.GlobalTransform.Origin);
+        Waypoint lastWayPoint = customer.waypoints.GetClosestWaypoint(customer.GetStallPosition());
+        route = customer.waypoints.GetPath(firstWayPoint, lastWayPoint);
+    }
+
+    public override void PhysicsProcess(Customer customer, double delta)
+    {
+        if(routeStep >= route.Count)
         {
             customer.ChangeState(new Customer_WaitForDrinkState());
+            return;
+        }
+
+        Waypoint step = route[routeStep];
+
+        if (customer.StepTowards(step.GlobalTransform.Origin, delta))
+        {
+            routeStep++;
         }
     }
 }
 
+
 public class Customer_WaitForDrinkState : CustomerState
 {
-    private double timer = 2.0;
+    private double timer = 2.0; // Wait for 2 seconds
 
     public override void PhysicsProcess(Customer customer, double delta)
     {
         timer -= delta;
         if (timer <= 0)
         {
-            customer.ChangeState(new Customer_MoveToExitState());
+            customer.ChangeState(new Customer_MoveToExitWaypointState());
         }
     }
 }
 
-public class Customer_MoveToExitState : CustomerState
+
+public class Customer_MoveToExitWaypointState : CustomerState
 {
-    private Vector3 target;
+    int routeStep = 0;
+    private List<Waypoint> route;
 
     public override void Enter(Customer customer)
     {
-        target = customer.GetRandomExit().GlobalTransform.Origin; // Random spawn point
-        customer.SetTarget(target);
+        SpawnPoint target = customer.GetRandomExit();
+        Waypoint firstWayPoint = customer.waypoints.GetClosestWaypoint(customer.GlobalTransform.Origin);
+        Waypoint lastWayPoint = customer.waypoints.GetClosestWaypoint(target.GlobalTransform.Origin);
+        route = customer.waypoints.GetPath(firstWayPoint, lastWayPoint);
     }
 
     public override void PhysicsProcess(Customer customer, double delta)
     {
-        if (customer.MoveTowardsTarget(delta))
+        if(routeStep >= route.Count)
         {
             GD.Print("Customer: Exited");
             customer.QueueFree();
+            return;
+        }
+
+        Waypoint step = route[routeStep];
+
+        if (customer.StepTowards(step.GlobalTransform.Origin, delta))
+        {
+            routeStep++;
         }
     }
 }
-
-
 

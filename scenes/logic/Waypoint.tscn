@@ -9,6 +9,7 @@ albedo_color = Color(1, 0, 1, 1)
 
 [node name="WayPoint" type="Node3D"]
 script = ExtResource("1_78en2")
+Reach = 1.2
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
 transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0)
