@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3 uid="uid://bfk1k0ijfkxfk"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_lg0fo"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nogst"]
+albedo_color = Color(0.655866, 0.669234, 0.626518, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jh4sk"]
+
+[node name="Road_block" type="StaticBody3D"]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_lg0fo")
+surface_material_override/0 = SubResource("StandardMaterial3D_nogst")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_jh4sk")

@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3 uid="uid://dxetry241v03r"]
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_qut1e"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ngqb4"]
+albedo_color = Color(1, 0.419608, 0.45098, 1)
+metallic = 0.64
+roughness = 0.55
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ieacc"]
+
+[node name="CharacterBody3D" type="CharacterBody3D"]
+transform = Transform3D(0.5, 0, 0, 0, 0.8, 0, 0, 0, 0.5, 0, 0, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("CapsuleMesh_qut1e")
+surface_material_override/0 = SubResource("StandardMaterial3D_ngqb4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("CapsuleShape3D_ieacc")

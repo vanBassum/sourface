@@ -1,33 +1,356 @@
-[gd_scene load_steps=5 format=3 uid="uid://cb3oc6lk06l4b"]
+[gd_scene load_steps=6 format=3 uid="uid://cb3oc6lk06l4b"]
 
-[ext_resource type="Script" uid="uid://bbhofunu7kkkk" path="res://Player.cs" id="1_f3sb7"]
+[ext_resource type="PackedScene" uid="uid://bfk1k0ijfkxfk" path="res://scenes/world/statics/road_block.tscn" id="1_aqk2v"]
+[ext_resource type="PackedScene" uid="uid://b6es758caq47" path="res://scenes/world/statics/grass_block.tscn" id="2_036b0"]
+[ext_resource type="PackedScene" uid="uid://c8s713fcv2ee6" path="res://scenes/world/statics/fence_block.tscn" id="3_dwbse"]
+[ext_resource type="PackedScene" uid="uid://dap82bqq6di2t" path="res://scenes/world/workstations/stand_basic.tscn" id="4_pkg7o"]
+[ext_resource type="PackedScene" uid="uid://d337ay5e2ca5t" path="res://scenes/logic/spawn_point.tscn" id="5_036b0"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_gv5m4"]
-
-[sub_resource type="BoxMesh" id="BoxMesh_f3sb7"]
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_fj7yv"]
-
-[node name="Node3D" type="Node3D"]
-
-[node name="Floor" type="StaticBody3D" parent="."]
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
-transform = Transform3D(10, 0, 0, 0, 0.5, 0, 0, 0, 10, 0, 0, 0)
-mesh = SubResource("BoxMesh_gv5m4")
-
-[node name="Player" type="CharacterBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54239, 0)
-script = ExtResource("1_f3sb7")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Player"]
-mesh = SubResource("BoxMesh_f3sb7")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
-shape = SubResource("BoxShape3D_fj7yv")
+[node name="Root" type="Node3D"]
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.681577, 0.731746, 0, -0.731746, 0.681577, 0, 4, 5)
+transform = Transform3D(0.866025, -0.365873, 0.340789, 0, 0.681577, 0.731746, -0.5, -0.633711, 0.590263, 3, 5, 1.8)
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 5, 10)
+
+[node name="World" type="Node" parent="."]
+
+[node name="Floor" type="Node" parent="World"]
+
+[node name="Road" type="Node" parent="World/Floor"]
+
+[node name="Road_block" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1)
+
+[node name="Road_block2" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1)
+
+[node name="Road_block3" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 1)
+
+[node name="Road_block4" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 1)
+
+[node name="Road_block5" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, 1)
+
+[node name="Road_block6" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 1)
+
+[node name="Road_block10" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 1)
+
+[node name="Road_block11" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 1)
+
+[node name="Road_block12" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 2)
+
+[node name="Road_block13" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 3)
+
+[node name="Road_block14" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, 4)
+
+[node name="Road_block7" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 1)
+
+[node name="Road_block8" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 1)
+
+[node name="Road_block9" parent="World/Floor/Road" instance=ExtResource("1_aqk2v")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 1)
+
+[node name="Yard" type="Node" parent="World/Floor"]
+
+[node name="Grass_block" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+
+[node name="Grass_block2" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Grass_block3" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+
+[node name="Grass_block4" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+
+[node name="Grass_block5" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
+
+[node name="Grass_block6" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, 0)
+
+[node name="Grass_block7" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1)
+
+[node name="Grass_block8" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -1)
+
+[node name="Grass_block9" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -1)
+
+[node name="Grass_block10" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -1)
+
+[node name="Grass_block11" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -1)
+
+[node name="Grass_block12" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -1)
+
+[node name="Grass_block13" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2)
+
+[node name="Grass_block14" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -2)
+
+[node name="Grass_block15" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -2)
+
+[node name="Grass_block16" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -2)
+
+[node name="Grass_block17" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -2)
+
+[node name="Grass_block18" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -2)
+
+[node name="Grass_block19" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3)
+
+[node name="Grass_block20" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -3)
+
+[node name="Grass_block21" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -3)
+
+[node name="Grass_block22" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -3)
+
+[node name="Grass_block23" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -3)
+
+[node name="Grass_block24" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -3)
+
+[node name="Grass_block25" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4)
+
+[node name="Grass_block26" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -4)
+
+[node name="Grass_block27" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -4)
+
+[node name="Grass_block28" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -4)
+
+[node name="Grass_block29" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -4)
+
+[node name="Grass_block30" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -4)
+
+[node name="Grass_block31" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5)
+
+[node name="Grass_block32" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -5)
+
+[node name="Grass_block33" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -5)
+
+[node name="Grass_block34" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -5)
+
+[node name="Grass_block35" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -5)
+
+[node name="Grass_block36" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -5)
+
+[node name="Grass_block37" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -5)
+
+[node name="Grass_block43" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6)
+
+[node name="Grass_block44" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -6)
+
+[node name="Grass_block45" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -6)
+
+[node name="Grass_block46" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -6)
+
+[node name="Grass_block47" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -6)
+
+[node name="Grass_block48" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -6)
+
+[node name="Grass_block49" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -6)
+
+[node name="Grass_block50" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -7)
+
+[node name="Grass_block51" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -7)
+
+[node name="Grass_block52" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -7)
+
+[node name="Grass_block53" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -7)
+
+[node name="Grass_block54" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -7)
+
+[node name="Grass_block55" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -7)
+
+[node name="Grass_block56" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -7)
+
+[node name="Grass_block57" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8)
+
+[node name="Grass_block58" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -8)
+
+[node name="Grass_block59" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -8)
+
+[node name="Grass_block60" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -8)
+
+[node name="Grass_block61" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -8)
+
+[node name="Grass_block62" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -8)
+
+[node name="Grass_block63" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -8)
+
+[node name="Grass_block38" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -4)
+
+[node name="Grass_block39" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -3)
+
+[node name="Grass_block40" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -2)
+
+[node name="Grass_block41" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -1)
+
+[node name="Grass_block42" parent="World/Floor/Yard" instance=ExtResource("2_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+
+[node name="Statics" type="Node" parent="World"]
+
+[node name="Fence_block" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, 0)
+
+[node name="Fence_block2" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1, 0)
+
+[node name="Fence_block17" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, 0)
+
+[node name="Fence_block18" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0)
+
+[node name="Fence_block19" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, -8)
+
+[node name="Fence_block20" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, -8)
+
+[node name="Fence_block21" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, -8)
+
+[node name="Fence_block22" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1, -8)
+
+[node name="Fence_block23" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -8)
+
+[node name="Fence_block3" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, 0)
+
+[node name="Fence_block4" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -1)
+
+[node name="Fence_block5" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -2)
+
+[node name="Fence_block6" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -3)
+
+[node name="Fence_block7" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -4)
+
+[node name="Fence_block8" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -5)
+
+[node name="Fence_block9" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -8)
+
+[node name="Fence_block26" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -7)
+
+[node name="Fence_block27" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1, -6)
+
+[node name="Fence_block10" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, 0)
+
+[node name="Fence_block11" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -1)
+
+[node name="Fence_block12" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -2)
+
+[node name="Fence_block13" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -3)
+
+[node name="Fence_block14" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -4)
+
+[node name="Fence_block15" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -8)
+
+[node name="Fence_block24" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -7)
+
+[node name="Fence_block25" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -6)
+
+[node name="Fence_block16" parent="World/Statics" instance=ExtResource("3_dwbse")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -5)
+
+[node name="Workstations" type="Node" parent="World"]
+
+[node name="stand_basic" parent="World/Workstations" instance=ExtResource("4_pkg7o")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="Logic" type="Node" parent="World"]
+
+[node name="SpawnPoints" type="Node" parent="World/Logic"]
+
+[node name="SpawnPoint" parent="World/Logic/SpawnPoints" instance=ExtResource("5_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 1)
+
+[node name="SpawnPoint2" parent="World/Logic/SpawnPoints" instance=ExtResource("5_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 4)
+
+[node name="SpawnPoint3" parent="World/Logic/SpawnPoints" instance=ExtResource("5_036b0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 1)
+
+[node name="Runtime" type="Node" parent="."]

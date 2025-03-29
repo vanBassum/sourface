@@ -1,0 +1,18 @@
+[gd_scene load_steps=4 format=3 uid="uid://b6es758caq47"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_uyqeu"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uyqeu"]
+albedo_color = Color(0.48588, 0.86837, 0.410038, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ppimc"]
+
+[node name="Grass_block" type="StaticBody3D"]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.00289035, 0.00642681, -0.00534558)
+mesh = SubResource("BoxMesh_uyqeu")
+surface_material_override/0 = SubResource("StandardMaterial3D_uyqeu")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_ppimc")
