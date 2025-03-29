@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3 uid="uid://dg4bkqq3piwar"]
+
+[ext_resource type="Script" uid="uid://cqsvb78ueste4" path="res://scripts/WaypointsDebugDrawer.cs" id="1_ljodh"]
+
+[sub_resource type="ImmediateMesh" id="ImmediateMesh_wse8f"]
+
+[node name="WaypointsDebugDrawer" type="Node3D"]
+script = ExtResource("1_ljodh")
+MaxLinkDistance = 5.0
+
+[node name="WaypointsLineMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("ImmediateMesh_wse8f")
