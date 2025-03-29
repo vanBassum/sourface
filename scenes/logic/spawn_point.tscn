@@ -1,9 +1,13 @@
-[gd_scene load_steps=2 format=3 uid="uid://d337ay5e2ca5t"]
+[gd_scene load_steps=3 format=3 uid="uid://d337ay5e2ca5t"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_xnb11"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ccj12"]
+albedo_color = Color(1, 0, 1, 1)
 
 [node name="SpawnPoint" type="Node3D"]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
 transform = Transform3D(0.212132, -0.212132, 0, 0.15, 0.15, -0.212132, 0.15, 0.15, 0.212132, 0, 0, 0)
 mesh = SubResource("BoxMesh_xnb11")
+surface_material_override/0 = SubResource("StandardMaterial3D_ccj12")

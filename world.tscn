@@ -353,4 +353,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 4)
 [node name="SpawnPoint3" parent="World/Logic/SpawnPoints" instance=ExtResource("5_036b0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 1)
 
+[node name="Waypoints" type="Node" parent="World/Logic"]
+
 [node name="Runtime" type="Node" parent="."]
