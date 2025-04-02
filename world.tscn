@@ -15,7 +15,7 @@
 [node name="Root" type="Node3D"]
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(0.866025, -0.27232, 0.419335, 0, 0.838671, 0.544639, -0.5, -0.471671, 0.72631, 5, 5, 4.8)
+transform = Transform3D(0.866025, -0.27232, 0.419335, 0, 0.838671, 0.544639, -0.5, -0.471671, 0.72631, 5, 7.615, 4.8)
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 5, 10)
@@ -377,10 +377,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 4)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 1)
 
 [node name="LemonTree" parent="World" instance=ExtResource("8_wse8f")]
-transform = Transform3D(0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.1, -0.83426, 0.0208936, -6.5181)
+transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, -0.83426, 0.0208936, -6.5181)
 
 [node name="lemonade shop (1)" parent="World" instance=ExtResource("9_ic0uy")]
-transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 0.7, -0.4)
+transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 0, 0.5, -0.6)
 
 [node name="Runtime" type="Node" parent="."]
 
