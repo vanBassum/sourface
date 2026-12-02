@@ -7,6 +7,14 @@ export const WaterType = {
 } as const;
 export type WaterType = (typeof WaterType)[keyof typeof WaterType];
 
+/** A village: where it is, and what it is called. The layout is generated at local scale (local/village.ts). */
+export interface VillageSite {
+  /** Centre in world units. */
+  x: number;
+  y: number;
+  name: string;
+}
+
 /**
  * The world as a set of independent per-tile data layers (row-major, index = y * width + x).
  * Generation fills the layers; rendering and (later) gameplay only read them.
@@ -38,6 +46,8 @@ export class World {
   readonly biome: Uint8Array;
   /** Tile distance to the nearest ocean tile (capped). */
   readonly coastDistance: Uint16Array;
+  /** Villages, best site first. */
+  villages: VillageSite[] = [];
 
   constructor(width: number, height: number, seed: string, seaLevel: number, riverThreshold: number) {
     this.width = width;

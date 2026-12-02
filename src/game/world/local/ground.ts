@@ -11,11 +11,15 @@ export const GroundType = {
   Tundra: 6,
   Mud: 7,
   Water: 8,
+  /** Village grounds: dirt road, cobbled square, tilled garden. */
+  Path: 9,
+  Cobble: 10,
+  Soil: 11,
 } as const;
 export type GroundType = (typeof GroundType)[keyof typeof GroundType];
 
 /** Must match the row order of the terrain atlas (src/assets/terrain.json). */
-export const GROUND_NAMES: readonly string[] = ['grass', 'forest', 'dry', 'sand', 'rock', 'snow', 'tundra', 'mud', 'water'];
+export const GROUND_NAMES: readonly string[] = ['grass', 'forest', 'dry', 'sand', 'rock', 'snow', 'tundra', 'mud', 'water', 'path', 'cobble', 'soil'];
 
 const BY_BIOME: Record<Biome, GroundType> = {
   [Biome.DeepOcean]: GroundType.Water,

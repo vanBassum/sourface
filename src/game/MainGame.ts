@@ -30,6 +30,8 @@ const JITTER_FADE: readonly [number, number] = [96, 200];
 /** Milliseconds per frame spent generating chunks. */
 const CHUNK_BUDGET_MS = 8;
 const CHUNK_CAPACITY = 700;
+/** World tiles shown along the shorter screen axis when jumping to a village. */
+const VILLAGE_VIEW_SPAN = 4.5;
 
 /**
  * World sandbox: generate a seeded world and look around, from the whole continent down to single trees.
@@ -56,6 +58,8 @@ export class MainGame implements Game {
   private hover: { x: number; y: number } | null = null;
   private hoverLocal: { x: number; y: number } | null = null;
   private readonly localTile = newLocalTile();
+  /** Index of the village last jumped to. */
+  private villageIndex = 0;
 
   async init(ctx: EngineContext): Promise<void> {
     this.assets = await loadAssets();
@@ -66,6 +70,7 @@ export class MainGame implements Game {
     this.hud = new Hud();
     this.camera.setViewport(ctx.renderer.width, ctx.renderer.height);
     this.regenerate(readSeedFromUrl() ?? randomSeed());
+    this.gotoVillage(0);
 
     const cam = readCameraFromUrl();
     if (cam) {
@@ -79,7 +84,11 @@ export class MainGame implements Game {
     VIEW_KEYS.forEach((code, mode) => {
       if (input.wasPressed(code)) this.setViewMode(mode as ViewMode);
     });
-    if (input.wasPressed('KeyR')) this.regenerate(randomSeed());
+    if (input.wasPressed('KeyR')) {
+      this.regenerate(randomSeed());
+      this.gotoVillage(0);
+    }
+    if (input.wasPressed('KeyV')) this.gotoVillage(this.villageIndex + 1);
     if (input.wasPressed('KeyG')) this.grid = !this.grid;
     if (input.wasPressed('KeyF')) this.controller.fitWorld();
     if (input.wasPressed('KeyH')) this.hud.toggle();
@@ -104,7 +113,7 @@ export class MainGame implements Game {
     }
     this.hud.setHover(this.world, this.hover);
     const h = this.hoverLocal;
-    this.hud.setLocal(h ? { x: h.x, y: h.y, tile: this.local.sample(h.x, h.y, this.localTile) } : null);
+    this.hud.setLocal(h ? { x: h.x, y: h.y, tile: this.local.sample(h.x, h.y, this.localTile), village: this.local.villageAt(h.x, h.y) } : null);
     this.hud.setDetail(zoom, this.chunks?.size ?? 0, this.pending);
   }
 
@@ -149,7 +158,7 @@ export class MainGame implements Game {
     this.pending = 0;
     if (!this.chunks || zoom < DETAIL_LOAD_ZOOM || this.viewMode !== ViewMode.Terrain) return;
     const cam = this.camera;
-    const margin = 3; // local tiles: sprites reach a bit beyond their own tile
+    const margin = 6; // local tiles: sprites (houses most of all) reach beyond their own tile
     const toChunk = (world: number, pad: number): number => Math.floor((world * LOCAL_SCALE + pad) / CHUNK_SIZE);
     const a = cam.screenToWorld(0, 0);
     const b = cam.screenToWorld(cam.viewportWidth, cam.viewportHeight);
@@ -163,6 +172,19 @@ export class MainGame implements Game {
     const { ready, pending } = this.chunks.request(x0, y0, x1, y1, focusX, focusY, CHUNK_BUDGET_MS);
     this.visible = ready;
     this.pending = pending;
+  }
+
+  /** Jumps to village `index` (wrapping around), close enough to see the houses. Without villages: the whole world. */
+  private gotoVillage(index: number): void {
+    const villages = this.world.villages;
+    if (villages.length === 0) {
+      this.controller.fitWorld();
+      return;
+    }
+    this.villageIndex = ((index % villages.length) + villages.length) % villages.length;
+    const v = villages[this.villageIndex];
+    // Never land in the zoom range where sprites are still fading in.
+    this.controller.focus(v.x, v.y, VILLAGE_VIEW_SPAN, SPRITE_FADE[1] * 1.25 * dpr());
   }
 
   private showDetail(zoom: number): boolean {

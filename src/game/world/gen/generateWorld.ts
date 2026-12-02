@@ -6,6 +6,7 @@ import { applyFreshwaterMoisture, generateBaseMoisture, generateTemperature } fr
 import { generateHydrology, markOcean } from './hydrology';
 import { classifyBiomes } from './biomes';
 import { distanceField } from './fields';
+import { placeVillages } from './settlements';
 
 export interface GenerateResult {
   world: World;
@@ -42,6 +43,9 @@ export function generateWorld(seed: string, overrides: Partial<WorldGenConfig> =
     applyFreshwaterMoisture(world, cfg, distanceField(W, H, isFresh, cfg.freshwaterMoistureRange + 1));
   });
   step('biomes', () => classifyBiomes(world));
+  step('villages', () => {
+    world.villages = placeVillages(world, rng.fork('villages'));
+  });
 
   return { world, timings };
 }

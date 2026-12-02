@@ -1,11 +1,12 @@
 /**
  * Generates the pixel-art assets in src/assets (deterministic: same code = same files).
  *   npm run assets
- * Outputs: terrain.png/json (ground tiles) and sprites.png/json (vegetation, rocks).
+ * Outputs: terrain.png/json (ground tiles, incl. village roads) and sprites.png/json (vegetation, rocks, village buildings and props).
  * Any of these files can later be replaced by hand-made or AI-made art with the same layout/names.
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { makeBuildings } from './assets/buildings.ts';
 import { encodePng } from './assets/png.ts';
 import { Img } from './assets/raster.ts';
 import { makeSprites } from './assets/sprites.ts';
@@ -27,7 +28,7 @@ writeImage('terrain.png', terrain);
 writeFileSync(out('terrain.json'), JSON.stringify({ tileSize: TILE, variants: VARIANTS, types: GROUND_TYPES }, null, 2) + '\n');
 
 // --- sprites: simple shelf packing ---
-const sprites = makeSprites().sort((a, b) => b.img.h - a.img.h || a.name.localeCompare(b.name));
+const sprites = [...makeSprites(), ...makeBuildings()].sort((a, b) => b.img.h - a.img.h || a.name.localeCompare(b.name));
 const roundUp = (v: number): number => Math.ceil(v / CELL) * CELL;
 const placed: { x: number; y: number }[] = [];
 let x = 0;

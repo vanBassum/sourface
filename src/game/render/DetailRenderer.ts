@@ -7,7 +7,7 @@ import { OBJECT_COVER } from '../world/local/vegetation';
 import type { GameAssets } from './assets';
 import { slopeShade } from './colorize';
 import { CAMERA_GLSL, HASH_GLSL } from './glsl';
-import { BIOME_COLORS, LAKE_DEEP, LAKE_SHALLOW, OCEAN_DEEP, OCEAN_SHALLOW, RIVER, type RGB } from './palette';
+import { BIOME_COLORS, GROUND_COLORS, LAKE_DEEP, LAKE_SHALLOW, OCEAN_DEEP, OCEAN_SHALLOW, RIVER, type RGB } from './palette';
 
 const GROUND_COUNT = GROUND_NAMES.length;
 
@@ -175,7 +175,7 @@ export class DetailRenderer {
         mix(rgb, RIVER, RIVER, 0);
       } else {
         const shade = slopeShade(data.slopeX[k], data.slopeY[k]) * (1 + data.tone[k] * 0.05);
-        const c = BIOME_COLORS[data.biome[k]];
+        const c = GROUND_OVERRIDE[data.ground[k]] ?? BIOME_COLORS[data.biome[k]];
         rgb[0] = c[0] * shade;
         rgb[1] = c[1] * shade;
         rgb[2] = c[2] * shade;
@@ -186,7 +186,7 @@ export class DetailRenderer {
       ground[o + 2] = byte(rgb[2]);
       ground[o + 3] = data.ground[k] * 16;
 
-      const kind = data.object[k];
+      const kind = data.cover[k];
       const frame = kind >= 0 ? frames[kind] : null;
       if (frame) {
         cover[o] = byte(frame.avg[0]);
@@ -245,6 +245,9 @@ export class DetailRenderer {
     this.gl.deleteProgram(this.program);
   }
 }
+
+/** Fixed colour per ground type, where it has one. */
+const GROUND_OVERRIDE: readonly (RGB | undefined)[] = GROUND_NAMES.map((name) => GROUND_COLORS[name]);
 
 const FOAM: RGB = [196, 222, 230];
 

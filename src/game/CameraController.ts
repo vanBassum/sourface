@@ -41,6 +41,15 @@ export class CameraController {
     this.vx = this.vy = 0;
   }
 
+  /** Centres on a world point, showing about `span` world tiles along the shorter screen axis (zoomed in to at least `minZoom`). */
+  focus(x: number, y: number, span: number, minZoom = 0): void {
+    const cam = this.camera;
+    cam.x = x;
+    cam.y = y;
+    cam.setZoom(Math.max(minZoom, Math.min(cam.viewportWidth, cam.viewportHeight) / span), true);
+    this.vx = this.vy = 0;
+  }
+
   onResize(): void {
     this.updateZoomLimits();
   }

@@ -10,6 +10,9 @@
     "snow",
     "tundra",
     "mud",
-    "water"
+    "water",
+    "path",
+    "cobble",
+    "soil"
   ]
 }

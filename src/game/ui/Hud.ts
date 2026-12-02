@@ -2,6 +2,7 @@ import { VIEW_MODE_NAMES, type ViewMode } from '../render/colorize';
 import { BIOME_NAMES } from '../world/Biome';
 import { WaterType, type World } from '../world/World';
 import type { LocalTile } from '../world/local/LocalTerrain';
+import type { VillageLayout } from '../world/local/village';
 import { GROUND_NAMES } from '../world/local/ground';
 import { OBJECT_SPRITES } from '../world/local/vegetation';
 
@@ -47,7 +48,7 @@ export class Hud {
       'WASD/arrows pan  (Shift = fast)',
       'drag  pan      wheel / Q E  zoom (down to single trees)',
       '1-6   layer    G  grid',
-      'R     new seed F  fit world',
+      'R     new seed F  fit world   V  next village',
       'H     hide this panel',
     ].join('\n');
     this.root.append(this.header, this.detail, this.tile, this.local, this.help);
@@ -60,7 +61,7 @@ export class Hud {
 
   setStatus(world: World, mode: ViewMode, totalMs: number): void {
     const modes = VIEW_MODE_NAMES.map((n, i) => (i === mode ? `[${i + 1} ${n}]` : ` ${i + 1} ${n} `)).join('');
-    this.header.textContent = `seed ${world.seed}   ${world.width}×${world.height}   ${totalMs.toFixed(0)} ms\n${modes}`;
+    this.header.textContent = `seed ${world.seed}   ${world.width}×${world.height}   ${world.villages.length} villages   ${totalMs.toFixed(0)} ms\n${modes}`;
   }
 
   setHover(world: World, tile: { x: number; y: number } | null): void {
@@ -82,7 +83,7 @@ export class Hud {
   }
 
   /** Hovered local tile (when zoomed in far enough). */
-  setLocal(info: { x: number; y: number; tile: LocalTile } | null): void {
+  setLocal(info: { x: number; y: number; tile: LocalTile; village?: VillageLayout | null } | null): void {
     const key = info ? `${info.x},${info.y}` : '';
     if (key === this.lastLocalKey) return;
     this.lastLocalKey = key;
@@ -92,7 +93,8 @@ export class Hud {
     }
     const t = info.tile;
     const object = t.object >= 0 ? `  ${OBJECT_SPRITES[t.object]}` : '';
-    this.local.textContent = `local ${info.x},${info.y}  ${BIOME_NAMES[t.biome]} · ${GROUND_NAMES[t.ground]}${object}`;
+    const village = info.village ? `\nvillage ${info.village.site.name}  (${info.village.houses} houses)` : '';
+    this.local.textContent = `local ${info.x},${info.y}  ${BIOME_NAMES[t.biome]} · ${GROUND_NAMES[t.ground]}${object}${village}`;
   }
 
   /** Zoom and local chunk status. */

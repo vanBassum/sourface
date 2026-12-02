@@ -24,6 +24,16 @@ export const BIOME_COLORS: readonly RGB[] = (() => {
   return c;
 })();
 
+/** Fixed colours of man-made grounds, by ground name (natural grounds take the biome colour). */
+export const GROUND_COLORS: Readonly<Record<string, RGB>> = {
+  path: [184, 154, 106],
+  cobble: [152, 147, 138],
+  soil: [110, 78, 52],
+};
+
+/** Villages on the world map. */
+export const VILLAGE_MARK: RGB = [176, 104, 78];
+
 export const OCEAN_SHALLOW: RGB = [74, 150, 186];
 export const OCEAN_DEEP: RGB = [16, 40, 78];
 export const LAKE_SHALLOW: RGB = [84, 150, 184];

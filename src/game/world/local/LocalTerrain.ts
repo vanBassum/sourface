@@ -4,7 +4,8 @@ import { WaterType, type World } from '../World';
 import { BORDER_JITTER, landBiome } from '../gen/biomes';
 import { GroundType, groundForBiome } from './ground';
 import { ART_PER_WORLD, CHUNK_APRON, CHUNK_SIZE, LOCAL_SCALE } from './scale';
-import { pickObject } from './vegetation';
+import { OBJECT_IS_LARGE, pickObject } from './vegetation';
+import { VILLAGE_SIZE, VillageCell, type VillageLayout, Villages } from './village';
 
 /** Everything known about one local tile. */
 export interface LocalTile {
@@ -26,6 +27,10 @@ export interface LocalTile {
   objectX: number;
   objectY: number;
   objectFlip: boolean;
+  /** Object kind whose colour stands in for this tile when seen from afar, or -1. */
+  cover: number;
+  /** What a village made of this tile (VillageCell). */
+  village: VillageCell;
 }
 
 /** One generated chunk. Per-tile arrays cover the chunk plus its apron, row-major, `stride` tiles wide. */
@@ -42,9 +47,13 @@ export interface ChunkData {
   slopeY: Float32Array;
   tone: Float32Array;
   object: Int16Array;
+  cover: Int16Array;
   /** Objects inside the chunk (not the apron): [x, y, kind, flip] in world units. */
   objects: Float32Array;
 }
+
+/** Biomes whose floor becomes a village green where a village stands. */
+const VILLAGE_GREEN: ReadonlySet<Biome> = new Set([Biome.TemperateForest, Biome.Taiga, Biome.Rainforest, Biome.Swamp]);
 
 /** Max coast/lake warp in world tiles; rivers use half. */
 const COAST_WARP = 0.6;
@@ -76,6 +85,9 @@ export class LocalTerrain {
   private readonly warpY: SimplexNoise2D;
   private readonly detail: SimplexNoise2D;
   private readonly vegetation: SimplexNoise2D;
+  private readonly villages: Villages;
+  /** Scratch output of `waterFields`. */
+  private readonly wf = { wx: 0, wy: 0, ocean: 0, lake: 0, river: 0 };
 
   constructor(world: World) {
     this.world = world;
@@ -117,6 +129,30 @@ export class LocalTerrain {
     this.warpY = new SimplexNoise2D(rng.fork('warpY'));
     this.detail = new SimplexNoise2D(rng.fork('detail'));
     this.vegetation = new SimplexNoise2D(rng.fork('vegetation'));
+    this.villages = new Villages(world.villages, world.seed, (lx, ly) => this.isWater(lx, ly));
+  }
+
+  /** The village whose area contains local tile (lx, ly), if any. */
+  villageAt(lx: number, ly: number): VillageLayout | null {
+    return this.villages.at(lx, ly);
+  }
+
+  /** Water fields at a point in world units: warp, ocean/lake masks and signed river distance. */
+  private waterFields(px: number, py: number): { wx: number; wy: number; ocean: number; lake: number; river: number } {
+    const { width: W, height: H } = this.world;
+    const f = this.wf;
+    // Organic shorelines: sample the blocky water masks through a warped coordinate.
+    f.wx = fbm(this.warpX, px * 0.8, py * 0.8, { octaves: 5 });
+    f.wy = fbm(this.warpY, px * 0.8, py * 0.8, { octaves: 5 });
+    f.ocean = smoothSample(this.oceanMask, W, H, px + f.wx * COAST_WARP, py + f.wy * COAST_WARP);
+    f.lake = smoothSample(this.lakeMask, W, H, px + f.wx * COAST_WARP, py + f.wy * COAST_WARP);
+    f.river = this.rivers.distance(px + f.wx * RIVER_WARP, py + f.wy * RIVER_WARP);
+    return f;
+  }
+
+  private isWater(lx: number, ly: number): boolean {
+    const f = this.waterFields((lx + 0.5) / LOCAL_SCALE, (ly + 0.5) / LOCAL_SCALE);
+    return f.ocean >= 0.5 || f.lake >= 0.5 || f.river < 0;
   }
 
   /** Fills `out` with the local tile at global local-tile coordinates (lx, ly). */
@@ -128,12 +164,7 @@ export class LocalTerrain {
     const px = (lx + 0.5) / LOCAL_SCALE;
     const py = (ly + 0.5) / LOCAL_SCALE;
 
-    // Organic shorelines: sample the blocky water masks through a warped coordinate.
-    const wx = fbm(this.warpX, px * 0.8, py * 0.8, { octaves: 5 });
-    const wy = fbm(this.warpY, px * 0.8, py * 0.8, { octaves: 5 });
-    const ocean = smoothSample(this.oceanMask, W, H, px + wx * COAST_WARP, py + wy * COAST_WARP);
-    const lake = smoothSample(this.lakeMask, W, H, px + wx * COAST_WARP, py + wy * COAST_WARP);
-    const river = this.rivers.distance(px + wx * RIVER_WARP, py + wy * RIVER_WARP);
+    const { wx, wy, ocean, lake, river } = this.waterFields(px, py);
 
     out.coast = Math.max(ocean, lake);
     out.slopeX = bilinear(this.slopeX, W, H, px, py);
@@ -143,6 +174,8 @@ export class LocalTerrain {
     out.objectX = 0;
     out.objectY = 0;
     out.objectFlip = false;
+    out.cover = -1;
+    out.village = VillageCell.None;
 
     if (ocean >= 0.5 || lake >= 0.5 || river < 0) {
       out.water = ocean >= 0.5 ? WaterType.Ocean : lake >= 0.5 ? WaterType.Lake : WaterType.River;
@@ -168,19 +201,46 @@ export class LocalTerrain {
       if (ocean > 0.36 + jt * 0.04 || (e < 0.03 && near > 0.14 + jt * 0.04)) biome = Biome.Beach;
     }
 
+    // Village: man-made ground, and a green instead of forest floor around the houses.
+    const village = this.villages.at(lx, ly);
+    const vi = village ? (ly - village.y0) * VILLAGE_SIZE + (lx - village.x0) : -1;
+    const cell = village ? (village.cells[vi] as VillageCell) : VillageCell.None;
+    if (cell !== VillageCell.None && VILLAGE_GREEN.has(biome)) biome = Biome.Grassland;
+
     out.water = WaterType.None;
     out.depth = 0;
     out.biome = biome;
-    out.ground = groundForBiome(biome);
+    out.village = cell;
+    out.ground =
+      cell === VillageCell.Road || cell === VillageCell.Path
+        ? GroundType.Path
+        : cell === VillageCell.Plaza
+          ? GroundType.Cobble
+          : cell === VillageCell.Garden
+            ? GroundType.Soil
+            : groundForBiome(biome);
+
+    if (village) {
+      const placed = village.objects.get(vi);
+      if (placed) {
+        out.object = placed.kind;
+        out.objectX = placed.x;
+        out.objectY = placed.y;
+      }
+      out.cover = village.cover[vi] >= 0 ? village.cover[vi] : out.object;
+      // Nothing grows on roads, under houses or in gardens.
+      if (placed || (cell !== VillageCell.None && cell !== VillageCell.Clearing)) return out;
+    }
 
     const wetEdge = lake > 0.38 || river < 0.06;
     const cluster = clamp01(fbm(this.vegetation, px * 2.5, py * 2.5, { octaves: 3 }) * 0.9 + 0.5);
     const kind = pickObject(biome, t, wetEdge, cluster, hash01(lx, ly, 501), hash01(lx, ly, 502), hash01(lx, ly, 503));
-    if (kind >= 0) {
+    if (kind >= 0 && !(cell === VillageCell.Clearing && OBJECT_IS_LARGE[kind])) {
       out.object = kind;
       out.objectX = (hash01(lx, ly, 504) - 0.5) * 0.6;
       out.objectY = (hash01(lx, ly, 505) - 0.5) * 0.6;
       out.objectFlip = hash01(lx, ly, 506) < 0.5;
+      if (out.cover < 0) out.cover = kind;
     }
     return out;
   }
@@ -202,6 +262,7 @@ export class LocalTerrain {
       slopeY: new Float32Array(n),
       tone: new Float32Array(n),
       object: new Int16Array(n),
+      cover: new Int16Array(n),
       objects: new Float32Array(0),
     };
     const objects: number[] = [];
@@ -224,6 +285,7 @@ export class LocalTerrain {
         data.slopeY[k] = tile.slopeY;
         data.tone[k] = tile.tone;
         data.object[k] = tile.object;
+        data.cover[k] = tile.cover;
 
         const inside = i >= CHUNK_APRON && j >= CHUNK_APRON && i < stride - CHUNK_APRON && j < stride - CHUNK_APRON;
         if (inside && tile.object >= 0) {
@@ -253,6 +315,8 @@ export function newLocalTile(): LocalTile {
     objectX: 0,
     objectY: 0,
     objectFlip: false,
+    cover: -1,
+    village: VillageCell.None,
   };
 }
 

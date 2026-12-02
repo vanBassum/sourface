@@ -10,7 +10,7 @@ export const TILE = 16;
 export const VARIANTS = 4;
 
 /** Order is the contract with the game (GroundType in src/game/world/local/ground.ts). */
-export const GROUND_TYPES = ['grass', 'forest', 'dry', 'sand', 'rock', 'snow', 'tundra', 'mud', 'water'] as const;
+export const GROUND_TYPES = ['grass', 'forest', 'dry', 'sand', 'rock', 'snow', 'tundra', 'mud', 'water', 'path', 'cobble', 'soil'] as const;
 
 type Painter = (img: Img, rng: Rng) => void;
 
@@ -120,6 +120,39 @@ const PAINTERS: Record<(typeof GROUND_TYPES)[number], Painter> = {
       dash(img, x, y, len, hex('#5b9acb'));
       dash(img, x + 1, y + 1, len - 1, hex('#37709f'));
     }
+  },
+  path(img, rng) {
+    img.fill(hex('#b89a6a'));
+    speckle(img, rng, 0.12, hex('#aa8c5e'));
+    speckle(img, rng, 0.06, hex('#c8ac7c'));
+    for (let i = 0; i < 2; i++) dash(img, rng.int(0, 16), rng.int(0, 16), rng.int(2, 5), hex('#a08256'));
+    speckle(img, rng, 0.015, hex('#8a7654'));
+  },
+  cobble(img, rng) {
+    img.fill(hex('#77726a'));
+    for (let row = 0; row < 4; row++) {
+      let x = rng.int(0, 4);
+      const end = x + TILE;
+      while (x < end) {
+        const wd = Math.min(end - x, rng.int(3, 7));
+        const body = hex(rng.next() < 0.3 ? '#a6a196' : rng.next() < 0.5 ? '#969186' : '#9e998e');
+        for (let dx = 0; dx < wd - 1; dx++) {
+          img.setWrap(x + dx, row * 4, hex('#b4afa4'));
+          img.setWrap(x + dx, row * 4 + 1, body);
+          img.setWrap(x + dx, row * 4 + 2, dx === wd - 2 ? hex('#8a857b') : body);
+        }
+        x += wd;
+      }
+    }
+  },
+  soil(img, rng) {
+    img.fill(hex('#6e4e34'));
+    for (let y = 0; y < TILE; y++) {
+      if (y % 4 === 3) dash(img, 0, y, TILE, hex('#573c27'));
+      else if (y % 4 === 0) dash(img, 0, y, TILE, hex('#80603e'));
+    }
+    speckle(img, rng, 0.07, hex('#644630'));
+    speckle(img, rng, 0.03, hex('#8c6a46'));
   },
 };
 

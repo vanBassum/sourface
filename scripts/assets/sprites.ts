@@ -20,17 +20,17 @@ const LIGHT = (() => {
 })();
 
 // --- palettes (dark → light, hue-shifted: cool shadows, warm highlights) ---
-const LEAF_OAK = ramp('#173322', '#24502a', '#356f30', '#4f8f38', '#7cb34a', '#a8cf62');
+export const LEAF_OAK = ramp('#173322', '#24502a', '#356f30', '#4f8f38', '#7cb34a', '#a8cf62');
 const LEAF_JUNGLE = ramp('#0f2c1f', '#164a29', '#1f6b2e', '#33903a', '#5cb444', '#94d45a');
 const LEAF_PINE = ramp('#10241f', '#173a2f', '#20523b', '#2d6a46', '#448653', '#6ba366');
 const LEAF_ACACIA = ramp('#27311a', '#3c4b20', '#56692a', '#748a34', '#9aad48');
 const LEAF_PALM = ramp('#15341c', '#235424', '#357a2c', '#55a038', '#88c64e');
 const LEAF_DRY = ramp('#2e2a1a', '#4a4426', '#6a6232', '#8c8440', '#b0a858');
-const BARK = ramp('#22160f', '#3d2719', '#5c3c24', '#7d5734', '#9a7245');
+export const BARK = ramp('#22160f', '#3d2719', '#5c3c24', '#7d5734', '#9a7245');
 const BARK_PALM = ramp('#3a2a1b', '#5e4529', '#856540', '#a88655', '#c8aa70');
 const BARK_DEAD = ramp('#27201c', '#423832', '#625549', '#857766', '#a59a88');
 const CACTUS = ramp('#163220', '#24502c', '#367436', '#529a42', '#82c05a');
-const STONE = ramp('#26272e', '#3e3f47', '#5b5b61', '#7c7a7b', '#a19d98', '#c4bfb6');
+export const STONE = ramp('#26272e', '#3e3f47', '#5b5b61', '#7c7a7b', '#a19d98', '#c4bfb6');
 const SNOW = ramp('#93a6bd', '#bccbdc', '#dfe8f1', '#ffffff');
 const GRASS = ramp('#24451f', '#386428', '#4f8432', '#6fa440', '#98c45a');
 const GRASS_DRY = ramp('#4c4524', '#6e6532', '#928842', '#b6aa58', '#d4c878');
@@ -94,7 +94,7 @@ function finish(name: string, layers: Img[], w: number, h: number, ax: number, a
 
 // --- trees ---
 
-function broadleaf(name: string, seed: number, leaves: Ramp, size: number, vines = false): Sprite {
+export function broadleaf(name: string, seed: number, leaves: Ramp, size: number, vines = false): Sprite {
   const rng = new Rng(seed);
   const w = Math.round(22 * size) + 2;
   const h = Math.round(28 * size) + 2;

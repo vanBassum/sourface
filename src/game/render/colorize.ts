@@ -10,6 +10,7 @@ import {
   OCEAN_SHALLOW,
   RIVER,
   type RGB,
+  VILLAGE_MARK,
 } from './palette';
 
 /** Which data layer(s) drive the tile colours. */
@@ -116,6 +117,23 @@ function colorTerrain(world: World, out: Uint8Array, detailed: boolean): void {
       out[o + 1] = clampByte(rgb[1] * shade);
       out[o + 2] = clampByte(rgb[2] * shade);
       out[o + 3] = 255;
+    }
+  }
+
+  if (detailed) {
+    // Villages: a small roof-coloured blot.
+    for (const v of world.villages) {
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const d = Math.abs(dx) + Math.abs(dy);
+          const x = Math.floor(v.x) + dx;
+          const y = Math.floor(v.y) + dy;
+          if (d > 2 || !world.inBounds(x, y)) continue;
+          const o = (y * W + x) * 4;
+          const a = d === 0 ? 0.9 : d === 1 ? 0.65 : 0.3;
+          for (let k = 0; k < 3; k++) out[o + k] += (VILLAGE_MARK[k] - out[o + k]) * a;
+        }
+      }
     }
   }
 }
