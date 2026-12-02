@@ -1,5 +1,5 @@
-import { JUGS, LEMON_MINUTES, MARKET, MUM, STANDS, UPGRADES, type UpgradeId } from '../play/balance';
-import { ITEMS, type Item, type Lemonade, type Ledger, type Place, type Villager, stockTotal } from '../play/Lemonade';
+import { JUGS, LEMON_MINUTES, MARKET, MUM, SLOT, STANDS, UPGRADES, type UpgradeId } from '../play/balance';
+import { ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager, slotContents, slotsFor, spaceFor } from '../play/Lemonade';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
 export type WindowId = 'stand' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
@@ -64,6 +64,13 @@ const CSS = `
 .lh-sep { height: 0; margin: 8px 0 6px; border-top: 2px solid #d9bf8c; }
 .lh-dim { opacity: 0.7; font-size: 13px; }
 .lh-warn { color: #a8432f; font-weight: 800; }
+.lh-slots { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 2px; max-width: 196px; }
+.lh-slot { position: relative; width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; background: #f3dcaa; border: 2px solid #a8804e; border-radius: 7px; box-shadow: inset 0 -3px 0 #e2c48c; }
+.lh-slot.empty { background: transparent; border: 2px dashed #c9a874; box-shadow: none; }
+.lh-slot .lh-icon { width: 24px; }
+.lh-slot b { position: absolute; right: 3px; bottom: 1px; font-size: 12px; line-height: 1; text-shadow: 0 1px 0 #fbefd2; }
+.lh-slot i { position: absolute; left: 3px; right: 3px; top: 3px; height: 3px; border-radius: 2px; background: #e2c48c; }
+.lh-slot i > u { display: block; height: 100%; border-radius: 2px; background: #6fae3e; }
 .lh button { font: inherit; font-weight: 800; min-width: 28px; height: 26px; padding: 0 7px; color: inherit; background: #f6c94a; border: 3px solid #4a2f1e; border-radius: 7px; box-shadow: inset 0 -3px 0 #d79e24; cursor: pointer; }
 .lh button:hover { background: #fbdc72; }
 .lh button:active { box-shadow: inset 0 3px 0 #d79e24; }
@@ -105,6 +112,16 @@ export function formatMoney(cents: number): string {
 function formatTime(minutes: number): string {
   const m = Math.floor(minutes);
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** A store as a row of slots: an icon and count per filled slot, a dashed box per empty one. */
+function slotsHtml(store: Store): string {
+  const cells = slotContents(store).map((c) => {
+    if (!c) return '<span class="lh-slot empty" title="Empty slot"></span>';
+    const full = SLOT[c.item];
+    return `<span class="lh-slot" title="${c.n}/${full} ${ITEM_LABEL[c.item].toLowerCase()}">${ICON_HTML[ITEM_ICON[c.item]]}<i><u style="width:${(c.n / full) * 100}%"></u></i><b>${c.n}</b></span>`;
+  });
+  return `<div class="lh-slots">${cells.join('')}</div>`;
 }
 
 function meter(fraction: number, bad = false): string {
@@ -349,8 +366,9 @@ export class GameHud {
       `<div class="lh-dim">One jug: ${need.lemons} lemons, ${need.water} water, ${need.sugar} sugar → ${jug.cups} cups</div>`,
       '<div class="lh-sep"></div>',
       row(ICON_HTML.cup, 'Cups', meter(sim.cups / size.cups), `<span class="lh-count">${sim.cups}/${size.cups}</span>`),
-      row(ICON_HTML.lemon, 'Ingredients', meter(stockTotal(sim.stand.stock) / sim.stand.capacity), `<span class="lh-count">${stockTotal(sim.stand.stock)}/${sim.stand.capacity}</span>`),
-      sim.jugFits ? '' : `<div class="lh-warn">A jug needs ${stockTotal(need)} ingredients; the stand holds ${sim.stand.capacity}.</div>`,
+      `<h3>Ingredients <span class="lh-dim">· ${slotsFor(sim.stand.stock)}/${sim.stand.slots} slots</span></h3>`,
+      slotsHtml(sim.stand),
+      sim.jugFits ? '' : `<div class="lh-warn">A jug needs ${slotsFor(need)} slots; the stand has ${sim.stand.slots}.</div>`,
       '<div class="lh-sep"></div>',
       '<h3>Today</h3>',
       row('Cups sold', grow, `<b>${t.sold}</b>`),
@@ -393,11 +411,15 @@ export class GameHud {
   }
 
   private stockHtml(sim: Lemonade): string {
-    const head = `<tr><th></th><th>Stand</th><th>Crate</th><th>Carried</th></tr>`;
-    const rows = ITEMS.map(
-      (i) => `<tr><td>${ITEM_LABEL[i]}</td><td>${sim.stand.stock[i]}</td><td>${sim.built.shed ? sim.shed.stock[i] : '–'}</td><td>${sim.kid.carry[i]}</td></tr>`,
-    ).join('');
-    const total = `<tr><td class="lh-dim">Space</td><td class="lh-dim">${stockTotal(sim.stand.stock)}/${sim.stand.capacity}</td><td class="lh-dim">${sim.built.shed ? `${stockTotal(sim.shed.stock)}/${sim.shed.capacity}` : 'not built'}</td><td></td></tr>`;
+    const used = (store: Store): string => `<span class="lh-dim">· ${slotsFor(store.stock)}/${store.slots} slots</span>`;
+    const carried = ITEMS.filter((i) => sim.kid.carry[i] > 0).map((i) => `${sim.kid.carry[i]} ${ITEM_LABEL[i].toLowerCase()}`);
+    const stores = [
+      `<h3>Stand ${used(sim.stand)}</h3>`,
+      slotsHtml(sim.stand),
+      sim.built.shed ? `<h3>Storage crate ${used(sim.shed)}</h3>${slotsHtml(sim.shed)}` : '<h3>Storage crate</h3><div class="lh-dim">Not built yet.</div>',
+      row('Carried', grow, carried.length > 0 ? `<b>${carried.join(', ')}</b>` : '<span class="lh-dim">nothing</span>'),
+      `<div class="lh-dim">A slot holds one basket of ${SLOT.lemons} lemons, one bag of ${SLOT.sugar} sugar or one bucket of ${SLOT.water} water.</div>`,
+    ].join('');
     const far = (p: Place): string => {
       const d = sim.distanceTo(p);
       return d === undefined ? '' : `<span class="lh-dim">${d} steps</span>`;
@@ -412,7 +434,7 @@ export class GameHud {
     if (sim.squareWell) sources.push(row(ICON_HTML.water, 'Village well', grow, `<b>${sim.squareWell.water}/${sim.squareWell.capacity}</b>`, far('squareWell')));
     sources.push(row(ICON_HTML.sugar, "Mum's free sugar", grow, `<b>${sim.mumFree}/${MUM.free}</b>`, far('home')));
     return [
-      `<table>${head}${rows}${total}</table>`,
+      stores,
       '<h3>Free sources</h3>',
       ...sources,
       `<div class="lh-dim">Trees ripen a lemon every ${LEMON_MINUTES} min of daylight, wells refill slowly, mum puts out sugar every morning.</div>`,
@@ -432,7 +454,8 @@ export class GameHud {
         `<span class="lh-dim" style="min-width:52px;text-align:right">${left} left</span>`,
       );
     const cost = o.market.lemons * MARKET.price.lemons + o.market.sugar * MARKET.price.sugar + o.mum.sugar * MUM.price;
-    const room = sim.stand.capacity - stockTotal(sim.stand.stock) + (sim.built.shed ? sim.shed.capacity - stockTotal(sim.shed.stock) : 0);
+    const space = (item: Item): number => spaceFor(sim.stand, item) + (sim.built.shed ? spaceFor(sim.shed, item) : 0);
+    const room = `${space('lemons')} lemons or ${space('sugar')} sugar`;
     const marketFar = sim.distanceTo('market');
     return [
       '<div class="lh-dim">Sam fetches what is on the list when there is room to store it, and pays at the shop.</div>',

@@ -45,11 +45,13 @@ export const JUGS = {
   small: { lemons: 3, water: 1, sugarFactor: 1, cups: 4, minutes: 10 },
   big: { lemons: 6, water: 2, sugarFactor: 2, cups: 8, minutes: 14 },
 } as const;
+/** Storage is in slots; each slot holds one container of one ingredient: a basket of lemons, a bag of sugar, a bucket of water. */
+export const SLOT = { lemons: 6, sugar: 4, water: 2 } as const;
 export const STANDS = {
-  small: { cups: 8, stock: 10, sight: 7, serveMinutes: 2 },
-  big: { cups: 16, stock: 20, sight: 10, serveMinutes: 1.5 },
+  small: { cups: 8, slots: 4, sight: 7, serveMinutes: 2 },
+  big: { cups: 16, slots: 6, sight: 10, serveMinutes: 1.5 },
 } as const;
-export const SHED_CAPACITY = 30;
+export const SHED_SLOTS = 8;
 /** What the kid can carry in one go: a basket of lemons, a bucket of water, a bag of sugar, or a crate from the shops. */
 export const CARRY = { lemons: 6, water: 2, sugar: 4, crate: 12 };
 
@@ -72,7 +74,7 @@ export const DRINK_MINUTES = 25;
 export type UpgradeId = 'stand' | 'jug' | 'shed' | 'tree';
 export const UPGRADES: Record<UpgradeId, { name: string; cost: number; text: string }> = {
   jug: { name: 'Big jug', cost: 800, text: '8 cups per batch instead of 4. Same work, twice the ingredients.' },
-  shed: { name: 'Storage crate', cost: 1000, text: `Room for ${SHED_CAPACITY} ingredients right next to the stand.` },
+  shed: { name: 'Storage crate', cost: 1000, text: `${SHED_SLOTS} more slots for ingredients, right next to the stand.` },
   tree: { name: 'Second lemon tree', cost: 1200, text: 'A young tree for the back yard. Bears fruit after half a day.' },
-  stand: { name: 'Bigger stand', cost: 1500, text: 'Holds 16 cups and 20 ingredients, serves faster and is seen from further away.' },
+  stand: { name: 'Bigger stand', cost: 1500, text: `Holds ${STANDS.big.cups} cups and ${STANDS.big.slots} slots of ingredients, serves faster and is seen from further away.` },
 };

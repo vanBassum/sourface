@@ -1,5 +1,5 @@
 import type { Lemonade, Place, Villager } from './play/Lemonade';
-import { ITEMS } from './play/Lemonade';
+import { type Item, slotContents } from './play/Lemonade';
 import type { GameAssets } from './render/assets';
 import type { Actor } from './render/SpriteRenderer';
 import { ART_PER_WORLD } from './world/local/scale';
@@ -9,6 +9,8 @@ const ART = 1 / ART_PER_WORLD;
 /** Where the ripe lemons hang in a tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const LAMP = objectKind('lamp');
+/** How one storage slot of each ingredient looks. */
+const CONTAINER: Record<Item, string> = { lemons: 'carry_basket', sugar: 'sugar_bag', water: 'water_bucket' };
 
 type RGB = readonly [number, number, number];
 /** Light over the day: [minute, colour]. */
@@ -107,12 +109,12 @@ export class GameView {
     put(big ? 'stand_big' : 'lemonade_stand', sx, sy);
     const top = big ? 15 : 13;
     const front = sy + ART;
-    const s = sim.stand.stock;
     const half = big ? 19 : 12;
-    for (let k = 0; k < Math.min(s.lemons, big ? 6 : 3); k++) put('lemon', sx + (-half + k * 3) * ART, front, top);
-    if (s.sugar > 0) put('sugar_bag', sx + (big ? -1 : -3) * ART, front, top);
-    if (s.water > 0) put('water_bucket', sx - (half + 6) * ART, front);
-    if (s.water > 2) put('water_bucket', sx - (half + 12) * ART, front);
+    // Every filled slot is a container standing behind the counter: basket, bag or bucket.
+    const standSlots = slotContents(sim.stand);
+    standSlots.forEach((c, k) => {
+      if (c) put(CONTAINER[c.item], sx + (k - (standSlots.length - 1) / 2) * 8 * ART, sy - 14 * ART);
+    });
     const step = kid.steps[0];
     const brewing = !kid.walking && step?.kind === 'brew';
     if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx + (big ? 3 : 1) * ART, front, top);
@@ -132,12 +134,11 @@ export class GameView {
       const cx = wx(home.shed.x + 0.5);
       const cy = wy(home.shed.y + 0.8);
       put('storage_crate', cx, cy);
-      const icons = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket' } as const;
-      let slot = 0;
-      for (const item of ITEMS) {
-        const n = Math.min(3, Math.ceil(sim.shed.stock[item] / 4));
-        for (let k = 0; k < n && slot < 7; k++, slot++) put(icons[item], cx + (-9 + slot * 3) * ART, cy + ART, 10);
-      }
+      // Its slots in two rows of containers, the back row first.
+      slotContents(sim.shed).forEach((c, k) => {
+        const back = k < 4;
+        if (c) put(CONTAINER[c.item], cx + (-8 + (k % 4) * 5.5) * ART, cy + (back ? 0 : 0.5) * ART, back ? 11 : 8);
+      });
     }
 
     // --- lamplight at night ---

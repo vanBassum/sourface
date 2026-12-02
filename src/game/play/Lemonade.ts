@@ -3,7 +3,7 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, EVENING, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE, MAX_RECIPE_SUGAR,
   MAX_VILLAGERS, MINUTES_PER_SECOND, MUM, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, SAPLING_MINUTES,
-  SHED_CAPACITY, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
+  SHED_SLOTS, SLOT, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
 } from './balance';
 import type { Town } from './Town';
 
@@ -21,7 +21,33 @@ export const stockTotal = (s: Stock): number => s.lemons + s.sugar + s.water;
 /** Somewhere ingredients are kept: the stand itself, or the storage crate next to it. */
 export interface Store {
   stock: Stock;
-  capacity: number;
+  /** Each slot holds up to SLOT[item] of one ingredient. */
+  slots: number;
+}
+
+/** What one storage slot holds. */
+export interface SlotContent {
+  item: Item;
+  n: number;
+}
+
+/** Slots taken by an amount of ingredients (each ingredient in as few slots as it fits). */
+export const slotsFor = (s: Stock): number => ITEMS.reduce((n, i) => n + Math.ceil(s[i] / SLOT[i]), 0);
+
+/** The store slot by slot: full containers first, then the one being filled; null for an empty slot. */
+export function slotContents(store: Store): (SlotContent | null)[] {
+  const out: (SlotContent | null)[] = [];
+  for (const item of ITEMS) {
+    for (let left = store.stock[item]; left > 0; left -= SLOT[item]) out.push({ item, n: Math.min(left, SLOT[item]) });
+  }
+  while (out.length < store.slots) out.push(null);
+  return out;
+}
+
+/** How many more of `item` fit in a store: topping up its part-filled slot plus the empty slots. */
+export function spaceFor(store: Store, item: Item): number {
+  const partial = store.stock[item] % SLOT[item];
+  return Math.max(0, store.slots - slotsFor(store.stock)) * SLOT[item] + (partial > 0 ? SLOT[item] - partial : 0);
 }
 
 export interface LemonTree {
@@ -213,8 +239,8 @@ export class Lemonade {
   closeAt = CLOSE_AT;
   readonly built: Record<UpgradeId, boolean> = { stand: false, jug: false, shed: false, tree: false };
 
-  readonly stand: Store = { stock: emptyStock(), capacity: STANDS.small.stock };
-  readonly shed: Store = { stock: emptyStock(), capacity: SHED_CAPACITY };
+  readonly stand: Store = { stock: emptyStock(), slots: STANDS.small.slots };
+  readonly shed: Store = { stock: emptyStock(), slots: SHED_SLOTS };
   cups = 0;
   /** Sugar per small jug of what is in the cups now. */
   cupSweetness = 0;
@@ -357,7 +383,7 @@ export class Lemonade {
 
   /** A full jug's ingredients fit on the stand. */
   get jugFits(): boolean {
-    return stockTotal(this.jugNeeds) <= this.stand.capacity;
+    return slotsFor(this.jugNeeds) <= this.stand.slots;
   }
 
   /** The stand is open for business now. */
@@ -410,7 +436,7 @@ export class Lemonade {
     this.today.building += cost;
     this.built[id] = true;
     const home = this.town.home;
-    if (id === 'stand') this.stand.capacity = STANDS.big.stock;
+    if (id === 'stand') this.stand.slots = STANDS.big.slots;
     if (id === 'shed') this.town.block(home.shed);
     if (id === 'tree') {
       this.town.block(home.tree2);
@@ -574,22 +600,20 @@ export class Lemonade {
     return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.cups + this.jug.cups <= this.standSize.cups;
   }
 
-  /** How many of `item` a store should hold: as many full jugs as fit. */
+  /** How many of `item` a store should hold: as many full jugs as fit in its slots. */
   private target(store: Store, item: Item): number {
     const need = this.jugNeeds;
-    const jugs = Math.max(1, Math.floor(store.capacity / Math.max(1, stockTotal(need))));
+    let jugs = 1;
+    const times = (n: number): Stock => ({ lemons: need.lemons * n, sugar: need.sugar * n, water: need.water * n });
+    while (jugs < 50 && slotsFor(times(jugs + 1)) <= store.slots) jugs++;
     return need[item] * jugs;
-  }
-
-  private room(store: Store): number {
-    return store.capacity - stockTotal(store.stock);
   }
 
   /** How many more of `item` a store takes: the stand keeps to full jugs' worth, the crate takes anything. */
   private roomFor(store: Store, item: Item): number {
-    const room = this.room(store);
-    if (store === this.shed) return this.built.shed ? room : 0;
-    return Math.max(0, Math.min(room, this.target(store, item) - store.stock[item]));
+    const space = spaceFor(store, item);
+    if (store === this.shed) return this.built.shed ? space : 0;
+    return Math.max(0, Math.min(space, this.target(store, item) - store.stock[item]));
   }
 
   /** Where `item` could still go, stand and crate together. */
@@ -665,12 +689,12 @@ export class Lemonade {
     // Hands full: put it away, at the stand if it is needed there, otherwise in the crate.
     if (stockTotal(k.carry) > 0) {
       if (ITEMS.some((i) => k.carry[i] > 0 && this.roomFor(this.stand, i) > 0)) return [{ kind: 'drop', place: 'stand' }];
-      if (this.room(this.shed) > 0 && this.built.shed) return [{ kind: 'drop', place: 'shed' }];
+      if (this.built.shed && ITEMS.some((i) => k.carry[i] > 0 && spaceFor(this.shed, i) > 0)) return [{ kind: 'drop', place: 'shed' }];
       k.note = 'Nowhere to put things';
     }
 
     const need = this.jugNeeds;
-    const standShort = (i: Item): number => Math.min(this.target(this.stand, i) - this.stand.stock[i], this.room(this.stand));
+    const standShort = (i: Item): number => Math.min(this.target(this.stand, i) - this.stand.stock[i], spaceFor(this.stand, i));
     // Not enough at the stand for the next jug: fetch it, from anywhere free.
     const urgent = ITEMS.filter((i) => need[i] > 0 && this.stand.stock[i] < need[i] && standShort(i) > 0);
     for (const item of urgent) {
@@ -691,7 +715,7 @@ export class Lemonade {
     }
     if (this.built.shed) {
       for (const item of ITEMS) {
-        const short = Math.min(this.target(this.shed, item) - this.shed.stock[item], this.room(this.shed));
+        const short = Math.min(this.target(this.shed, item) - this.shed.stock[item], spaceFor(this.shed, item));
         if (short <= 0) continue;
         const from = this.bestSource(item, false, true);
         if (from) return this.haul(item, from, short, 'shed');
