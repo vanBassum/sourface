@@ -46,13 +46,18 @@ export class Texture2D {
     if (this.mipLevels > 0) gl.generateMipmap(gl.TEXTURE_2D);
   }
 
-  /** Uploads an image with premultiplied alpha (so mipmaps of transparent sprites stay clean). */
-  uploadImage(image: TexImageSource & { width: number; height: number }): void {
+  /**
+   * Uploads an image with premultiplied alpha (so mipmaps of transparent sprites stay clean).
+   * `raw` uploads the bytes exactly as stored instead (data, not colour): no premultiplying, no colour conversion.
+   */
+  uploadImage(image: TexImageSource & { width: number; height: number }, raw = false): void {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.handle);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !raw);
+    if (raw) gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
     this.width = image.width;
     this.height = image.height;
     if (this.mipLevels > 0) gl.generateMipmap(gl.TEXTURE_2D);

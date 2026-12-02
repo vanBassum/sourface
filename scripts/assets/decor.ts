@@ -1,20 +1,15 @@
 /**
- * Procedural pixel-art sprites that make a village feel lived in: fences and low walls, fruit and blossom trees,
- * field crops, sheds, coops, market carts, banners, signposts, planters, things on a pond, and farm animals.
- * Fence and wall pieces tile: horizontal pieces overlap their neighbours by their end posts, vertical pieces are
- * a post with the rails running up to the next post, so a row or column of them reads as one fence.
+ * Procedural pixel-art sprites that make a village feel lived in: fruit and blossom trees, field crops, woodpiles,
+ * haystacks, market carts, banners, signposts, flower pots, things on a pond, and farm animals.
+ * Fences, walls, hedges, sheds, coops and planters are modelled in 3D in iso-models.ts.
  */
 import { Rng } from '../../src/engine/math/Rng.ts';
 import { type RGBA, type Ramp, Img, clamp, hex, outlineLayer, ramp, shadeRamp, shadow } from './raster.ts';
-import { type Sprite, BARK, LEAF_OAK, STONE, broadleaf } from './sprites.ts';
+import { type Sprite, BARK, LEAF_OAK, broadleaf } from './sprites.ts';
 
 const WOOD = ramp('#3a2416', '#5c3c24', '#86603a', '#a8804e', '#c8a06a');
-const PLANK = ramp('#4a3020', '#6a4830', '#8c6644', '#a88458');
-const ROOF = ramp('#2c1c14', '#47301f', '#65462c', '#84603c', '#a37c50', '#bf9a6a');
-const ROOF_RED = ramp('#4a1f1c', '#6e2c24', '#933c2c', '#b8523a', '#d2704a');
 const STRAW = ramp('#6e5422', '#927430', '#b8963e', '#d8b854', '#efd67a');
 const OUTLINE = ramp('#1a1216', '#2e2228');
-const IRON = ramp('#1c1e24', '#2e3038', '#4a4e58', '#6c727e');
 const LEAF_BLOSSOM = ramp('#5a2a44', '#8a3e62', '#b8587e', '#d87c9c', '#eca2ba', '#f8cadc');
 const LEAF_YOUNG = ramp('#1f3d22', '#2e5c2c', '#467e34', '#66a03e', '#8cc052', '#b4dc72');
 const GREEN = ramp('#24502a', '#3a7a30', '#5aa03c', '#86c452');
@@ -35,88 +30,10 @@ function finish(name: string, layer: Img, base: number, shadowRx: number, outlin
 
 // --- fences and walls ---
 
-/**
- * One tile of an east-west fence: a post in the middle of the tile with rails to both tile edges (`both`),
- * to the east edge only (an end piece; mirrored for the west end), or no rails at all (a lone post).
- */
-function fence(name: string, rails: 'both' | 'east' | 'none'): Sprite {
-  const w = 18;
-  const h = 14;
-  const base = 12;
-  const post = 8;
-  const L = new Img(w, h);
-  const from = rails === 'both' ? 0 : post;
-  if (rails !== 'none') {
-    for (const y0 of [base - 9, base - 5]) {
-      rect(L, from, y0, w - 1, y0 + 1, (_x, y) => WOOD[y === y0 ? 4 : 2]);
-      rect(L, from, y0 + 2, w - 1, y0 + 2, WOOD[0]);
-    }
-  }
-  rect(L, post, base - 11, post + 1, base, (x, y) => (y === base - 11 ? WOOD[4] : WOOD[x === post ? 3 : 1]));
-  L.set(post, base, WOOD[0]);
-  L.set(post + 1, base, WOOD[0]);
-  const img = new Img(w, h);
-  for (let x = rails === 'none' ? post : from; x < (rails === 'none' ? post + 3 : w); x++) img.blend(x, base + 1, SHADOW);
-  img.draw(L);
-  return { name, img, ax: post + 1, ay: base };
-}
 
-/** One tile of a north-south fence: a post, with the rails running up (back) to the post of the next tile. */
-function fenceSide(name: string): Sprite {
-  const w = 5;
-  const h = 30;
-  const base = 27;
-  const L = new Img(w, h);
-  // Rails seen end-on from above: a narrow strip from this post up to the next one.
-  rect(L, 1, base - 27, 3, base - 6, (x, y) => (y % 16 === (base - 11) % 16 ? WOOD[0] : x === 1 ? WOOD[4] : x === 2 ? WOOD[2] : WOOD[1]));
-  rect(L, 1, base - 11, 3, base, (x, y) => (y === base - 11 ? WOOD[4] : x === 1 ? WOOD[3] : x === 2 ? WOOD[2] : WOOD[0]));
-  rect(L, 1, base, 3, base, WOOD[0]);
-  const img = new Img(w + 1, h);
-  for (let y = base - 26; y <= base + 1; y++) img.blend(4, y, SHADOW);
-  img.draw(L);
-  return { name, img, ax: 2, ay: base };
-}
 
-/** Offset stones. */
-function stones(x: number, y: number, rng: Rng): RGBA {
-  const row = Math.floor(y / 3);
-  if (y % 3 === 2 || (x + (row % 2) * 3) % 5 === 4) return STONE[1];
-  return STONE[rng.next() < 0.3 ? 4 : 3];
-}
 
-/** One tile of a low dry-stone wall running east-west. */
-function wall(name: string, seed: number): Sprite {
-  const rng = new Rng(seed);
-  const w = 18;
-  const h = 12;
-  const base = 10;
-  const L = new Img(w, h);
-  rect(L, 0, base - 5, w - 1, base, (x, y) => stones(x, y, rng));
-  rect(L, 0, base - 8, w - 1, base - 6, (x, y) => (y === base - 8 ? STONE[5] : (x * 3 + y) % 7 === 0 ? STONE[3] : STONE[4]));
-  for (let x = 0; x < w; x++) {
-    L.set(x, base, STONE[0]);
-    if (rng.next() < 0.18) L.set(x, base - 8, GREEN[2]);
-  }
-  const img = new Img(w, h);
-  for (let x = 0; x < w; x++) img.blend(x, base + 1, SHADOW);
-  img.draw(L);
-  return { name, img, ax: 9, ay: base };
-}
 
-/** One tile of a low wall running north-south: its top seen from above, the front face at the bottom end. */
-function wallSide(name: string, seed: number): Sprite {
-  const rng = new Rng(seed);
-  const w = 8;
-  const h = 26;
-  const base = 23;
-  const L = new Img(w, h);
-  rect(L, 0, 0, w - 1, base - 3, (x, y) => (x === 0 ? STONE[5] : x === w - 1 ? STONE[1] : (x + Math.floor(y / 4)) % 4 === 0 ? STONE[2] : STONE[rng.next() < 0.3 ? 5 : 4]));
-  rect(L, 0, base - 2, w - 1, base, (x, y) => stones(x, y, rng));
-  const img = new Img(w + 1, h);
-  for (let y = 1; y <= base + 1; y++) img.blend(w, y, SHADOW);
-  img.draw(L);
-  return { name, img, ax: 4, ay: base };
-}
 
 // --- trees ---
 
@@ -221,52 +138,7 @@ function sunflowers(name: string, seed: number): Sprite {
 
 // --- small buildings ---
 
-/** A small plank shed with a lean roof and a braced door, two tiles wide. */
-function shed(name: string, seed: number): Sprite {
-  const rng = new Rng(seed);
-  const w = 30;
-  const L = new Img(w, 34);
-  const wallTop = 15;
-  const base = 31;
-  rect(L, 2, wallTop, w - 3, base, (x, y) => (x % 4 === 1 ? PLANK[1] : PLANK[y < wallTop + 2 ? 1 : rng.next() < 0.1 ? 3 : 2]));
-  // Braced door.
-  rect(L, 11, base - 12, 19, base, (x, y) => (x === 11 || x === 19 || y === base - 12 ? BARK[1] : x - 11 === base - y || x - 11 === base - y - 1 ? BARK[3] : WOOD[2]));
-  L.set(17, base - 6, IRON[3]);
-  // Small window.
-  rect(L, 22, wallTop + 4, 25, wallTop + 7, (x, y) => (x === 22 || y === wallTop + 4 ? BARK[1] : hex(x + y < wallTop + 31 ? '#8fc0de' : '#4a7ea6')));
-  // Roof.
-  for (let y = 2; y < wallTop; y++) {
-    const t = (y - 2) / (wallTop - 3);
-    const inset = Math.round(3 * (1 - t));
-    for (let x = inset; x < w - inset; x++) {
-      let l = 0.8 - t * 0.4;
-      if ((y - 2) % 3 === 2) l -= 0.25;
-      if (y === wallTop - 1) l = 0.05;
-      L.set(x, y, shadeRamp(ROOF, l, x, y, 0.6, (rng.next() - 0.5) * 0.4));
-    }
-  }
-  return finish(name, L, base + 1, 13);
-}
 
-/** A little raised hen house with a ramp. */
-function coop(name: string, seed: number): Sprite {
-  const rng = new Rng(seed);
-  const L = new Img(22, 24);
-  // Legs.
-  rect(L, 3, 17, 4, 22, BARK[1]);
-  rect(L, 17, 17, 18, 22, BARK[1]);
-  // Box.
-  rect(L, 2, 8, 19, 17, (x, y) => (x % 3 === 0 ? WOOD[1] : WOOD[y > 15 ? 1 : rng.next() < 0.12 ? 3 : 2]));
-  rect(L, 8, 11, 11, 16, hex('#1e140e'));
-  // Ramp down to the ground.
-  for (let k = 0; k < 6; k++) rect(L, 8 + k, 17 + k, 10 + k, 17 + k, WOOD[k % 2 === 0 ? 3 : 2]);
-  // Red roof.
-  for (let y = 1; y < 8; y++) {
-    const inset = 7 - y;
-    for (let x = Math.max(0, inset - 1); x < 22 - Math.max(0, inset - 1); x++) L.set(x, y, shadeRamp(ROOF_RED, 0.85 - y * 0.08 - (y % 2) * 0.1, x, y, 0.6));
-  }
-  return finish(name, L, 23, 9);
-}
 
 function woodpile(name: string): Sprite {
   const L = new Img(20, 13);
@@ -362,24 +234,6 @@ function signpost(name: string): Sprite {
   return finish(name, L, 25, 4);
 }
 
-/** A wooden flower box. */
-function planter(name: string, seed: number, petals: RGBA[]): Sprite {
-  const rng = new Rng(seed);
-  const L = new Img(16, 13);
-  for (let i = 0; i < 9; i++) {
-    const x = rng.int(2, 14);
-    const y = rng.int(1, 6);
-    L.set(x, y + 1, GREEN[2]);
-    L.set(x, y + 2, GREEN[1]);
-    L.set(x - 1, y + 1, GREEN[3]);
-    const p = petals[i % petals.length];
-    L.set(x, y, p);
-    L.set(x + 1, y, p);
-    L.set(x, y - 1, p);
-  }
-  rect(L, 1, 6, 14, 11, (x, y) => (y === 6 ? WOOD[4] : x % 5 === 0 ? WOOD[1] : WOOD[y > 9 ? 1 : 2]));
-  return finish(name, L, 12, 7);
-}
 
 function flowerPot(name: string, petal: RGBA): Sprite {
   const L = new Img(10, 13);
@@ -484,12 +338,6 @@ export function makeDecor(): Sprite[] {
   const white = ramp('#8a8070', '#c8c0b0', '#ece6da', '#ffffff');
   const brown = ramp('#4a2a16', '#7a4826', '#a86a3a', '#d09860');
   return [
-    fence('fence', 'both'),
-    fence('fence_end', 'east'),
-    fence('fence_post', 'none'),
-    fenceSide('fence_side'),
-    wall('wall', 3000),
-    wallSide('wall_side', 3001),
     fruitTree('apple_tree', 3100, LEAF_OAK, 0.95, [hex('#e84a3a'), hex('#a82a22')]),
     fruitTree('pear_tree', 3101, LEAF_YOUNG, 0.85, [hex('#d8e05a'), hex('#a8a830')], 7),
     fruitTree('young_tree', 3102, LEAF_YOUNG, 0.75, null),
@@ -497,16 +345,12 @@ export function makeDecor(): Sprite[] {
     wheat('wheat', 3200),
     cabbage('cabbage', 3201),
     sunflowers('sunflowers', 3202),
-    shed('shed', 3300),
-    coop('coop', 3301),
     woodpile('woodpile'),
     haystack('haystack', 3302),
     cart('cart', 3400),
     banner('banner_red', hex('#c8403a'), hex('#f2cf4a')),
     banner('banner_blue', hex('#3a6ab0'), hex('#f6f0e0')),
     signpost('signpost'),
-    planter('planter', 3500, [hex('#e8506a'), hex('#f2d24a'), hex('#f6f0e0')]),
-    planter('planter_purple', 3501, [hex('#9a6ad8'), hex('#ec7aa0'), hex('#f6f0e0')]),
     flowerPot('flower_pot', hex('#e8506a')),
     lilies('lilies', 3600),
     chicken('chicken_a', white, false),

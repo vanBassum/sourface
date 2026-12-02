@@ -3,7 +3,14 @@ import { ITEM_SIZE } from './play/balance';
 import type { Store, Stored } from './play/Storage';
 import type { GameAssets } from './render/assets';
 import type { Actor } from './render/SpriteRenderer';
+import { ART_PER_WORLD } from './world/local/scale';
 import { objectKind } from './world/local/vegetation';
+
+const ART = 1 / ART_PER_WORLD;
+/** Counter of each stand (see scripts/assets/iso-models.ts), art pixels: width, depth (back from the front edge), height. */
+const STAND = { small: { w: 28, d: 10, h: 12 }, big: { w: 40, d: 12, h: 14 } } as const;
+/** The storage crate: inside width and depth, and the height its contents rest at. */
+const CRATE = { w: 20, d: 10, h: 9 } as const;
 
 /** Where the ripe lemons hang in a tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
@@ -101,35 +108,34 @@ export class GameView {
     // --- the yard well shows whether there is water ---
     put(sim.yardWell.water > 0 ? 'well_yard' : 'well_yard_dry', wx(home.well.x + 0.5), wy(home.well.y + 0.8));
 
-    // --- the stand and what is on it ---
+    // --- the stand and what is on it (the anchor is the middle of the counter's front edge) ---
     const big = sim.built.stand;
+    const counter = big ? STAND.big : STAND.small;
     const sx = wx(home.stand.x + 0.5);
     const sy = wy(home.stand.y + 0.8);
     put(big ? 'stand_big' : 'lemonade_stand', sx, sy);
-    const top = big ? 15 : 13;
-    const half = big ? 19 : 12;
-    // The stand's grid as laid out, on the shelf behind the counter.
-    this.storeActors(sim.stand, sx, sy, top + 2, 3, -2, actors);
-    // Poured cups in a row along the front of the counter.
-    this.storeActors(sim.output, sx, sy, top + 0.5, 1, -0.5, actors);
+    // The stand's grid as laid out, at the back of the counter; poured cups in a row along its front.
+    this.storeActors(sim.stand, sx, sy - 3 * ART, counter.h, counter.w - 6, counter.d - 4, actors);
+    this.storeActors(sim.output, sx, sy - 1.5 * ART, counter.h, counter.w - 6, 1, actors);
     const step = kid.steps[0];
     const brewing = !kid.walking && step?.kind === 'brew';
-    if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx, sy, top, { shift: big ? 3 : 1, bias: 1 });
-    if (brewing) put('spoon', sx, sy, top + 6 + Math.round(Math.sin(time * 12) * 1.5), { shift: big ? 5 : 3, bias: 2 });
-    // A cup on its way over the table while serving.
+    const jugX = sx + (counter.w / 2 - 4) * ART;
+    if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', jugX, sy - 2 * ART, counter.h);
+    if (brewing) put('spoon', jugX + 2 * ART, sy - 1 * ART, counter.h + 6 + Math.round(Math.sin(time * 12) * 1.5));
+    // A cup on its way over the counter while serving.
     if (!kid.walking && step?.kind === 'serve' && kid.workTotal > 0 && kid.work > 0) {
       const slot = home.queue[0];
       const t = Math.min(1, kid.work / kid.workTotal);
-      put('cup', wx(kid.x + (slot.x + 0.5 - kid.x) * t), sy, top + 2, { bias: 2 });
+      put('cup', wx(kid.x + (slot.x + 0.5 - kid.x) * t), sy - (1 - t) * counter.d * ART, counter.h + 2);
     }
-    if (!sim.open) put('sign_closed', sx, sy, 0, { shift: half + 6, bias: 2 });
+    if (!sim.open) put('sign_closed', sx + (counter.w / 2 + 6) * ART, sy + 2 * ART);
 
     // --- the storage crate, with its contents on top ---
     if (sim.built.shed) {
       const cx = wx(home.shed.x + 0.5);
       const cy = wy(home.shed.y + 0.8);
       put('storage_crate', cx, cy);
-      this.storeActors(sim.shed, cx, cy, 9, 2, 0.5, actors);
+      this.storeActors(sim.shed, cx, cy - ART, CRATE.h, CRATE.w, CRATE.d, actors);
     }
 
     // --- lamplight at night ---
@@ -139,17 +145,17 @@ export class GameView {
   }
 
   /**
-   * A storage grid drawn in the world: each thing where it lies in the grid, centred on (x, y) on screen, the front
-   * row `lift` art pixels up, every row further back `rowPx` higher. `bias` is added to the depth.
+   * A storage grid laid out on a surface `lift` art pixels up: the grid fills `width` art pixels east-west centred on
+   * world point (x, y), its front row on that point and its back row `depth` art pixels further north.
    */
-  private storeActors(store: Store, x: number, y: number, lift: number, rowPx: number, bias: number, out: Actor[]): void {
-    const cellPx = 3;
+  private storeActors(store: Store, x: number, y: number, lift: number, width: number, depth: number, out: Actor[]): void {
+    const cellX = Math.min(3, width / store.w);
+    const cellY = store.h > 1 ? depth / (store.h - 1) : 0;
     for (const p of store.items) {
       const { w, h } = ITEM_SIZE[p.item];
-      const shift = -(store.w * cellPx) / 2 + (p.x + w / 2) * cellPx;
+      const along = -(store.w * cellX) / 2 + (p.x + w / 2) * cellX;
       const back = store.h - (p.y + h);
-      // Back rows a hair further back, so they are drawn first.
-      out.push({ sprite: this.assets.sprite(LOOK[p.item]), x, y, lift: lift + back * rowPx, shift, bias: bias - back * 0.01 });
+      out.push({ sprite: this.assets.sprite(LOOK[p.item]), x: x + along * ART, y: y - back * cellY * ART, lift });
     }
   }
 
@@ -176,8 +182,8 @@ export class GameView {
     /** A thing standing on `cell`: `w` cells wide either side, `h` cells tall. */
     const thing = (c: { x: number; y: number } | null, w: number, h: number): boolean =>
       c !== null && box(c.x + 0.5, c.y + 0.8, w * 16, (h - 0.2) * 16, 4);
-    if (thing(home.stand, sim.built.stand ? 1.4 : 1, 1.6)) return { kind: 'place', place: 'stand' };
-    if (sim.built.shed && thing(home.shed, 0.8, 1.2)) return { kind: 'place', place: 'shed' };
+    if (thing(home.stand, sim.built.stand ? 1.7 : 1.3, sim.built.stand ? 2.4 : 1.6)) return { kind: 'place', place: 'stand' };
+    if (sim.built.shed && thing(home.shed, 1.1, 1.2)) return { kind: 'place', place: 'shed' };
     if (thing(home.well, 0.6, 1.6)) return { kind: 'place', place: 'yardWell' };
     if (thing(home.tree, 1, 3)) return { kind: 'place', place: 'tree0' };
     if (sim.trees.length > 1 && thing(home.tree2, 1, 3)) return { kind: 'place', place: 'tree1' };

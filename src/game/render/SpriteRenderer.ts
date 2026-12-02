@@ -4,13 +4,18 @@ import type { GameAssets, SpriteRect } from './assets';
 import type { DetailChunk } from './DetailRenderer';
 import { CAMERA_GLSL, CAMERA_UNIFORMS, setCameraUniforms } from './glsl';
 
+/** Art pixels of depth the depth buffer spans (half in front of the screen centre, half behind). */
+const DEPTH_RANGE = 262144;
+
 const VERT = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec2 aAnchor; // ground point, world units
 layout(location = 2) in vec4 aBox;    // left, top, width, height: screen art pixels from the anchor
 layout(location = 3) in vec4 aUv;     // u0, v0, u1, v1
+layout(location = 4) in float aRaise; // art pixels added to the depth (lift and bias)
 uniform float uArt;
 out vec2 vUv;
+flat out float vDepth;
 ${CAMERA_GLSL}
 void main() {
   vUv = mix(aUv.xy, aUv.zw, aCorner);
@@ -19,22 +24,36 @@ void main() {
   vec2 centre = uProj * uCenter * uArt;
   vec2 art = anchor - centre + aBox.xy + aCorner * aBox.zw;
   gl_Position = screenToClip(art * (uZoom / uArt) + uViewport * 0.5);
+  // Nearness of the anchor in art pixels (X + Y + Z, see scripts/assets/iso.ts), relative to the screen centre.
+  vDepth = 2.0 * (uProj * (aAnchor - uCenter) * uArt).y + aRaise;
 }`;
 
 const FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
+flat in float vDepth;
 uniform sampler2D uAtlas;
+uniform sampler2D uDepth;
 uniform float uAlpha;
 uniform vec3 uTint;
 out vec4 outColor;
 void main() {
   vec4 c = texture(uAtlas, vUv); // premultiplied
   if (c.a < 0.01) discard;
+  // Per-pixel depth: buildings hide what stands behind them and not what stands in front.
+  ivec2 size = textureSize(uDepth, 0);
+  vec4 d = texelFetch(uDepth, clamp(ivec2(vUv * vec2(size)), ivec2(0), size - 1), 0);
+  if (d.b > 0.5) {
+    float offset = (floor(d.r * 255.0 + 0.5) * 256.0 + floor(d.g * 255.0 + 0.5) - 32768.0) / 8.0;
+    gl_FragDepth = clamp(0.5 - (vDepth + offset) / ${DEPTH_RANGE.toFixed(1)}, 0.0, 1.0);
+  } else {
+    // Soft pixels (shadows) lie on the ground and never hide anything.
+    gl_FragDepth = 1.0;
+  }
   outColor = vec4(c.rgb * uTint, c.a) * uAlpha;
 }`;
 
-const FLOATS_PER_INSTANCE = 10;
+const FLOATS_PER_INSTANCE = 11;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 /** A sprite that moves (a person, a thought bubble): given anew every frame. */
@@ -68,6 +87,7 @@ export class SpriteRenderer {
   /** Depth of every static instance, in draw order (ascending). */
   private depths = new Float64Array(0);
   private readonly atlas: Texture2D;
+  private readonly depthAtlas: Texture2D;
   private readonly assets: GameAssets;
   private readonly u: Record<string, WebGLUniformLocation | null>;
   private lastChunks: readonly DetailChunk[] = [];
@@ -81,6 +101,8 @@ export class SpriteRenderer {
     // Sprites sit on an 8px grid in the atlas, so 3 mip levels stay clean.
     this.atlas = new Texture2D(gl, { mipLevels: 3 });
     this.atlas.uploadImage(assets.sprites);
+    this.depthAtlas = new Texture2D(gl);
+    this.depthAtlas.uploadImage(assets.spriteDepth, true);
 
     this.vao = gl.createVertexArray();
     this.corners = gl.createBuffer();
@@ -92,14 +114,14 @@ export class SpriteRenderer {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
-    for (const loc of [1, 2, 3]) {
+    for (const loc of [1, 2, 3, 4]) {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribDivisor(loc, 1);
     }
     this.pointAttributes(0);
     gl.bindVertexArray(null);
 
-    const names = [...CAMERA_UNIFORMS, 'uArt', 'uAtlas', 'uAlpha', 'uTint'];
+    const names = [...CAMERA_UNIFORMS, 'uArt', 'uAtlas', 'uDepth', 'uAlpha', 'uTint'];
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
   }
 
@@ -122,8 +144,14 @@ export class SpriteRenderer {
     gl.uniform1f(u.uAlpha, alpha);
     gl.uniform3f(u.uTint, tint[0], tint[1], tint[2]);
     gl.uniform1i(u.uAtlas, 0);
+    gl.uniform1i(u.uDepth, 1);
     this.atlas.bind(0);
+    this.depthAtlas.bind(1);
     gl.bindVertexArray(this.vao);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
 
     // Depth-sorted actors first (back to front), overlays after them.
     const sorted: { a: Actor; d: number }[] = [];
@@ -132,7 +160,7 @@ export class SpriteRenderer {
     const depthCount = sorted.length;
     for (const a of actors) if (a.overlay) sorted.push({ a, d: Infinity });
     if (sorted.length * FLOATS_PER_INSTANCE > this.actorData.length) this.actorData = new Float32Array(sorted.length * 2 * FLOATS_PER_INSTANCE);
-    sorted.forEach(({ a }, k) => this.writeInstance(this.actorData, k, a.sprite, a.x, a.y, a.flip ?? false, a.shift ?? 0, a.lift ?? 0));
+    sorted.forEach(({ a }, k) => this.writeInstance(this.actorData, k, a.sprite, a.x, a.y, a.flip ?? false, a.shift ?? 0, a.lift ?? 0, a.bias ?? 0));
     if (sorted.length > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.actorBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, this.actorData.subarray(0, sorted.length * FLOATS_PER_INSTANCE), gl.DYNAMIC_DRAW);
@@ -152,6 +180,7 @@ export class SpriteRenderer {
     }
     this.drawRun(this.instances, done, this.count - done);
     gl.uniform3f(u.uTint, 1, 1, 1);
+    gl.disable(gl.DEPTH_TEST);
     this.drawRun(this.actorBuffer, depthCount, sorted.length - depthCount);
 
     gl.bindVertexArray(null);
@@ -183,6 +212,7 @@ export class SpriteRenderer {
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, base);
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, base + 8);
     gl.vertexAttribPointer(3, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, base + 24);
+    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, BYTES_PER_INSTANCE, base + 40);
   }
 
   private drawRun(buffer: WebGLBuffer, first: number, n: number): void {
@@ -193,8 +223,11 @@ export class SpriteRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
   }
 
-  /** Writes instance `k`: the sprite with its anchor at world point (x, y), moved `shift` right and `lift` up on screen. */
-  private writeInstance(data: Float32Array, k: number, frame: SpriteRect, x: number, y: number, flip: boolean, shift = 0, lift = 0): void {
+  /**
+   * Writes instance `k`: the sprite with its anchor at world point (x, y), moved `shift` right and `lift` up on screen.
+   * A lifted sprite is that much nearer (it stands on something); `bias` (screen art pixels) brings it nearer still.
+   */
+  private writeInstance(data: Float32Array, k: number, frame: SpriteRect, x: number, y: number, flip: boolean, shift = 0, lift = 0, bias = 0): void {
     const aw = this.assets.sprites.width;
     const ah = this.assets.sprites.height;
     const u0 = frame.x / aw;
@@ -210,6 +243,7 @@ export class SpriteRenderer {
     data[o + 7] = frame.y / ah;
     data[o + 8] = flip ? u0 : u1;
     data[o + 9] = (frame.y + frame.h) / ah;
+    data[o + 10] = lift + 2 * bias;
   }
 
   /** Collects all objects of the given chunks, sorted back to front. */
@@ -246,6 +280,7 @@ export class SpriteRenderer {
 
   dispose(): void {
     this.atlas.dispose();
+    this.depthAtlas.dispose();
     this.gl.deleteBuffer(this.corners);
     this.gl.deleteBuffer(this.instances);
     this.gl.deleteBuffer(this.actorBuffer);

@@ -26,14 +26,23 @@ export const OBJECT_SPRITES: readonly string[] = [
   'well', 'stall_0', 'stall_1', 'lamp', 'barrel', 'crate', 'bench',
   'crop_0', 'crop_1', 'crop_2', 'lemon_tree',
   // The player's home plot.
-  'lemon_tree_bare', 'lemonade_stand', 'hedge', 'hedge_side',
+  'lemon_tree_bare', 'lemonade_stand',
   // Plots, fields, ponds and decoration (village.ts).
-  'fence', 'fence_end', 'fence_post', 'fence_side', 'wall', 'wall_side',
   'apple_tree', 'pear_tree', 'young_tree', 'blossom_tree',
   'wheat', 'cabbage', 'sunflowers',
   'shed', 'coop', 'woodpile', 'haystack',
   'cart', 'banner_red', 'banner_blue', 'signpost', 'planter', 'planter_purple', 'flower_pot', 'lilies',
+  // Fence, wall and hedge pieces by the neighbours they join up with (see JOIN_SIDES).
+  ...joinNames('fence'), ...joinNames('wall'), ...joinNames('hedge'),
 ];
+
+/** Bits of a join mask: which neighbouring tiles a fence, wall or hedge piece runs to. */
+export const JOIN_SIDES = { north: 1, east: 2, south: 4, west: 8 } as const;
+
+/** Sprite names of a joining family: `<family>_<mask>` for every mask. */
+export function joinNames(family: string): string[] {
+  return Array.from({ length: 16 }, (_, mask) => `${family}_${mask}`);
+}
 
 /** Kind of a sprite by name. */
 export function objectKind(name: string): number {

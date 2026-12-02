@@ -1,0 +1,186 @@
+/**
+ * A tiny 3D rasterizer for isometric pixel art.
+ *
+ * Models are built from flat faces in art pixels: X runs east (to the lower right on screen), Y south (to the
+ * lower left), Z up. The projection is the game's 2:1 isometric view:
+ *   screen x = X − Y,  screen y = (X + Y) / 2 − Z,
+ * so one local tile (16 art pixels) is a diamond 32 pixels wide and 16 high. Points along (1, 1, 1) land on the
+ * same pixel; the one with the largest X + Y + Z is nearest, which is what the depth buffer keeps.
+ * The depth of every pixel goes into the sprite too, so the game can sort buildings against people per pixel.
+ */
+import { type RGBA, Img, outlineLayer, type Ramp } from './raster.ts';
+import type { Sprite } from './sprites.ts';
+
+export type V3 = readonly [number, number, number];
+
+/**
+ * Colour of a face at face pixel (u, v): u along the face's first edge (0..U-1), v along its second (0..V-1);
+ * `p` is the model point (art pixels). Null leaves the pixel empty.
+ */
+export type FaceShader = (u: number, v: number, U: number, V: number, p: V3) => RGBA | null;
+
+const MARGIN = 160;
+const SIZE = 2 * MARGIN;
+
+export class IsoCanvas {
+  readonly img = new Img(SIZE, SIZE);
+  /** Depth (X + Y + Z) per pixel; -Infinity where nothing was drawn. */
+  readonly depth = new Float32Array(SIZE * SIZE).fill(-Infinity);
+  /** Which face each pixel shows (for outlines between faces). */
+  readonly face = new Int32Array(SIZE * SIZE).fill(-1);
+  private faces = 0;
+
+  /** Screen position of a model point (the model origin lands on the canvas centre). */
+  static screen(p: V3): [number, number] {
+    return [p[0] - p[1] + MARGIN, (p[0] + p[1]) / 2 - p[2] + MARGIN];
+  }
+
+  /**
+   * The parallelogram o + s·a + t·b (s, t in [0, 1]); or the triangle s + t ≤ 1 with `tri`.
+   * The shader sees whole face pixels: u = floor(s·|a|), v = floor(t·|b|) (|a| in art pixels along the edge).
+   */
+  quad(o: V3, a: V3, b: V3, shader: FaceShader | RGBA, tri = false): void {
+    const id = this.faces++;
+    const [ox, oy] = IsoCanvas.screen(o);
+    const ax = a[0] - a[1];
+    const ay = (a[0] + a[1]) / 2 - a[2];
+    const bx = b[0] - b[1];
+    const by = (b[0] + b[1]) / 2 - b[2];
+    const det = ax * by - ay * bx;
+    if (Math.abs(det) < 1e-6) return;
+    const xs = [ox, ox + ax, ox + bx, ox + ax + bx];
+    const ys = [oy, oy + ay, oy + by, oy + ay + by];
+    const x0 = Math.max(0, Math.floor(Math.min(...xs)) - 1);
+    const x1 = Math.min(SIZE - 1, Math.ceil(Math.max(...xs)) + 1);
+    const y0 = Math.max(0, Math.floor(Math.min(...ys)) - 1);
+    const y1 = Math.min(SIZE - 1, Math.ceil(Math.max(...ys)) + 1);
+    const U = Math.max(1, Math.round(Math.hypot(a[0], a[1], a[2])));
+    const V = Math.max(1, Math.round(Math.hypot(b[0], b[1], b[2])));
+    const eps = 1e-4;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5 - ox;
+        const py = y + 0.5 - oy;
+        const s = (px * by - py * bx) / det;
+        const t = (ax * py - ay * px) / det;
+        if (s < -eps || t < -eps || s > 1 + eps || t > 1 + eps) continue;
+        if (tri && s + t > 1 + eps) continue;
+        const d = o[0] + o[1] + o[2] + s * (a[0] + a[1] + a[2]) + t * (b[0] + b[1] + b[2]);
+        const k = y * SIZE + x;
+        if (d < this.depth[k] - 1e-3) continue;
+        const c =
+          typeof shader === 'function'
+            ? shader(Math.min(U - 1, Math.floor(s * U)), Math.min(V - 1, Math.floor(t * V)), U, V, [o[0] + s * a[0] + t * b[0], o[1] + s * a[1] + t * b[1], o[2] + s * a[2] + t * b[2]])
+            : shader;
+        if (!c || c[3] === 0) continue;
+        this.img.set(x, y, c);
+        this.depth[k] = d;
+        this.face[k] = id;
+      }
+    }
+  }
+
+  /** An axis-aligned box from corner `p` (its north-west bottom corner) with size (w, d, h); top, south and east faces. */
+  box(p: V3, w: number, d: number, h: number, shade: { top: FaceShader | RGBA; south: FaceShader | RGBA; east: FaceShader | RGBA }): void {
+    const [x, y, z] = p;
+    // South face: u along X (west to east), v down from the top.
+    this.quad([x, y + d, z + h], [w, 0, 0], [0, 0, -h], shade.south);
+    // East face: u along Y (north to south), v down from the top.
+    this.quad([x + w, y, z + h], [0, d, 0], [0, 0, -h], shade.east);
+    // Top: u along X, v along Y.
+    this.quad([x, y, z + h], [w, 0, 0], [0, d, 0], shade.top);
+  }
+
+  /** Darkens the silhouette and, more gently, the seams where one face meets another in front of it. */
+  outline(r: Ramp, seams = 0.82): void {
+    const { img, face } = this;
+    const seam: number[] = [];
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const k = y * SIZE + x;
+        if (face[k] < 0) continue;
+        const below = y + 1 < SIZE ? face[k + SIZE] : -1;
+        const right = x + 1 < SIZE ? face[k + 1] : -1;
+        if ((below >= 0 && below !== face[k] && this.depth[k + SIZE] > this.depth[k] + 0.5) || (right >= 0 && right !== face[k] && this.depth[k + 1] > this.depth[k] + 0.5)) seam.push(k);
+      }
+    }
+    for (const k of seam) {
+      const c = img.get(k % SIZE, Math.floor(k / SIZE));
+      img.set(k % SIZE, Math.floor(k / SIZE), [c[0] * seams, c[1] * seams, c[2] * seams, c[3]]);
+    }
+    outlineLayer(img, r);
+  }
+
+  /**
+   * Crops to what was drawn and anchors the sprite at model point `anchor` (default the origin).
+   * `shadow` darkens the ground under the model: a list of ground polygons (Z = 0), drawn behind everything.
+   */
+  sprite(name: string, anchor: V3 = [0, 0, 0], shadow: V3[][] = []): Sprite {
+    const { img, depth } = this;
+    let minX = SIZE;
+    let minY = SIZE;
+    let maxX = -1;
+    let maxY = -1;
+    const shade = new Uint8Array(SIZE * SIZE);
+    for (const poly of shadow) markPolygon(poly.map((p) => IsoCanvas.screen(p)), shade);
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        if (img.alpha(x, y) === 0 && !shade[y * SIZE + x]) continue;
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+    }
+    if (maxX < 0) throw new Error(`iso sprite ${name} is empty`);
+    const w = maxX - minX + 1;
+    const h = maxY - minY + 1;
+    const out = new Img(w, h);
+    const dep = new Float32Array(w * h).fill(Number.NaN);
+    const [axs, ays] = IsoCanvas.screen(anchor);
+    const anchorDepth = anchor[0] + anchor[1] + anchor[2];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const k = (y + minY) * SIZE + x + minX;
+        if (img.alpha(x + minX, y + minY) > 0) {
+          out.set(x, y, img.get(x + minX, y + minY));
+          dep[y * w + x] = depth[k] - anchorDepth;
+        } else if (shade[k]) {
+          out.set(x, y, [18, 24, 30, 70]);
+        }
+      }
+    }
+    return { name, img: out, ax: axs - minX, ay: ays - minY, depth: dep };
+  }
+}
+
+/** Marks the pixels whose centres are inside a convex screen polygon. */
+function markPolygon(pts: [number, number][], out: Uint8Array): void {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(SIZE - 1, Math.ceil(Math.max(...ys))); y++) {
+    for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(SIZE - 1, Math.ceil(Math.max(...xs))); x++) {
+      let inside = true;
+      let sign = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const [x0, y0] = pts[i];
+        const [x1, y1] = pts[(i + 1) % pts.length];
+        const c = (x1 - x0) * (y + 0.5 - y0) - (y1 - y0) * (x + 0.5 - x0);
+        if (c === 0) continue;
+        if (sign === 0) sign = Math.sign(c);
+        else if (Math.sign(c) !== sign) inside = false;
+      }
+      if (inside) out[y * SIZE + x] = 1;
+    }
+  }
+}
+
+/** Ground rectangle (Z = 0) as a shadow polygon. */
+export function groundRect(x0: number, y0: number, x1: number, y1: number): V3[] {
+  return [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]];
+}
+
+/** Scales a colour (light < 1 darker, > 1 lighter). */
+export function lit(c: RGBA, light: number): RGBA {
+  return [Math.min(255, c[0] * light), Math.min(255, c[1] * light), Math.min(255, c[2] * light), c[3]];
+}

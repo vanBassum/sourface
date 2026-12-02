@@ -194,7 +194,8 @@ export class MainGame implements Game {
       const { stand } = town.home;
       this.camera.x = town.worldX(stand.x - 2.5);
       this.camera.y = town.worldY(stand.y - 2.5);
-      this.camera.setZoom(PLAY_ZOOM * dpr(), true);
+      // Development aid: ?zoom=<CSS pixels per world tile> starts the game zoomed in or out.
+      this.camera.setZoom((readIntParam('zoom', 16, 4096) ?? PLAY_ZOOM) * dpr(), true);
     }
   }
 
@@ -312,7 +313,24 @@ export class MainGame implements Game {
     if (x1 < x0 || y1 < y0) return;
     const focusX = (cam.x * LOCAL_SCALE) / CHUNK_SIZE;
     const focusY = (cam.y * LOCAL_SCALE) / CHUNK_SIZE;
-    const { ready, pending } = this.chunks.request(x0, y0, x1, y1, focusX, focusY, CHUNK_BUDGET_MS);
+    // The view is turned, so only part of that box is on screen: keep the chunks whose (padded) square shows.
+    const pad = margin / LOCAL_SCALE;
+    const size = CHUNK_SIZE / LOCAL_SCALE;
+    const onScreen = (cx: number, cy: number): boolean => {
+      const corners = [
+        cam.worldToScreen(cx * size - pad, cy * size - pad),
+        cam.worldToScreen((cx + 1) * size + pad, cy * size - pad),
+        cam.worldToScreen(cx * size - pad, (cy + 1) * size + pad),
+        cam.worldToScreen((cx + 1) * size + pad, (cy + 1) * size + pad),
+      ];
+      return (
+        Math.max(...corners.map((c) => c.x)) >= 0 &&
+        Math.min(...corners.map((c) => c.x)) <= cam.viewportWidth &&
+        Math.max(...corners.map((c) => c.y)) >= 0 &&
+        Math.min(...corners.map((c) => c.y)) <= cam.viewportHeight
+      );
+    };
+    const { ready, pending } = this.chunks.request(x0, y0, x1, y1, focusX, focusY, CHUNK_BUDGET_MS, onScreen);
     this.visible = ready;
     this.pending = pending;
   }

@@ -1,7 +1,7 @@
 import { Rng, hash01 } from '@engine';
 import type { VillageSite } from '../World';
 import { LOCAL_SCALE } from './scale';
-import { objectKind } from './vegetation';
+import { JOIN_SIDES, joinNames, objectKind } from './vegetation';
 
 /** What the village made of a local tile. */
 export const VillageCell = {
@@ -93,13 +93,9 @@ const BENCH = objectKind('bench');
 const CROPS = [objectKind('crop_0'), objectKind('crop_1'), objectKind('crop_2')];
 const LEMON_TREE = objectKind('lemon_tree');
 const LEMON_TREE_BARE = objectKind('lemon_tree_bare');
-const HEDGE = objectKind('hedge');
-const HEDGE_SIDE = objectKind('hedge_side');
 const YARD_FLOWERS = [objectKind('flowers_yellow'), objectKind('flowers_pink'), objectKind('flowers_white')];
 const QUEUE_LENGTH = 4;
 const YARD_TREES = [objectKind('oak_0'), objectKind('oak_1'), objectKind('bush_berry')];
-const FENCE = { both: objectKind('fence'), end: objectKind('fence_end'), post: objectKind('fence_post'), side: objectKind('fence_side') };
-const WALL = { both: objectKind('wall'), side: objectKind('wall_side') };
 const FIELD_CROPS = [objectKind('wheat'), objectKind('cabbage'), objectKind('sunflowers'), ...CROPS];
 const SHED = objectKind('shed');
 const COOP = objectKind('coop');
@@ -122,7 +118,15 @@ const VILLAGE_TREES: readonly [number, number][] = [
   [objectKind('apple_tree'), 14], [objectKind('pear_tree'), 8], [objectKind('blossom_tree'), 10], [objectKind('pine_0'), 4],
 ];
 type FenceStyle = 'fence' | 'hedge' | 'wall';
-const FENCES: ReadonlySet<number> = new Set([...Object.values(FENCE), ...Object.values(WALL), HEDGE, HEDGE_SIDE]);
+/** Pieces of each style by join mask (see JOIN_SIDES). */
+const JOINS: Record<FenceStyle, number[]> = {
+  fence: joinNames('fence').map(objectKind),
+  wall: joinNames('wall').map(objectKind),
+  hedge: joinNames('hedge').map(objectKind),
+};
+/** The pieces a fence, wall or hedge piece belongs with. */
+const JOIN_FAMILY = new Map<number, number[]>(Object.values(JOINS).flatMap((kinds) => kinds.map((k) => [k, kinds] as [number, number[]])));
+const FENCES: ReadonlySet<number> = new Set(JOIN_FAMILY.keys());
 /** Small things that don't keep a tree from growing next to them. */
 const GROUND_COVER: ReadonlySet<number> = new Set([...FLOWERS, ...GRASS, ...CROPS]);
 const NEIGHBOURS: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -195,23 +199,9 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
   };
   /** Ground a fence may run over: plain, dry, nothing on it (it may belong to a plot). */
   const fenceable = (x: number, y: number): boolean => inside(x, y, 1) && cells[at(x, y)] === VillageCell.None && !objects.has(at(x, y)) && !wet(x, y);
-  /** Puts fence pieces on `list`; each piece joins up with the pieces next to it. */
+  /** Puts fence pieces on `list`; at the end every piece is joined up with the pieces next to it (joinFences). */
   const buildFence = (list: Cell[], style: FenceStyle): void => {
-    const set = new Set(list.filter((p) => fenceable(p.x, p.y)).map((p) => at(p.x, p.y)));
-    for (const i of set) {
-      const x = i % SIZE;
-      const y = (i - x) / SIZE;
-      const west = set.has(i - 1);
-      const east = set.has(i + 1);
-      const north = set.has(i - SIZE);
-      if (style === 'fence') {
-        if (west && east) put(x, y, FENCE.both);
-        else if (east) put(x, y, FENCE.end);
-        else if (west) put(x, y, FENCE.end, 0, 0, true);
-        else put(x, y, north ? FENCE.side : FENCE.post);
-      } else if (style === 'wall') put(x, y, west || east || !north ? WALL.both : WALL.side);
-      else put(x, y, west || east || !north ? HEDGE : HEDGE_SIDE, 0, 0.2);
-    }
+    for (const p of list) if (fenceable(p.x, p.y)) put(p.x, p.y, JOINS[style][0]);
   };
   /** The border cells of a rectangle (inclusive), minus the gate cells. */
   const ring = (x0: number, y0: number, x1: number, y1: number, gate: (x: number, y: number) => boolean = () => false): Cell[] => {
@@ -343,7 +333,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
         reserved[at(x, y)] = 1;
         if (cells[at(x, y)] === VillageCell.None) cells[at(x, y)] = VillageCell.Yard;
         const hedge = y < top - 1 && (y === T || x === L || x === R);
-        if (hedge) put(x, y, y === T ? HEDGE : HEDGE_SIDE, 0, 0.2);
+        if (hedge) put(x, y, JOINS.hedge[0]);
       }
     }
     const doorX = left + HOME.door;
@@ -768,7 +758,31 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     }
   }
 
+  joinFences(objects);
   return v;
+}
+
+/** Gives every fence, wall and hedge piece the look that runs to the pieces of its own kind next to it. */
+function joinFences(objects: Map<number, VillageObject>): void {
+  const family = (i: number): number[] | undefined => {
+    const o = objects.get(i);
+    return o ? JOIN_FAMILY.get(o.kind) : undefined;
+  };
+  const sides: [number, number][] = [[-SIZE, JOIN_SIDES.north], [1, JOIN_SIDES.east], [SIZE, JOIN_SIDES.south], [-1, JOIN_SIDES.west]];
+  const joined: [number, VillageObject][] = [];
+  for (const i of objects.keys()) {
+    const kinds = family(i);
+    if (!kinds) continue;
+    const x = i % SIZE;
+    let mask = 0;
+    for (const [d, bit] of sides) {
+      // No joining across the left or right edge of the grid.
+      if ((d === 1 && x === SIZE - 1) || (d === -1 && x === 0)) continue;
+      if (family(i + d) === kinds) mask |= bit;
+    }
+    joined.push([i, { kind: kinds[mask], x: 0, y: 0 }]);
+  }
+  for (const [i, o] of joined) objects.set(i, o);
 }
 
 /** All villages of a world; layouts are generated the first time something looks at them. */

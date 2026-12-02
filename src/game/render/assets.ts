@@ -1,4 +1,5 @@
 import spritesUrl from '@assets/sprites.png';
+import spritesDepthUrl from '@assets/sprites_depth.png';
 import spritesMeta from '@assets/sprites.json';
 import terrainUrl from '@assets/terrain.png';
 import terrainMeta from '@assets/terrain.json';
@@ -31,6 +32,8 @@ export interface GameAssets {
   /** Average colour per GroundType (0..255). */
   groundAverage: RGB[];
   sprites: HTMLImageElement;
+  /** Depth of every sprite pixel (see scripts/gen-assets.ts): 16 bits in red and green, blue 255 where set. */
+  spriteDepth: HTMLImageElement;
   /** Frame per object kind (index into OBJECT_SPRITES); null if the atlas lacks it. */
   frames: (SpriteFrame | null)[];
   /** Any sprite of the atlas by name (for things that move: people, bubbles). */
@@ -38,7 +41,7 @@ export interface GameAssets {
 }
 
 export async function loadAssets(): Promise<GameAssets> {
-  const [terrain, sprites] = await Promise.all([loadImage(terrainUrl), loadImage(spritesUrl)]);
+  const [terrain, sprites, spriteDepth] = await Promise.all([loadImage(terrainUrl), loadImage(spritesUrl), loadImage(spritesDepthUrl)]);
 
   const types: readonly string[] = terrainMeta.types;
   if (GROUND_NAMES.some((name, i) => types[i] !== name)) {
@@ -64,7 +67,7 @@ export async function loadAssets(): Promise<GameAssets> {
     if (!f) throw new Error(`Sprite "${name}" missing from sprites.json`);
     return f;
   };
-  return { terrain, tileSize, variants, groundAverage, sprites, frames, sprite };
+  return { terrain, tileSize, variants, groundAverage, sprites, spriteDepth, frames, sprite };
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {

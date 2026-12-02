@@ -11,6 +11,11 @@ export interface Sprite {
   /** Anchor (ground contact point) in sprite pixels. */
   ax: number;
   ay: number;
+  /**
+   * Depth per pixel (row-major, art pixels nearer the viewer than the anchor; NaN for none), for models drawn in
+   * 3D (see iso.ts). Without it the sprite is a flat cut-out standing upright at its anchor.
+   */
+  depth?: Float32Array;
 }
 
 const LIGHT = (() => {
@@ -325,69 +330,7 @@ function bush(name: string, seed: number, leaves: Ramp, berries: RGBA | null): S
   return finish(name, [layer], w, h, cx, base, 5);
 }
 
-/**
- * One tile of a clipped box hedge. Slightly wider than a tile and without side outlines,
- * so neighbouring pieces merge into one continuous hedge.
- */
-function hedge(name: string, seed: number, leaves: Ramp): Sprite {
-  const rng = new Rng(seed);
-  const w = 18;
-  const h = 21;
-  const base = 19;
-  const layer = new Img(w, h);
-  const tops: number[] = [];
-  for (let x = 0; x < w; x++) tops.push(3 + (rng.next() < 0.35 ? 1 : 0));
-  const face = 9; // where the lit top turns into the shaded front
-  for (let y = 0; y <= base; y++) {
-    for (let x = 0; x < w; x++) {
-      const top = tops[x];
-      if (y < top) continue;
-      // Leafy clumps: a light, lumpy top and a front that darkens towards the ground.
-      const clump = (rng.next() - 0.5) * 0.5;
-      const l = y < face ? 0.78 - (y - top) * 0.05 : 0.48 - ((y - face) / (base - face)) * 0.32;
-      layer.set(x, y, shadeRamp(leaves, l, x, y, 0.9, clump));
-    }
-  }
-  for (let x = 0; x < w; x++) {
-    layer.set(x, tops[x], leaves[2]);
-    layer.set(x, face, leaves[2]);
-    layer.set(x, base, leaves[0]);
-  }
-  // A few bright leaf highlights on top.
-  for (let i = 0; i < 5; i++) layer.set(rng.int(1, w - 1), rng.int(5, face - 1), leaves[leaves.length - 1]);
-  const img = new Img(w, h);
-  for (let x = 0; x < w; x++) img.blend(x, base + 1, [18, 24, 30, 70]);
-  img.draw(layer);
-  return { name, img, ax: w / 2, ay: base };
-}
 
-/**
- * One tile of a hedge running north-south, seen from above: a narrow leafy strip without a top edge,
- * so pieces stacked on consecutive tiles read as one hedge.
- */
-function hedgeSide(name: string, seed: number, leaves: Ramp): Sprite {
-  const rng = new Rng(seed);
-  const w = 12;
-  const h = 19;
-  const base = 17;
-  const layer = new Img(w, h);
-  for (let y = 0; y <= base; y++) {
-    for (let x = 0; x < w; x++) {
-      // Lit from the top left; the lower end darkens a little where it meets the ground.
-      const l = 0.72 - (x / (w - 1)) * 0.3 - Math.max(0, y - base + 5) * 0.05 + (rng.next() - 0.5) * 0.5;
-      layer.set(x, y, shadeRamp(leaves, l, x, y, 0.9));
-    }
-    layer.set(0, y, leaves[2]);
-    layer.set(w - 1, y, leaves[0]);
-  }
-  for (let x = 0; x < w; x++) layer.set(x, base, leaves[0]);
-  for (let i = 0; i < 4; i++) layer.set(rng.int(1, w - 3), rng.int(1, base - 2), leaves[leaves.length - 1]);
-  const img = new Img(w, h);
-  for (let y = 2; y <= base + 1; y++) img.blend(w, y, [18, 24, 30, 70]);
-  for (let x = 1; x <= w; x++) img.blend(x, base + 1, [18, 24, 30, 70]);
-  img.draw(layer);
-  return { name, img, ax: w / 2, ay: base };
-}
 
 function rock(name: string, seed: number, size: number, snowy: boolean, stone: Ramp = STONE): Sprite {
   const rng = new Rng(seed);
@@ -518,7 +461,6 @@ export function makeSprites(): Sprite[] {
   s.push(bush('bush_0', 900, LEAF_OAK, null), bush('bush_1', 901, LEAF_OAK, null));
   s.push(bush('bush_berry', 902, LEAF_OAK, hex('#d23c3c')));
   s.push(bush('bush_dry_0', 903, LEAF_DRY, null), bush('bush_dry_1', 904, LEAF_DRY, null));
-  s.push(hedge('hedge', 905, LEAF_OAK), hedgeSide('hedge_side', 906, LEAF_OAK));
   s.push(rock('rock_0', 1000, 1, false), rock('rock_1', 1001, 0.8, false));
   s.push(rock('boulder', 1002, 1.7, false), rock('rock_snow', 1003, 1.3, true));
   s.push(rock('rock_sand', 1004, 1, false, ramp('#3a2c24', '#5a4434', '#7c6048', '#9e7e5e', '#c0a07a')));

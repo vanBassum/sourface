@@ -26,16 +26,26 @@ export class ChunkCache<T extends { dispose(): void }> {
   }
 
   /**
-   * Returns the ready chunks in the inclusive range [x0..x1] × [y0..y1] and builds missing ones,
-   * closest to (fx, fy) first, until `budgetMs` is spent (at least one, at most MAX_BUILDS_PER_CALL).
-   * `pending` receives how many were still missing afterwards.
+   * Returns the ready chunks in the inclusive range [x0..x1] × [y0..y1] (only those `wanted` says yes to, if given)
+   * and builds missing ones, closest to (fx, fy) first, until `budgetMs` is spent (at least one, at most
+   * MAX_BUILDS_PER_CALL). `pending` receives how many were still missing afterwards.
    */
-  request(x0: number, y0: number, x1: number, y1: number, fx: number, fy: number, budgetMs: number): { ready: T[]; pending: number } {
+  request(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    fx: number,
+    fy: number,
+    budgetMs: number,
+    wanted?: (cx: number, cy: number) => boolean,
+  ): { ready: T[]; pending: number } {
     this.frame++;
     const ready: T[] = [];
     const missing: [number, number, number][] = [];
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
+        if (wanted && !wanted(cx, cy)) continue;
         const e = this.entries.get(key(cx, cy));
         if (e) {
           e.lastUsed = this.frame;
