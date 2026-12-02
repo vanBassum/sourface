@@ -1,5 +1,6 @@
-import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, STANDS, UPGRADES, type UpgradeId } from '../play/balance';
+import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
 import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager } from '../play/Lemonade';
+import type { Stored } from '../play/Storage';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
 export type WindowId = 'stand' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
@@ -47,9 +48,9 @@ function icon(name: string, scale = 2): string {
   return `<svg class="lh-icon" width="${w * scale}" height="${rows.length * scale}" viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges">${rects}</svg>`;
 }
 const ICON_HTML = Object.fromEntries(Object.keys(ICONS).map((k) => [k, icon(k)]));
-const ITEM_ICON: Record<Item, string> = { lemons: 'lemon', sugar: 'sugar', water: 'water' };
-const ITEM_LABEL: Record<Item, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water' };
-const ITEM_ONE: Record<Item, string> = { lemons: 'A lemon', sugar: 'A bag of sugar', water: 'A bucket of water' };
+const ITEM_ICON: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar', water: 'water', cup: 'cup' };
+const ITEM_LABEL: Record<Stored, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water', cup: 'Cups' };
+const ITEM_ONE: Record<Stored, string> = { lemons: 'A lemon', sugar: 'A bag of sugar', water: 'A bucket of water', cup: 'A cup of lemonade' };
 
 const CSS = `
 .lh { position: fixed; color: #3a2a1c; font: 600 15px/1.45 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
@@ -71,6 +72,7 @@ const CSS = `
 .lh-it.lemons { background: #f7e78e; border-color: #b8902a; }
 .lh-it.sugar { background: #f6f1e6; border-color: #a0937a; }
 .lh-it.water { background: #a9d5f2; border-color: #3a74aa; }
+.lh-it.cup { background: #fdf3cf; border-color: #c08a2a; }
 .lh-it .lh-icon { width: 18px; }
 .lh-it.water .lh-icon { width: 34px; }
 .lh button { font: inherit; font-weight: 800; min-width: 28px; height: 26px; padding: 0 7px; color: inherit; background: #f6c94a; border: 3px solid #4a2f1e; border-radius: 7px; box-shadow: inset 0 -3px 0 #d79e24; cursor: pointer; }
@@ -369,8 +371,7 @@ export class GameHud {
       row('Closes at', grow, stepper('close-at', formatTime(sim.closeAt))),
       `<div class="lh-dim">One jug: ${need.lemons} lemons, ${need.water} water, ${need.sugar} sugar → ${jug.cups} cups</div>`,
       '<div class="lh-sep"></div>',
-      row(ICON_HTML.cup, 'Cups', meter(sim.cups / size.cups), `<span class="lh-count">${sim.cups}/${size.cups}</span>`),
-      `<h3>Ingredients <span class="lh-dim">· ${sim.stand.used}/${sim.stand.cells} cells</span></h3>`,
+      `<h3>On the stand <span class="lh-dim">· ${sim.stand.used}/${sim.stand.cells} cells</span></h3>`,
       gridHtml(sim.stand),
       sim.jugFits ? '' : `<div class="lh-warn">A jug's ingredients don't fit in the stand's ${sim.stand.w}×${sim.stand.h} grid.</div>`,
       '<div class="lh-sep"></div>',
@@ -422,7 +423,7 @@ export class GameHud {
       gridHtml(sim.stand),
       sim.built.shed ? `<h3>Storage crate ${used(sim.shed)}</h3>${gridHtml(sim.shed)}` : '<h3>Storage crate</h3><div class="lh-dim">Not built yet.</div>',
       row('Carried', grow, carried.length > 0 ? `<b>${carried.join(', ')}</b>` : '<span class="lh-dim">nothing</span>'),
-      `<div class="lh-dim">Nothing stacks: a lemon takes 1 cell, a bag of sugar 1×2, a bucket of water 2×2. Sam tidies up when something doesn't fit.</div>`,
+      `<div class="lh-dim">Nothing stacks: a lemon or a cup takes 1 cell, a bag of sugar 1×2, a bucket of water 2×2. ${sim.kid.name} tidies up when something doesn't fit.</div>`,
     ].join('');
     const far = (p: Place): string => {
       const d = sim.distanceTo(p);
@@ -517,7 +518,7 @@ export class GameHud {
         const action = sim.built[id] ? '<b style="color:#4f8a36">Built ✓</b>' : btn(`build:${id}`, `Build ${formatMoney(u.cost)}`, sim.canBuild(id));
         return `<div class="lh-card">${row(`<b>${u.name}</b>`, grow, action)}<div class="lh-dim">${u.text}</div></div>`;
       })
-      .join('') + `<div class="lh-dim">Now: ${sim.built.stand ? STANDS.big.cups : STANDS.small.cups} cups on the stand, ${sim.built.jug ? JUGS.big.cups : JUGS.small.cups} per jug.</div>`;
+      .join('') + `<div class="lh-dim">Now: a ${sim.stand.w}×${sim.stand.h} stand, ${sim.built.jug ? JUGS.big.cups : JUGS.small.cups} cups per jug.</div>`;
   }
 
   private villagerHtml(sim: Lemonade, v: Villager): string {

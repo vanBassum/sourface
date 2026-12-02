@@ -1,6 +1,6 @@
 import type { Lemonade, Place, Villager } from './play/Lemonade';
 import { ITEM_SIZE } from './play/balance';
-import type { Item, Store } from './play/Storage';
+import type { Store, Stored } from './play/Storage';
 import type { GameAssets } from './render/assets';
 import type { Actor } from './render/SpriteRenderer';
 import { ART_PER_WORLD } from './world/local/scale';
@@ -11,7 +11,7 @@ const ART = 1 / ART_PER_WORLD;
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const LAMP = objectKind('lamp');
 /** How one stored ingredient looks. */
-const LOOK: Record<Item, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket' };
+const LOOK: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket', cup: 'cup' };
 
 type RGB = readonly [number, number, number];
 /** Light over the day: [minute, colour]. */
@@ -117,8 +117,6 @@ export class GameView {
     const brewing = !kid.walking && step?.kind === 'brew';
     if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx + (big ? 3 : 1) * ART, front, top);
     if (brewing) put('spoon', sx + (big ? 5 : 3) * ART, front + ART, top + 6 + Math.round(Math.sin(time * 12) * 1.5));
-    const cupSlots = big ? 8 : 4;
-    for (let k = 0; k < Math.min(cupSlots, Math.ceil(sim.cups / 2)); k++) put('cup', sx + ((big ? 9 : 6) + k * 3) * ART, front, top);
     // A cup on its way over the table while serving.
     if (!kid.walking && step?.kind === 'serve' && kid.workTotal > 0 && kid.work > 0) {
       const slot = home.queue[0];

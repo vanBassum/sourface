@@ -210,7 +210,6 @@ export class Lemonade {
 
   readonly stand = new Store(STANDS.small.grid.w, STANDS.small.grid.h);
   readonly shed = new Store(SHED_GRID.w, SHED_GRID.h);
-  cups = 0;
   /** Sugar per small jug of what is in the cups now. */
   cupSweetness = 0;
   readonly trees: LemonTree[] = [];
@@ -336,6 +335,11 @@ export class Lemonade {
   }
 
   // --- what the player decides ---
+
+  /** Cups of lemonade poured and waiting on the stand. */
+  get cups(): number {
+    return this.stand.stock.cup;
+  }
 
   get standSize(): (typeof STANDS)['small' | 'big'] {
     return this.built.stand ? STANDS.big : STANDS.small;
@@ -582,7 +586,7 @@ export class Lemonade {
 
   private canBrew(): boolean {
     const need = this.jugNeeds;
-    return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.cups + this.jug.cups <= this.standSize.cups;
+    return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.stand.canSwap(need, { cup: this.jug.cups });
   }
 
   /** How many of `item` a store should hold: as many full jugs as fit in its grid. */
@@ -952,7 +956,7 @@ export class Lemonade {
     for (const i of ITEMS) for (let q = 0; q < need[i]; q++) this.stand.remove(i);
     const cups = this.jug.cups;
     this.cupSweetness = (this.cupSweetness * this.cups + this.recipeSugar * cups) / (this.cups + cups);
-    this.cups += cups;
+    for (let q = 0; q < cups; q++) this.stand.add('cup');
   }
 
   // --- villagers ---
@@ -1147,7 +1151,7 @@ export class Lemonade {
   /** The kid hands the first in line a cup. */
   private sell(v: Villager): void {
     const worth = this.worth(v);
-    this.cups--;
+    this.stand.remove('cup');
     this.money += this.price;
     v.money -= this.price;
     v.thirst = 0;

@@ -45,12 +45,12 @@ export const JUGS = {
   small: { lemons: 3, water: 1, sugarFactor: 1, cups: 4, minutes: 10 },
   big: { lemons: 6, water: 2, sugarFactor: 2, cups: 8, minutes: 14 },
 } as const;
-/** Storage is a grid; nothing stacks. Cells taken by one lemon, one bag of sugar and one bucket (a jugful) of water. */
-export const ITEM_SIZE = { lemons: { w: 1, h: 1 }, sugar: { w: 1, h: 2 }, water: { w: 2, h: 2 } } as const;
-/** Grid sizes in cells. */
+/** Storage is a grid; nothing stacks. Cells taken by one lemon, one bag of sugar, one bucket (a jugful) of water and one cup of lemonade. */
+export const ITEM_SIZE = { lemons: { w: 1, h: 1 }, sugar: { w: 1, h: 2 }, water: { w: 2, h: 2 }, cup: { w: 1, h: 1 } } as const;
+/** Grid sizes in cells; ingredients and poured cups share the stand's grid. */
 export const STANDS = {
-  small: { cups: 8, grid: { w: 6, h: 3 }, sight: 7, serveMinutes: 2 },
-  big: { cups: 16, grid: { w: 8, h: 5 }, sight: 10, serveMinutes: 1.5 },
+  small: { grid: { w: 6, h: 4 }, sight: 7, serveMinutes: 2 },
+  big: { grid: { w: 8, h: 6 }, sight: 10, serveMinutes: 1.5 },
 } as const;
 export const SHED_GRID = { w: 8, h: 6 };
 /** What the kid can carry in one go: a basket of lemons, a bucket of water, a bag of sugar, or a crate from the shops. */
@@ -77,5 +77,5 @@ export const UPGRADES: Record<UpgradeId, { name: string; cost: number; text: str
   jug: { name: 'Big jug', cost: 800, text: '8 cups per batch instead of 4. Same work, twice the ingredients.' },
   shed: { name: 'Storage crate', cost: 1000, text: `A ${SHED_GRID.w}×${SHED_GRID.h} grid for ingredients, right next to the stand.` },
   tree: { name: 'Second lemon tree', cost: 1200, text: 'A young tree for the back yard. Bears fruit after half a day.' },
-  stand: { name: 'Bigger stand', cost: 1500, text: `Holds ${STANDS.big.cups} cups and a ${STANDS.big.grid.w}×${STANDS.big.grid.h} grid of ingredients, serves faster and is seen from further away.` },
+  stand: { name: 'Bigger stand', cost: 1500, text: `A ${STANDS.big.grid.w}×${STANDS.big.grid.h} grid for ingredients and cups, serves faster and is seen from further away.` },
 };
