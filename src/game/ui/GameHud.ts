@@ -1,31 +1,30 @@
-import { JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
-import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Villager } from '../play/Lemonade';
-import type { Stored } from '../play/Storage';
+import { JUGS, UPGRADES, type UpgradeId } from '../play/balance';
+import { ITEMS, type Item, type Lemonade, type Ledger, type Place, type Villager } from '../play/Lemonade';
 import { formatMoney, formatTime, percent } from './format';
-import { ICON_HTML, ITEM_ICON } from './icons';
+import { ICON_HTML } from './icons';
 import { PANEL_CSS } from './panel';
 import { RecipeWorkshop } from './RecipeWorkshop';
 import { STAND_CSS, StandWindow } from './StandWindow';
+import { SUPPLY_CSS, SupplyWindow } from './SupplyWindow';
 
 export { formatMoney } from './format';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
 export type WindowId = 'stand' | 'recipe' | 'people' | 'market' | 'finances' | 'build' | 'villager';
 /** Windows shown big, in the middle of the screen. */
-const WIDE: readonly WindowId[] = ['stand', 'recipe'];
+const WIDE: readonly WindowId[] = ['stand', 'recipe', 'market'];
 
 const MENUS: readonly [WindowId, string, string][] = [
   ['stand', 'Stand', 'stand'],
   ['recipe', 'Recipe', 'cup'],
   ['people', 'People', 'person'],
-  ['market', 'Market', 'basket'],
+  ['market', 'Supplies', 'crate'],
   ['finances', 'Finances', 'coin'],
   ['build', 'Build', 'hammer'],
 ];
 
 const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
 
-const ITEM_LABEL: Record<Stored, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water', cup: 'Cups' };
 
 const CSS = `
 .lh { position: fixed; color: #3a2a1c; font: 600 15px/1.45 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
@@ -100,7 +99,6 @@ function stars(n: number): string {
 }
 
 const btn = (action: string, label: string, enabled = true): string => `<button data-a="${action}"${enabled ? '' : ' disabled'}>${label}</button>`;
-const stepper = (action: string, value: string): string => `${btn(`${action}:-1`, '−')}<span class="lh-value">${value}</span>${btn(`${action}:1`, '+')}`;
 const row = (...cells: string[]): string => `<div class="lh-row">${cells.join('')}</div>`;
 const grow = '<span class="lh-grow"></span>';
 
@@ -135,10 +133,11 @@ export class GameHud {
   private sim: Lemonade | null = null;
   private readonly workshop = new RecipeWorkshop();
   private readonly standWindow = new StandWindow();
+  private readonly supplyWindow = new SupplyWindow();
 
   constructor(setSpeed: (speed: number) => void, parent: HTMLElement = document.body) {
     this.style = document.createElement('style');
-    this.style.textContent = CSS + PANEL_CSS + STAND_CSS;
+    this.style.textContent = CSS + PANEL_CSS + STAND_CSS + SUPPLY_CSS;
     document.head.append(this.style);
 
     this.top = el('lh lh-box lh-top');
@@ -201,6 +200,9 @@ export class GameHud {
     this.win.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-a]');
       if (b && !b.disabled) this.act(b.dataset.a ?? '');
+      // A row of the stock table picks that item.
+      const row = b ? null : (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
+      if (row) this.act(`ss-pick:${row.dataset.pick}`);
     });
   }
 
@@ -242,7 +244,7 @@ export class GameHud {
     if (!sim) return;
     const [name, arg = '', arg2 = ''] = action.split(':');
     const n = Number(arg2 || arg);
-    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name, arg)) {
+    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name, arg) || this.supplyWindow.act(sim, name, arg, n)) {
       this.winHtml = '';
       this.renderWindow();
       return;
@@ -260,14 +262,6 @@ export class GameHud {
       case 'open':
       case 'close-at':
         sim.changeHours(name === 'open' ? 'open' : 'close', n);
-        break;
-      case 'min': {
-        const [item, delta] = action.split(':').slice(1);
-        sim.setMinimum(item as Bought, Number(delta));
-        break;
-      }
-      case 'clear':
-        for (const item of BOUGHT) sim.minimum[item] = 0;
         break;
       case 'build':
         sim.build(arg as UpgradeId);
@@ -331,7 +325,7 @@ export class GameHud {
       case 'people':
         return title('person', 'People') + this.peopleHtml(sim);
       case 'market':
-        return title('basket', 'Shopping list') + this.marketHtml(sim) + this.sourcesHtml(sim);
+        return this.supplyWindow.html(sim);
       case 'finances':
         return title('coin', 'Finances') + this.financesHtml(sim);
       case 'build':
@@ -368,60 +362,6 @@ export class GameHud {
       row('Fans of the stand', grow, `<b>${fans}</b>`),
       row('Unhappy', grow, `<b${unhappy > 0 ? ' class="lh-warn"' : ''}>${unhappy}</b>`),
       `<div class="lh-dim">Click someone in the village to see what they think.</div>`,
-    ].join('');
-  }
-
-  /** Where ingredients come from for free. */
-  private sourcesHtml(sim: Lemonade): string {
-    const far = (p: Place): string => {
-      const d = sim.distanceTo(p);
-      return d === undefined ? '' : `<span class="lh-dim">${d} steps</span>`;
-    };
-    const sources: string[] = [];
-    sim.trees.forEach((t, i) => {
-      const place: Place = i === 0 ? 'tree0' : 'tree1';
-      const what = t.growing > 0 ? `<span class="lh-dim">growing, ${Math.ceil(t.growing / 60)}h to go</span>` : `<b>${t.ripe}/${t.capacity}</b> ripe`;
-      sources.push(row(ICON_HTML.lemon, i === 0 ? 'Lemon tree' : 'Young lemon tree', grow, what, far(place)));
-    });
-    sources.push(row(ICON_HTML.water, 'Yard well', grow, `<b>${sim.yardWell.water}/${sim.yardWell.capacity}</b>`, far('yardWell')));
-    if (sim.squareWell) sources.push(row(ICON_HTML.water, 'Village well', grow, `<b>${sim.squareWell.water}/${sim.squareWell.capacity}</b>`, far('squareWell')));
-    sources.push(row(ICON_HTML.sugar, "Mum's free sugar", grow, `<b>${sim.mumFree}/${MUM.free}</b>`, far('home')));
-    return [
-      '<h3>Free sources</h3>',
-      ...sources,
-      `<div class="lh-dim">Trees ripen a lemon every ${LEMON_MINUTES} min of daylight, wells refill slowly, mum puts out sugar every morning.</div>`,
-    ].join('');
-  }
-
-  private marketHtml(sim: Lemonade): string {
-    const name = sim.kid.name;
-    const line = (item: Bought): string => {
-      const shop = sim.shopFor(item);
-      const where = shop ? `at ${shop === 'mum' ? 'mum' : 'the market'} for ${formatMoney(sim.priceOf(shop, item))} each` : 'nowhere to buy right now';
-      const low = sim.minimum[item] > 0 && sim.belowMinimum(item);
-      const rule = sim.minimum[item] > 0 ? `Below ${sim.minimum[item]}: restock to ${sim.minimum[item] * 2}, ${where}.` : `Never bought (${where}).`;
-      return [
-        row(ICON_HTML[ITEM_ICON[item]], `<b>${ITEM_LABEL[item]}</b>`, grow, '<span class="lh-dim">in stock</span>', `<b${low ? ' class="lh-warn"' : ''}>${sim.owned(item)}</b>`),
-        row('Keep at least', grow, stepper(`min:${item}`, String(sim.minimum[item]))),
-        `<div class="lh-dim">${rule}</div>`,
-      ].join('');
-    };
-    const space = (item: Item): number => sim.stand.spaceFor(item) + (sim.built.shed ? sim.shed.spaceFor(item) : 0);
-    const marketFar = sim.distanceTo('market');
-    return [
-      `<div class="lh-dim">Stock is what is on the stand, in the crate and in ${name}'s hands. When it drops below the minimum, ${name} goes shopping without being asked.</div>`,
-      '<h3>Minimum stock</h3>',
-      line('lemons'),
-      '<div class="lh-sep"></div>',
-      line('sugar'),
-      '<h3>Shops</h3>',
-      sim.market && marketFar !== undefined
-        ? row('Market stall', grow, `<span class="lh-dim">${marketFar} steps · ${sim.market.lemons} lemons, ${sim.market.sugar} sugar left</span>`)
-        : row('Market stall', grow, '<span class="lh-dim">none in this village</span>'),
-      row('Mum', grow, `<span class="lh-dim">${sim.distanceTo('home') ?? 0} steps · ${sim.mumForSale} sugar for sale</span>`),
-      row('Room in storage', grow, `<b>${space('lemons')} lemons or ${space('sugar')} sugar</b>`),
-      '<div class="lh-dim">One trip carries a crate of 12. Shops restock every night.</div>',
-      row(grow, btn('clear', 'Stop buying')),
     ].join('');
   }
 

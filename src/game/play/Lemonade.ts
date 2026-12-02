@@ -3,10 +3,10 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, EVENING, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE,
   MAX_VILLAGERS, MINUTES_PER_SECOND, MUM, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, SAPLING_MINUTES,
-  RECIPE, SHED_GRID, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
+  RECIPE, SHED_GRID, STOCK, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
 } from './balance';
 import { type Flavour, type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, cupsOf, fitRecipe, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
-import { ITEMS, type Item, type Placed, type Stock, Store, emptyStock, stockTotal } from './Storage';
+import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
 import type { Town } from './Town';
 
 const HOUR = 60;
@@ -19,6 +19,18 @@ export { ITEMS, type Item, type Stock, Store, stockTotal } from './Storage';
 /** What can be bought. */
 export type Bought = 'lemons' | 'sugar';
 export const BOUGHT: readonly Bought[] = ['lemons', 'sugar'];
+
+/** How the kid buys something: on their own (`auto`) once stock is at or below `below`, up to the target, never dearer than `maxPrice`. */
+export interface BuyRule {
+  auto: boolean;
+  below: number;
+  /** Cents. */
+  maxPrice: number;
+}
+const defaultRules = (): Record<Bought, BuyRule> => ({ lemons: { ...STOCK.rule.lemons }, sugar: { ...STOCK.rule.sugar } });
+
+/** How full the stock of something is: at its target, below it, or (too) low. */
+export type StockLevel = 'ok' | 'refill' | 'low';
 
 export interface LemonTree {
   cell: Cell;
@@ -241,9 +253,11 @@ export class Lemonade {
   /** Mum's free sugar left today, and what she still sells. */
   mumFree = MUM.free;
   mumForSale = MUM.forSale;
-  /** The shopping list the player keeps. */
-  /** Keep at least this much in stock: below it, the kid goes shopping and restocks to twice as much. */
-  readonly minimum: Record<Bought, number> = { lemons: 0, sugar: 0 };
+  /** How much of everything to keep: the kid gathers and buys up to it, and brews until this many cups are ready. */
+  readonly goal: Record<Stored, number> = { ...STOCK.goal };
+  readonly rules: Record<Bought, BuyRule> = defaultRules();
+  /** "Buy now": bought on the next trip up to the target, whatever the rules say. */
+  readonly orders = new Set<Bought>();
 
   today: Ledger = newLedger(1);
   /** Past days, oldest first. */
@@ -448,19 +462,66 @@ export class Lemonade {
     else this.closeAt = clamp(this.closeAt + steps * HOUR, this.openAt + HOUR, BEDTIME);
   }
 
-  /** Changes the minimum stock of something that is bought. */
-  setMinimum(item: Bought, delta: number): void {
-    this.minimum[item] = clamp(this.minimum[item] + delta, 0, 40);
+  /** Changes the target stock of something. */
+  changeGoal(item: Stored, delta: number): void {
+    this.goal[item] = clamp(this.goal[item] + delta, 0, STOCK.maxGoal);
+    if (item !== 'cup' && item !== 'water') this.rules[item].below = Math.min(this.rules[item].below, this.goal[item]);
+  }
+
+  /** Changes how something is bought. */
+  setRule(item: Bought, change: Partial<BuyRule>): void {
+    const r = { ...this.rules[item], ...change };
+    r.below = clamp(r.below, 0, this.goal[item]);
+    r.maxPrice = clamp(r.maxPrice, STOCK.priceStep, STOCK.maxPrice);
+    this.rules[item] = r;
+  }
+
+  /** Back to the targets and rules the game starts with. */
+  resetStock(): void {
+    Object.assign(this.goal, STOCK.goal);
+    Object.assign(this.rules, defaultRules());
+    this.orders.clear();
+  }
+
+  /** How much of `item` there is: ingredients the business owns, or cups ready on the stand. */
+  stocked(item: Stored): number {
+    return item === 'cup' ? this.cups : this.owned(item);
+  }
+
+  /** How full the stock of `item` is compared with its target. */
+  level(item: Stored): StockLevel {
+    const n = this.stocked(item);
+    if (n >= this.goal[item]) return 'ok';
+    const low = item === 'lemons' || item === 'sugar' ? (this.rules[item].auto ? this.rules[item].below : 0) : 0;
+    return n <= Math.max(low, Math.floor(this.goal[item] / 3)) ? 'low' : 'refill';
+  }
+
+  /** The kid should buy `item` now: an order, or the rule says so. */
+  wantsToBuy(item: Bought): boolean {
+    const n = this.owned(item);
+    if (n >= this.goal[item]) return false;
+    return this.orders.has(item) || (this.rules[item].auto && n <= this.rules[item].below);
+  }
+
+  /** Whether `item` may be bought at `shop`: not dearer than the rule allows (an order buys anyway). */
+  mayBuyAt(shop: Shop, item: Bought): boolean {
+    return this.orders.has(item) || this.priceOf(shop, item) <= this.rules[item].maxPrice;
+  }
+
+  /** "Buy now": everything below its target that a shop sells goes on the next shopping trip. Returns how many things. */
+  buyNow(): number {
+    for (const item of BOUGHT) if (this.owned(item) < this.goal[item] && this.shopFor(item)) this.orders.add(item);
+    return this.orders.size;
+  }
+
+  /** What "buy now" would buy. */
+  get buyable(): Bought[] {
+    return BOUGHT.filter((item) => this.owned(item) < this.goal[item] && this.shopFor(item) !== null);
   }
 
   /** All of `item` the business has: on the stand, in the crate and in the kid's hands. */
   owned(item: Item): number {
     return this.stand.stock[item] + (this.built.shed ? this.shed.stock[item] : 0) + this.kid.carry[item];
-  }
-
-  /** Stock of `item` has dropped below its minimum. */
-  belowMinimum(item: Bought): boolean {
-    return this.owned(item) < this.minimum[item];
   }
 
   /** Where `item` is bought now: the market while it has some, otherwise mum (sugar only); null if nowhere. */
@@ -726,12 +787,13 @@ export class Lemonade {
     return best;
   }
 
-  /** Something below its minimum can be bought at `shop` now; `room` also asks that it can be stored. */
+  /** Something that should be bought can be bought at `shop` now; `room` also asks that it can be stored. */
   private hasOrders(shop: Shop, room: boolean): boolean {
     return BOUGHT.some(
       (item) =>
-        this.belowMinimum(item) &&
+        this.wantsToBuy(item) &&
         this.shopFor(item) === shop &&
+        this.mayBuyAt(shop, item) &&
         this.money >= this.priceOf(shop, item) &&
         (!room || this.storageFor(item) - this.kid.carry[item] > 0),
     );
@@ -752,7 +814,7 @@ export class Lemonade {
     if (this.minutes >= BEDTIME || this.minutes < WAKE) return [{ kind: 'sleep', place: 'home' }];
     if (k.exhausted) return [{ kind: 'rest', place: 'home' }];
     if (this.open && this.cups > 0 && this.queue.length > 0) return [{ kind: 'serve', place: 'stand' }];
-    if (this.canBrew()) return [{ kind: 'brew', place: 'stand' }];
+    if (this.cups < this.goal.cup && this.canBrew()) return [{ kind: 'brew', place: 'stand' }];
 
     // Hands full: put it away, at the stand if it is needed there, otherwise in the crate.
     if (stockTotal(k.carry) > 0) {
@@ -769,21 +831,24 @@ export class Lemonade {
       const from = this.bestSource(item, true, false);
       if (from) return this.haul(item, from, standShort(item), 'stand');
     }
-    // Shopping for whatever fell below its minimum, if there is room for it.
+    // Shopping for whatever should be bought, if there is room for it.
     for (const shop of ['mum', 'market'] as const) {
       if (this.hasOrders(shop, true)) return [{ kind: 'buy', place: shop === 'mum' ? 'home' : 'market', shop }];
       if (this.hasOrders(shop, false)) k.note = 'No room for the shopping';
     }
     if (urgent.length > 0 && !k.note) k.note = this.jugFits ? `Out of ${ITEM_NAME[urgent[0]]}` : 'The jug does not fit on the stand';
-    // Top up the stand, then fill the crate from the home plot.
+    // Top up the stand, then fill the crate from the home plot, up to the targets.
+    const wanted = (i: Item): number => this.goal[i] - this.owned(i);
     for (const item of ITEMS) {
-      if (standShort(item) <= 0) continue;
+      const short = Math.min(standShort(item), wanted(item));
+      if (short <= 0) continue;
+      // Fetching from the crate only moves things, so the target does not stop it.
       const from = this.bestSource(item, true, true);
-      if (from) return this.haul(item, from, standShort(item), 'stand');
+      if (from) return this.haul(item, from, from === 'shed' ? standShort(item) : short, 'stand');
     }
     if (this.built.shed) {
       for (const item of ITEMS) {
-        const short = Math.min(this.target(this.shed, item) - this.shed.stock[item], this.shed.spaceFor(item));
+        const short = Math.min(this.target(this.shed, item) - this.shed.stock[item], this.shed.spaceFor(item), wanted(item));
         if (short <= 0) continue;
         const from = this.bestSource(item, false, true);
         if (from) return this.haul(item, from, short, 'shed');
@@ -791,6 +856,7 @@ export class Lemonade {
     }
     if (this.open) {
       if (!k.note && this.cups === 0) k.note = 'Sold out';
+      if (!k.note && this.cups >= this.goal.cup) k.note = 'Enough cups ready';
       return [{ kind: 'wait', place: 'stand' }];
     }
     return [{ kind: 'rest', place: 'home' }];
@@ -990,10 +1056,10 @@ export class Lemonade {
     return (step.place === 'tree0' || step.place === 'tree1') && k.carry[item] < (step.want ?? 1) && this.available(step.place, item) > 0;
   }
 
-  /** Restocks what fell below its minimum, up to twice the minimum: what the shop has, is affordable and fits in the crate and in storage. */
+  /** Restocks what should be bought, up to its target: what the shop has, the rule allows, is affordable and fits in the crate and in storage. */
   private buy(shop: Shop): void {
     const k = this.kid;
-    const wanted = BOUGHT.filter((item) => this.belowMinimum(item) && this.shopFor(item) === shop);
+    const wanted = BOUGHT.filter((item) => this.wantsToBuy(item) && this.shopFor(item) === shop && this.mayBuyAt(shop, item));
     let room = CARRY.crate - stockTotal(k.carry);
     let spent = 0;
     for (let more = true; more && room > 0; ) {
@@ -1001,7 +1067,7 @@ export class Lemonade {
       for (const item of wanted) {
         const price = this.priceOf(shop, item);
         const left = shop === 'mum' ? (item === 'sugar' ? this.mumForSale : 0) : (this.market?.[item] ?? 0);
-        if (room <= 0 || this.owned(item) >= this.minimum[item] * 2 || left <= 0 || this.money < price || this.storageFor(item) - k.carry[item] <= 0) continue;
+        if (room <= 0 || this.owned(item) >= this.goal[item] || left <= 0 || this.money < price || this.storageFor(item) - k.carry[item] <= 0) continue;
         this.money -= price;
         spent += price;
         if (shop === 'mum') this.mumForSale--;
@@ -1012,6 +1078,7 @@ export class Lemonade {
       }
     }
     this.today.supplies += spent;
+    for (const item of wanted) this.orders.delete(item);
     k.crate = shop === 'market';
     if (spent === 0) this.say(shop === 'mum' ? 'Mum has no sugar left to sell today' : 'The market could not sell anything');
   }

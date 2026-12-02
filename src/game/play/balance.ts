@@ -99,6 +99,15 @@ export const WORK = { pick: 2, draw: 4, kitchen: 3, buy: 8, mum: 3, take: 1, dro
 export const OPEN_AT = 9 * 60;
 export const CLOSE_AT = 18 * 60;
 
+/** Stock the player starts with as targets, and how things are bought until the player says otherwise. */
+export const STOCK = {
+  goal: { lemons: 12, sugar: 6, water: 4, cup: 10 },
+  maxGoal: 60,
+  rule: { lemons: { auto: false, below: 4, maxPrice: 20 }, sugar: { auto: false, below: 2, maxPrice: 40 } },
+  maxPrice: 100,
+  priceStep: 5,
+};
+
 // --- the kid's energy: 1 = fresh, 0 = exhausted ---
 export const ENERGY = { walk: 1 / 650, work: 1 / 550, wait: 1 / 2500, rest: 1 / 120, tired: 0.25, tiredPace: 0.7, recovered: 0.5 };
 
