@@ -15,6 +15,10 @@ const MOOD_SECONDS = 2.5;
 
 export { ITEMS, type Item, type Stock, Store, stockTotal } from './Storage';
 
+/** What can be bought. */
+export type Bought = 'lemons' | 'sugar';
+export const BOUGHT: readonly Bought[] = ['lemons', 'sugar'];
+
 export interface LemonTree {
   cell: Cell;
   /** Where the kid stands to pick. */
@@ -218,7 +222,8 @@ export class Lemonade {
   mumFree = MUM.free;
   mumForSale = MUM.forSale;
   /** The shopping list the player keeps. */
-  readonly orders: Record<Shop, Record<'lemons' | 'sugar', number>> = { market: { lemons: 0, sugar: 0 }, mum: { lemons: 0, sugar: 0 } };
+  /** Keep at least this much in stock: below it, the kid goes shopping and restocks to twice as much. */
+  readonly minimum: Record<Bought, number> = { lemons: 0, sugar: 0 };
 
   today: Ledger = newLedger(1);
   /** Past days, oldest first. */
@@ -379,11 +384,26 @@ export class Lemonade {
     else this.closeAt = clamp(this.closeAt + steps * HOUR, this.openAt + HOUR, BEDTIME);
   }
 
-  /** Changes the shopping list. */
-  order(shop: Shop, item: 'lemons' | 'sugar', delta: number): void {
-    if (shop === 'mum' && item === 'lemons') return;
-    if (shop === 'market' && !this.market) return;
-    this.orders[shop][item] = clamp(this.orders[shop][item] + delta, 0, 60);
+  /** Changes the minimum stock of something that is bought. */
+  setMinimum(item: Bought, delta: number): void {
+    this.minimum[item] = clamp(this.minimum[item] + delta, 0, 40);
+  }
+
+  /** All of `item` the business has: on the stand, in the crate and in the kid's hands. */
+  owned(item: Item): number {
+    return this.stand.stock[item] + (this.built.shed ? this.shed.stock[item] : 0) + this.kid.carry[item];
+  }
+
+  /** Stock of `item` has dropped below its minimum. */
+  belowMinimum(item: Bought): boolean {
+    return this.owned(item) < this.minimum[item];
+  }
+
+  /** Where `item` is bought now: the market while it has some, otherwise mum (sugar only); null if nowhere. */
+  shopFor(item: Bought): Shop | null {
+    if (this.market && this.distance.market !== undefined && this.market[item] > 0) return 'market';
+    if (item === 'sugar' && this.mumForSale > 0) return 'mum';
+    return null;
   }
 
   priceOf(shop: Shop, item: 'lemons' | 'sugar'): number {
@@ -625,13 +645,15 @@ export class Lemonade {
     return best;
   }
 
-  /** Something on the shopping list for `shop` can be bought now; `room` also asks that it can be stored. */
+  /** Something below its minimum can be bought at `shop` now; `room` also asks that it can be stored. */
   private hasOrders(shop: Shop, room: boolean): boolean {
-    return (['lemons', 'sugar'] as const).some((item) => {
-      const left = shop === 'mum' ? (item === 'sugar' ? this.mumForSale : 0) : (this.market?.[item] ?? 0);
-      if (shop === 'market' && this.distance.market === undefined) return false;
-      return this.orders[shop][item] > 0 && left > 0 && this.money >= this.priceOf(shop, item) && (!room || this.storageFor(item) - this.kid.carry[item] > 0);
-    });
+    return BOUGHT.some(
+      (item) =>
+        this.belowMinimum(item) &&
+        this.shopFor(item) === shop &&
+        this.money >= this.priceOf(shop, item) &&
+        (!room || this.storageFor(item) - this.kid.carry[item] > 0),
+    );
   }
 
   /** Fetch up to `want` of `item` from `from` and bring it to `to`. */
@@ -666,7 +688,7 @@ export class Lemonade {
       const from = this.bestSource(item, true, false);
       if (from) return this.haul(item, from, standShort(item), 'stand');
     }
-    // The shopping list, if there is room for it.
+    // Shopping for whatever fell below its minimum, if there is room for it.
     for (const shop of ['mum', 'market'] as const) {
       if (this.hasOrders(shop, true)) return [{ kind: 'buy', place: shop === 'mum' ? 'home' : 'market', shop }];
       if (this.hasOrders(shop, false)) k.note = 'No room for the shopping';
@@ -887,21 +909,20 @@ export class Lemonade {
     return (step.place === 'tree0' || step.place === 'tree1') && k.carry[item] < (step.want ?? 1) && this.available(step.place, item) > 0;
   }
 
-  /** Buys from the shopping list: what is in stock, affordable, fits in the crate and in storage. */
+  /** Restocks what fell below its minimum, up to twice the minimum: what the shop has, is affordable and fits in the crate and in storage. */
   private buy(shop: Shop): void {
     const k = this.kid;
-    const order = this.orders[shop];
+    const wanted = BOUGHT.filter((item) => this.belowMinimum(item) && this.shopFor(item) === shop);
     let room = CARRY.crate - stockTotal(k.carry);
     let spent = 0;
     for (let more = true; more && room > 0; ) {
       more = false;
-      for (const item of ['lemons', 'sugar'] as const) {
+      for (const item of wanted) {
         const price = this.priceOf(shop, item);
         const left = shop === 'mum' ? (item === 'sugar' ? this.mumForSale : 0) : (this.market?.[item] ?? 0);
-        if (room <= 0 || order[item] <= 0 || left <= 0 || this.money < price || this.storageFor(item) - k.carry[item] <= 0) continue;
+        if (room <= 0 || this.owned(item) >= this.minimum[item] * 2 || left <= 0 || this.money < price || this.storageFor(item) - k.carry[item] <= 0) continue;
         this.money -= price;
         spent += price;
-        order[item]--;
         if (shop === 'mum') this.mumForSale--;
         else if (this.market) this.market[item]--;
         k.carry[item]++;

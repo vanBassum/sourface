@@ -112,7 +112,7 @@ export class GameView {
     const front = sy + ART;
     const half = big ? 19 : 12;
     // The stand's grid as laid out, on the shelf behind the counter.
-    this.storeActors(sim.stand, sx, sy - 14 * ART, top, 3, actors);
+    this.storeActors(sim.stand, sx, sy - 2 * ART, top, 3, actors);
     const step = kid.steps[0];
     const brewing = !kid.walking && step?.kind === 'brew';
     if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx + (big ? 3 : 1) * ART, front, top);

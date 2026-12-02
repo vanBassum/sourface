@@ -1,5 +1,5 @@
-import { ITEM_SIZE, JUGS, LEMON_MINUTES, MARKET, MUM, STANDS, UPGRADES, type UpgradeId } from '../play/balance';
-import { ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager } from '../play/Lemonade';
+import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, STANDS, UPGRADES, type UpgradeId } from '../play/balance';
+import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager } from '../play/Lemonade';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
 export type WindowId = 'stand' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
@@ -275,13 +275,13 @@ export class GameHud {
       case 'close-at':
         sim.changeHours(name === 'open' ? 'open' : 'close', n);
         break;
-      case 'order': {
-        const [shop, item, delta] = action.split(':').slice(1);
-        sim.order(shop as 'market' | 'mum', item as 'lemons' | 'sugar', Number(delta));
+      case 'min': {
+        const [item, delta] = action.split(':').slice(1);
+        sim.setMinimum(item as Bought, Number(delta));
         break;
       }
       case 'clear':
-        for (const shop of ['market', 'mum'] as const) for (const item of ['lemons', 'sugar'] as const) sim.orders[shop][item] = 0;
+        for (const item of BOUGHT) sim.minimum[item] = 0;
         break;
       case 'build':
         sim.build(arg as UpgradeId);
@@ -446,33 +446,34 @@ export class GameHud {
   }
 
   private marketHtml(sim: Lemonade): string {
-    const o = sim.orders;
-    const line = (shop: 'market' | 'mum', item: 'lemons' | 'sugar', left: number, step: number): string =>
-      row(
-        ICON_HTML[ITEM_ICON[item]],
-        `${ITEM_LABEL[item]} <span class="lh-dim">${formatMoney(sim.priceOf(shop, item))}</span>`,
-        grow,
-        btn(`order:${shop}:${item}:${-step}`, `−${step}`),
-        `<span class="lh-value">${o[shop][item]}</span>`,
-        btn(`order:${shop}:${item}:${step}`, `+${step}`),
-        `<span class="lh-dim" style="min-width:52px;text-align:right">${left} left</span>`,
-      );
-    const cost = o.market.lemons * MARKET.price.lemons + o.market.sugar * MARKET.price.sugar + o.mum.sugar * MUM.price;
+    const name = sim.kid.name;
+    const line = (item: Bought): string => {
+      const shop = sim.shopFor(item);
+      const where = shop ? `at ${shop === 'mum' ? 'mum' : 'the market'} for ${formatMoney(sim.priceOf(shop, item))} each` : 'nowhere to buy right now';
+      const low = sim.minimum[item] > 0 && sim.belowMinimum(item);
+      const rule = sim.minimum[item] > 0 ? `Below ${sim.minimum[item]}: restock to ${sim.minimum[item] * 2}, ${where}.` : `Never bought (${where}).`;
+      return [
+        row(ICON_HTML[ITEM_ICON[item]], `<b>${ITEM_LABEL[item]}</b>`, grow, '<span class="lh-dim">in stock</span>', `<b${low ? ' class="lh-warn"' : ''}>${sim.owned(item)}</b>`),
+        row('Keep at least', grow, stepper(`min:${item}`, String(sim.minimum[item]))),
+        `<div class="lh-dim">${rule}</div>`,
+      ].join('');
+    };
     const space = (item: Item): number => sim.stand.spaceFor(item) + (sim.built.shed ? sim.shed.spaceFor(item) : 0);
-    const room = `${space('lemons')} lemons or ${space('sugar')} sugar`;
     const marketFar = sim.distanceTo('market');
     return [
-      '<div class="lh-dim">Sam fetches what is on the list when there is room to store it, and pays at the shop.</div>',
-      sim.market && marketFar !== undefined
-        ? `<h3>Market stall <span class="lh-dim">· on the square, ${marketFar} steps away</span></h3>` + line('market', 'lemons', sim.market.lemons, 5) + line('market', 'sugar', sim.market.sugar, 5)
-        : '<h3>Market stall</h3><div class="lh-dim">This village has no market.</div>',
-      `<h3>Mum <span class="lh-dim">· in the kitchen, ${sim.distanceTo('home') ?? 0} steps away</span></h3>`,
-      line('mum', 'sugar', sim.mumForSale, 1),
+      `<div class="lh-dim">Stock is what is on the stand, in the crate and in ${name}'s hands. When it drops below the minimum, ${name} goes shopping without being asked.</div>`,
+      '<h3>Minimum stock</h3>',
+      line('lemons'),
       '<div class="lh-sep"></div>',
-      row('Whole list costs', grow, `<b>${formatMoney(cost)}</b>`),
-      row('Room in storage', grow, `<b>${room}</b>`),
-      `<div class="lh-dim">One trip carries a crate of 12. Stalls restock every night.</div>`,
-      row(grow, btn('clear', 'Clear list')),
+      line('sugar'),
+      '<h3>Shops</h3>',
+      sim.market && marketFar !== undefined
+        ? row('Market stall', grow, `<span class="lh-dim">${marketFar} steps · ${sim.market.lemons} lemons, ${sim.market.sugar} sugar left</span>`)
+        : row('Market stall', grow, '<span class="lh-dim">none in this village</span>'),
+      row('Mum', grow, `<span class="lh-dim">${sim.distanceTo('home') ?? 0} steps · ${sim.mumForSale} sugar for sale</span>`),
+      row('Room in storage', grow, `<b>${space('lemons')} lemons or ${space('sugar')} sugar</b>`),
+      '<div class="lh-dim">One trip carries a crate of 12. Shops restock every night.</div>',
+      row(grow, btn('clear', 'Stop buying')),
     ].join('');
   }
 
