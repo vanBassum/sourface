@@ -32,6 +32,10 @@ export const OBJECT_SPRITES: readonly string[] = [
   'wheat', 'cabbage', 'sunflowers',
   'shed', 'coop', 'woodpile', 'haystack',
   'cart', 'banner_red', 'banner_blue', 'signpost', 'planter', 'planter_purple', 'flower_pot', 'lilies',
+  // More houses, greenery and props (village.ts).
+  'house_6', 'cottage_0', 'cottage_1', 'cottage_2', 'workshop',
+  'oak_big_0', 'oak_big_1', 'poplar', 'blossom_big', 'bush_big', 'bush_flower',
+  'crate_stack', 'flowerbed_0', 'flowerbed_1', 'noticeboard', 'bunting_x', 'bunting_y',
   // Fence, wall and hedge pieces by the neighbours they join up with (see JOIN_SIDES).
   ...joinNames('fence'), ...joinNames('wall'), ...joinNames('hedge'),
 ];
@@ -53,7 +57,7 @@ export function objectKind(name: string): number {
 
 /** Objects nobody can walk through. */
 export const OBJECT_IS_SOLID: readonly boolean[] = OBJECT_SPRITES.map((n) =>
-  /^(oak|jungle|pine|palm|acacia|dead|cactus|boulder|rock|house|well|stall|lamp|barrel|crate|bench|lemon_tree|lemonade_stand|hedge|fence|wall|apple_tree|pear_tree|young_tree|blossom_tree|shed|coop|woodpile|haystack|cart|banner|signpost|planter)/.test(n),
+  /^(oak|jungle|pine|palm|acacia|dead|cactus|boulder|rock|house|cottage|workshop|well|stall|lamp|barrel|crate|bench|lemon_tree|lemonade_stand|hedge|fence|wall|apple_tree|pear_tree|young_tree|blossom|poplar|shed|coop|woodpile|haystack|cart|banner|signpost|planter|flowerbed|noticeboard|bunting)/.test(n),
 );
 
 /** Big natural objects: cleared away in and around a village. */
@@ -88,13 +92,13 @@ const MUSHROOMS = kinds('mushrooms');
 
 /** How much of its tile an object covers when seen from far away (0..1); drives the overview colour. */
 export const OBJECT_COVER: readonly number[] = OBJECT_SPRITES.map((n) => {
-  if (/^house/.test(n)) return 1;
+  if (/^(house|cottage|workshop)/.test(n)) return 1;
   if (/^(shed|coop)/.test(n)) return 1;
-  if (/^(oak|jungle|pine|palm|acacia|lemon_tree|apple_tree|pear_tree|young_tree|blossom_tree|stall|lemonade_stand)/.test(n)) return 0.9;
+  if (/^(oak|jungle|pine|palm|acacia|lemon_tree|apple_tree|pear_tree|young_tree|blossom|poplar|stall|lemonade_stand)/.test(n)) return 0.9;
   if (/^(wheat|cabbage|sunflowers|haystack|cart)/.test(n)) return 0.6;
   if (/^(fence|wall)/.test(n)) return 0.3;
   if (/^(dead|cactus|boulder)/.test(n)) return 0.55;
-  if (/^(bush|hedge|rock|well|crop)/.test(n)) return 0.5;
+  if (/^(bush|hedge|rock|well|crop|flowerbed|crate_stack)/.test(n)) return 0.5;
   if (/^(reeds|flowers)/.test(n)) return 0.35;
   return 0.18;
 });

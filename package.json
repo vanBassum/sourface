@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "assets": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gen-assets.ts"
+    "assets": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gen-assets.ts",
+    "preview-sprites": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/preview-sprites.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

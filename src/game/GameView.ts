@@ -182,7 +182,7 @@ export class GameView {
     /** A thing standing on `cell`: `w` cells wide either side, `h` cells tall. */
     const thing = (c: { x: number; y: number } | null, w: number, h: number): boolean =>
       c !== null && box(c.x + 0.5, c.y + 0.8, w * 16, (h - 0.2) * 16, 4);
-    if (thing(home.stand, sim.built.stand ? 1.7 : 1.3, sim.built.stand ? 2.4 : 1.6)) return { kind: 'place', place: 'stand' };
+    if (thing(home.stand, sim.built.stand ? 1.7 : 1.3, sim.built.stand ? 2.6 : 2.1)) return { kind: 'place', place: 'stand' };
     if (sim.built.shed && thing(home.shed, 1.1, 1.2)) return { kind: 'place', place: 'shed' };
     if (thing(home.well, 0.6, 1.6)) return { kind: 'place', place: 'yardWell' };
     if (thing(home.tree, 1, 3)) return { kind: 'place', place: 'tree0' };

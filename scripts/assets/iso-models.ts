@@ -16,15 +16,21 @@ import { STONE } from './sprites.ts';
 const T = 16;
 
 const ROOF_RED = ramp('#4a1f1c', '#6e2c24', '#933c2c', '#b8523a', '#d2704a', '#e6936a');
-const ROOF_BLUE = ramp('#1e2a3c', '#2c3f58', '#3d5878', '#537598', '#7096b4', '#98b8cc');
 const ROOF_THATCH = ramp('#4a3a1c', '#6e5828', '#927a38', '#b69a4c', '#d2b864', '#e8d488');
 const ROOF_BROWN = ramp('#2c1c14', '#47301f', '#65462c', '#84603c', '#a37c50', '#bf9a6a');
-const ROOF_GREEN = ramp('#1c3228', '#2a4a38', '#3c664a', '#54835e', '#74a078', '#9cbc98');
-const WALL_CREAM = ramp('#8c7c62', '#b8a684', '#e2d4b0', '#f4ead0');
-const WALL_STONE = ramp('#5b5b61', '#7c7a7b', '#a19d98', '#c4bfb6');
+const WALL_CREAM = ramp('#8e7a5c', '#bfa982', '#e8d6ae', '#f6ead0');
+const WALL_STONE = ramp('#5e5650', '#827870', '#a89c8e', '#c8bca8');
 const WALL_WOOD = ramp('#4a3020', '#6a4830', '#8c6644', '#a88458');
 const WALL_ROSE = ramp('#8a5c50', '#b88474', '#e0b09c', '#f2d0c0');
-const BEAM = ramp('#2a1a12', '#4a2f1e', '#6a462c');
+const BEAM = ramp('#2a170d', '#4a2a17', '#6b3f22');
+const PLANK = ramp('#3e2414', '#663d22', '#8e5a32', '#ad7442', '#c88f58');
+const PLASTER_OCHRE = ramp('#8a6a3c', '#b88f54', '#e2c088', '#f0d6a4');
+const ROOF_SLATE = ramp('#1f2630', '#2d3846', '#3f4e60', '#56687c', '#708498', '#90a2b2');
+const ROOF_SHINGLE = ramp('#2e1a10', '#4e2e1c', '#704428', '#925e38', '#b27a4a', '#cc9a64');
+const SHUTTER_GREEN = ramp('#1a3322', '#2c5434', '#447a4a');
+const SHUTTER_BLUE = ramp('#1a2840', '#2c4466', '#44658e');
+const SHUTTER_RED = ramp('#40180f', '#6c2e22', '#94453a');
+const IRON = ramp('#1c1e24', '#2e3038', '#4a4e58', '#6c727e');
 const DOOR_BROWN = ramp('#2e1c12', '#553420', '#7a4e2e', '#9c6a40');
 const DOOR_GREEN = ramp('#14261c', '#24442e', '#366442', '#4c8458');
 const DOOR_BLUE = ramp('#16202e', '#263a54', '#38587c', '#5078a0');
@@ -80,142 +86,436 @@ function finish(c: IsoCanvas, name: string, anchor: V3, shadow: V3[][] = []): Sp
 
 // --- houses ---
 
-type RoofKind = 'tile' | 'thatch';
-type WallKind = 'plaster' | 'stone' | 'wood';
+type RoofKind = 'tile' | 'thatch' | 'slate' | 'shingle';
+/** What a wall is made of. Timber is half-timbering: dark beams with plaster between them. */
+type Mat = 'plaster' | 'timber' | 'plank' | 'clapboard' | 'stone';
 
 interface HouseStyle {
-  /** Footprint width in tiles. */
+  /** Footprint in tiles (must match village.ts). */
   tiles: number;
+  depth: number;
   /** Tile column (0-based, from the west) the door is in. */
   doorCell: number;
+  /** Wall height; with `split` the ground storey is `split` high and the rest is the upper storey. */
+  wallH: number;
+  split?: number;
+  lower: Mat;
+  upper?: Mat;
+  plaster: Ramp;
   roof: Ramp;
   roofKind: RoofKind;
-  wall: Ramp;
-  wallKind: WallKind;
+  /** Hipped roof (sloping on all four sides) instead of a gable. */
+  hip?: boolean;
+  /** Ridge height above the eaves. */
+  rise: number;
   door: Ramp;
-  chimney: boolean;
+  shutters: Ramp | null;
+  /** Chimney position along the house (0 west .. 1 east), or none. */
+  chimney: number | null;
+  dormer?: boolean;
+  /** A lean-to on the east end, this many tiles of the width: an open woodshed or a closed room. */
+  annex?: { tiles: number; open: boolean };
+  /** A little roof over the front door (two storeys only). */
+  porch?: boolean;
+  lantern?: boolean;
+  /** Chance of a flower box under a front window. */
+  boxes: number;
+  /** A workshop: the bay by the door stands open on the goods inside. */
+  workshop?: boolean;
 }
 
-/** Footprint depth of a house in tiles (must match village.ts). */
-const HOUSE_DEPTH = 3;
-const WALL_H = 26;
-const RIDGE_H = 22;
+const PLINTH = 4;
+/** Ground shadows fall north-east (to the right on screen), this far per pixel of height. */
+const SHADOW_K = 0.3;
 
-/** Wall texture at face pixel (u, v), v down from the top of a wall `h` high. */
-function wallTexture(st: HouseStyle, u: number, v: number, h: number, rng: Rng): RGBA {
-  if (v >= h - 4) return brick(FOUNDATION, u, v, rng);
-  let c: RGBA;
-  if (st.wallKind === 'stone') c = brick(st.wall, u, v, rng);
-  else if (st.wallKind === 'wood') c = v % 4 === 3 ? st.wall[1] : st.wall[rng.next() < 0.12 ? 3 : 2];
-  else c = st.wall[rng.next() < 0.05 ? 3 : 2];
-  // Shade under the eaves.
-  if (v < 1) return st.wall[0];
-  if (v < 3) return st.wall[1];
-  return c;
+const mod = (a: number, n: number): number => ((a % n) + n) % n;
+
+/** Convex hull of 2D points (monotone chain). */
+function hull(pts: [number, number][]): [number, number][] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: [number, number], a: [number, number], b: [number, number]): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: [number, number][] = [];
+  for (const q of [...p].reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
 
-/** A window 8 pixels square with its top-left at (x0, y0) in face pixels; null outside it. */
-function windowAt(u: number, v: number, x0: number, y0: number, st: HouseStyle, box: boolean): RGBA | null {
-  const du = u - x0;
-  const dv = v - y0;
-  if (du >= -1 && du <= 8 && dv >= -1 && dv <= 8) {
-    if (du < 0 || du > 7 || dv < 0 || dv > 7) return BEAM[0];
-    if (du === 3 || du === 4 || dv === 3 || dv === 4) return BEAM[2];
+/** The shadow a box `h` high standing on the ground rectangle casts: the rectangle swept north-east. */
+function castShadow(x0: number, y0: number, x1: number, y1: number, h: number): V3[] {
+  const s = h * SHADOW_K;
+  const pts: [number, number][] = [];
+  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const) pts.push([x, y], [x + s, y - s]);
+  return hull(pts).map(([x, y]) => [x, y, 0]);
+}
+
+/** Colour of wall material `m` at (u, z): u along the wall (of length U), z up from the ground, in a storey from zLo to zHi. */
+function wallPx(st: HouseStyle, m: Mat, u: number, z: number, U: number, zLo: number, zHi: number, braced: (cell: number) => boolean, rng: Rng): RGBA {
+  if (z < PLINTH && m !== 'stone') return brick(FOUNDATION, u, z + 1, rng);
+  switch (m) {
+    case 'stone':
+      return z < PLINTH - 1 ? brick(FOUNDATION, u, z, rng) : brick(WALL_STONE, u, z, rng);
+    case 'plank': {
+      if (u % 4 === 3) return PLANK[1];
+      const board = Math.floor(u / 4);
+      return PLANK[hash(board, z >> 3, 11) < 0.3 ? 3 : hash(board, 5) < 0.5 ? 2 : 3];
+    }
+    case 'clapboard': {
+      const row = Math.floor((z - PLINTH) / 3);
+      const k = (z - PLINTH) % 3;
+      if (k === 0) return PLANK[1];
+      if (k === 2) return PLANK[hash(row, u >> 4, 3) < 0.4 ? 4 : 3];
+      return PLANK[hash(row, u >> 4, 4) < 0.5 ? 2 : 3];
+    }
+    case 'plaster': {
+      // Corner stones.
+      if (u < 3 || u >= U - 3) {
+        const block = Math.floor(z / 4);
+        const wide = (block + (u < 3 ? 0 : 1)) % 2 === 0;
+        if (u < 2 || u >= U - 2 || wide) return z % 4 === 0 ? STONE[2] : STONE[(block * 7) % 3 === 0 ? 3 : 4];
+      }
+      return st.plaster[rng.next() < 0.05 ? 3 : rng.next() < 0.03 ? 1 : 2];
+    }
+    case 'timber': {
+      if (u < 2 || u >= U - 2) return BEAM[u === 0 || u === U - 1 ? 0 : 1];
+      if (z >= zHi - 2) return BEAM[z === zHi - 1 ? 1 : 2];
+      if (z < zLo + 2) return BEAM[z === zLo ? 1 : 2];
+      if (mod(u, T) === 0 || mod(u, T) === T - 1) return BEAM[1];
+      const cell = Math.floor(u / T);
+      if (braced(cell)) {
+        // A diagonal brace across the panel, leaning one way or the other.
+        const fx = (mod(u, T) - 1) / (T - 3);
+        const fz = (z - zLo - 2) / Math.max(1, zHi - zLo - 5);
+        const lean = cell % 2 === 0 ? fz : 1 - fz;
+        if (Math.abs(fx - lean) < 1.4 / (T - 3)) return BEAM[2];
+      }
+      return st.plaster[rng.next() < 0.05 ? 3 : 2];
+    }
+  }
+}
+
+/** A window: glass 8 square with its bottom-left glass pixel at (0, 0), then frame, sill and shutters around it. */
+function windowPx(du: number, dz: number, st: HouseStyle): RGBA | null {
+  if (du >= -1 && du <= 8 && dz >= -1 && dz <= 8) {
+    if (du < 0 || du > 7 || dz < 0 || dz > 7) return BEAM[0];
+    if (du === 3 || du === 4 || dz === 3 || dz === 4) return BEAM[2];
+    const dv = 7 - dz;
     if (du + dv < 4) return hex('#cfe8f4');
     if (du + dv < 7) return hex('#8fc0de');
     return hex(dv > 5 ? '#4a7ea6' : '#6aa2c8');
   }
-  if (dv === 9 && du >= -2 && du <= 9) return st.wall[3];
-  if (box && dv >= 10 && dv <= 11 && du >= -1 && du <= 8) return dv === 10 && du % 2 === 0 ? hex('#e8506a') : dv === 10 ? hex('#4f8f38') : BEAM[1];
+  if (dz === -2 && du >= -2 && du <= 9) return hex('#d8c8a4');
+  const s = st.shutters;
+  if (s && dz >= 0 && dz <= 7 && (du === -3 || du === -2 || du === 9 || du === 10)) {
+    if (du === -3 || du === 10) return s[0];
+    return dz % 3 === 1 ? s[1] : s[2];
+  }
   return null;
+}
+
+/** Roof tiles, slates, shingles or thatch on a slope; rows run along the eaves (constant height). */
+function roofTex(st: HouseStyle, light: number, eaveZ: number, rise: number, run: number, along: 0 | 1, rng: Rng, clip?: (p: V3) => number): FaceShader {
+  const rows = Math.max(2, Math.round(Math.hypot(run, rise)));
+  return (_u, _v, _U, _V, p) => {
+    const edge = clip ? clip(p) : Infinity;
+    if (edge < -0.01) return null;
+    const t = clamp((p[2] - eaveZ) / rise, 0, 1);
+    const row = Math.min(rows - 1, Math.floor(t * rows));
+    const fromRidge = rows - 1 - row;
+    const a = Math.floor(p[along] + 512);
+    let l = 0.84 - (1 - t) * 0.4;
+    switch (st.roofKind) {
+      case 'tile': {
+        const band = Math.floor(fromRidge / 4);
+        if (fromRidge % 4 === 3) l -= 0.3;
+        else if (fromRidge % 4 === 0) l += 0.1;
+        if ((a + band * 3) % 6 === 0) l -= 0.18;
+        break;
+      }
+      case 'slate': {
+        const band = Math.floor(fromRidge / 3);
+        if (fromRidge % 3 === 2) l -= 0.32;
+        if ((a + band * 2) % 5 === 0) l -= 0.2;
+        break;
+      }
+      case 'shingle': {
+        const band = Math.floor(fromRidge / 3);
+        if (fromRidge % 3 === 2) l -= 0.26;
+        if ((a + band * 2) % 4 === 0) l -= 0.16;
+        if (hash(a >> 2, band, 9) < 0.15) l -= 0.1;
+        break;
+      }
+      case 'thatch': {
+        const band = Math.floor(fromRidge / 4);
+        if ((a * 7 + band * 3) % 5 === 0) l -= 0.2;
+        if (fromRidge % 7 === 6) l -= 0.15;
+        break;
+      }
+    }
+    if (fromRidge < 2) l = fromRidge === 0 ? 0.95 : 0.5;
+    if (edge < 1.6) l = edge < 0.8 ? 0.95 : 0.45;
+    if (row === 0) l = st.roofKind === 'thatch' ? 0.3 : 0.08;
+    return lit(shadeRamp(st.roof, l, a, row, 0.6, (rng.next() - 0.5) * 0.5), light);
+  };
+}
+
+/** A box of colour `c`, lit the usual way. */
+function plainBox(c: IsoCanvas, p: V3, w: number, d: number, h: number, side: RGBA, top: RGBA = side): void {
+  box(c, p, w, d, h, side, top);
 }
 
 function house(name: string, seed: number, st: HouseStyle): Sprite {
   const rng = new Rng(seed);
   const c = new IsoCanvas();
   const W = st.tiles * T;
-  const D = HOUSE_DEPTH * T;
+  const D = st.depth * T;
+  const H = st.wallH;
+  const split = st.split ?? H;
+  const upper = st.upper ?? st.lower;
   const x0 = -W / 2;
   const x1 = W / 2;
-  const boxes = Array.from({ length: st.tiles + 1 }, () => rng.next() < 0.6);
+  const annexW = st.annex ? st.annex.tiles * T : 0;
+  /** East end of the main block. */
+  const xm = x1 - annexW;
+  const Wm = xm - x0;
+  const cells = st.tiles - (st.annex?.tiles ?? 0);
+  const doorH = Math.min(17, split - 5);
+  const doorU = st.doorCell * T + 3;
+  const twoStorey = st.split !== undefined;
+  const winLow = H >= 22 || twoStorey ? 7 : 5;
+  const winUp = split + 5;
+  // Which cells get a window downstairs and upstairs; a timber panel without one gets a brace instead.
+  const lowWin = Array.from({ length: cells }, (_, k) => k !== st.doorCell && rng.next() < 0.82);
+  const upWin = Array.from({ length: cells }, () => rng.next() < 0.85);
+  const box3d = Array.from({ length: cells }, () => rng.next() < st.boxes);
+  const bay = st.workshop ? { u0: st.doorCell * T + 1, u1: Math.min(Wm, (st.doorCell + 2) * T) - 1, top: Math.min(split, H) - 5 } : null;
 
-  // Front wall: door and windows.
-  const doorX = st.doorCell * T + 3;
-  const doorTop = WALL_H - 17;
-  c.quad([x0, 0, WALL_H], [W, 0, 0], [0, 0, -WALL_H], (u, v) => {
-    const du = u - doorX;
-    if (du >= -1 && du <= 10 && v >= doorTop - 1) {
-      if (du < 0 || du > 9 || v === doorTop - 1) return BEAM[0];
-      if (v === WALL_H - 1) return STONE[4];
-      if (du === 7 && v === WALL_H - 8) return hex('#f0d060');
-      if (du === 7 && v === WALL_H - 7) return hex('#a88028');
+  /** Wall pixel at (u, z) of a wall `U` long, with its windows from `win(u, z)`. */
+  const wall = (u: number, z: number, U: number, win: (u: number, z: number) => RGBA | null, braced: (low: boolean, cell: number) => boolean, light: number): RGBA | null => {
+    const w = win(u, z);
+    let col: RGBA;
+    if (w) col = w;
+    else if (z < split) col = wallPx(st, st.lower, u, z, U, PLINTH, split, (k) => braced(true, k), rng);
+    else col = wallPx(st, upper, u, z, U, split, H, (k) => braced(false, k), rng);
+    // Shade under the eaves.
+    if (z >= H - 3) col = lit(col, z >= H - 1 ? 0.55 : 0.72);
+    return lit(col, light);
+  };
+
+  // Front wall: door, windows (shutters, sills), braces in the timber panels without a window.
+  const frontWin = (u: number, z: number): RGBA | null => {
+    if (bay && u >= bay.u0 && u <= bay.u1 && z < bay.top) {
+      if (u <= bay.u0 + 1 || u >= bay.u1 - 1) return BEAM[u === bay.u0 || u === bay.u1 ? 0 : 1];
+      return null;
+    }
+    if (bay && u >= bay.u0 && u <= bay.u1 && z < bay.top + 2) return BEAM[z === bay.top ? 0 : 1];
+    const du = u - doorU;
+    if (!bay && du >= -1 && du <= 10 && z <= doorH) {
+      if (du < 0 || du > 9 || z === doorH) return BEAM[0];
+      if (z === 0) return STONE[4];
+      if (du === 7 && z === 8) return hex('#f0d060');
+      if (du === 7 && z === 7) return hex('#a88028');
       if (du % 3 === 2) return st.door[1];
-      return st.door[v < doorTop + 2 ? 3 : 2];
+      return st.door[z > doorH - 3 ? 3 : 2];
     }
     const cell = Math.floor(u / T);
-    if (cell !== st.doorCell) {
-      const win = windowAt(u, v, cell * T + 4, 7, st, boxes[cell]);
-      if (win) return win;
+    if (cell >= cells) return null;
+    const wu = u - (cell * T + 4);
+    if (lowWin[cell]) {
+      const w = windowPx(wu, z - winLow, st);
+      if (w) return w;
     }
-    if (st.wallKind === 'plaster' && v < WALL_H - 4) {
-      if (u < 2 || u >= W - 2) return BEAM[u === 0 || u === W - 1 ? 0 : 1];
-      if (v === WALL_H - 6 || v === WALL_H - 5 || v === 3 || v === 4) return BEAM[v === 3 || v === WALL_H - 6 ? 2 : 1];
+    if (twoStorey && upWin[cell]) {
+      const w = windowPx(wu, z - winUp, st);
+      if (w) return w;
     }
-    return wallTexture(st, u, v, WALL_H, rng);
-  });
-
-  // East wall with one window, and the gable above it.
-  c.quad([x1, -D, WALL_H], [0, D, 0], [0, 0, -WALL_H], (u, v) => {
-    const win = windowAt(u, v, D / 2 - 4, 7, st, boxes[st.tiles]);
-    if (win) return lit(win, EAST);
-    if (st.wallKind === 'plaster' && v < WALL_H - 4 && (u < 2 || u >= D - 2)) return lit(BEAM[1], EAST);
-    return lit(wallTexture(st, u, v, WALL_H, rng), EAST);
-  });
-  c.quad([x1, -D, WALL_H], [0, D, 0], [0, D / 2, RIDGE_H], (_u, _v, _U, _V, p) => {
-    const z = Math.floor(p[2] - WALL_H);
-    let col: RGBA;
-    if (st.wallKind === 'stone') col = brick(st.wall, Math.floor(p[1]), z, rng);
-    else if (st.wallKind === 'wood') col = z % 4 === 3 ? st.wall[1] : st.wall[2];
-    else col = Math.abs(p[1] + D / 2) < 1 ? BEAM[1] : st.wall[rng.next() < 0.05 ? 3 : 2];
-    return lit(col, EAST * 0.94);
-  }, true);
-
-  // Roof: two slopes with the ridge along the house, overhanging all round.
-  const ox = 2;
-  const oy = 4;
-  const eaveZ = WALL_H - 3;
-  const roofTex = (light: number): FaceShader => (u, v, _U, V) => {
-    // v runs from the eave up to the ridge; shade from the ridge down like the front-on art did.
-    const row = V - 1 - v;
-    const t = row / (V - 1);
-    const band = Math.floor(row / 4);
-    let l = 0.82 - t * 0.38;
-    if (st.roofKind === 'tile') {
-      if (row % 4 === 3) l -= 0.3;
-      else if (row % 4 === 0) l += 0.1;
-      if ((u + band * 3) % 6 === 0) l -= 0.18;
-    } else {
-      if ((u * 7 + band * 3) % 5 === 0) l -= 0.2;
-      if (row % 7 === 6) l -= 0.15;
-    }
-    if (row < 2) l = row === 0 ? 0.95 : 0.5;
-    if (v === 0) l = 0.08;
-    return lit(shadeRamp(st.roof, l, u, row, 0.6, (rng.next() - 0.5) * 0.5), light);
+    return null;
   };
-  c.quad([x0 - ox, oy, eaveZ], [W + 2 * ox, 0, 0], [0, -(D / 2 + oy), RIDGE_H + 3], roofTex(1));
-  c.quad([x0 - ox, -D - oy, eaveZ], [W + 2 * ox, 0, 0], [0, D / 2 + oy, RIDGE_H + 3], roofTex(0.72));
-  // Fascia along the front eave and the barge boards on the east gable.
-  c.quad([x0 - ox, oy, eaveZ], [W + 2 * ox, 0, 0], [0, 0, -2], BEAM[1]);
-  c.quad([x1 + ox, oy, eaveZ], [0, -(D / 2 + oy), RIDGE_H + 3], [0, 0, -2], lit(BEAM[2], EAST));
-  c.quad([x1 + ox, -D / 2, eaveZ + RIDGE_H + 3], [0, -(D / 2 + oy), -(RIDGE_H + 3)], [0, 0, -2], lit(BEAM[2], EAST));
+  const frontBraced = (low: boolean, k: number): boolean => (low ? !lowWin[k] && k !== st.doorCell : !upWin[k]);
+  c.quad([x0, 0, H], [Wm, 0, 0], [0, 0, -H], (u, v) => {
+    const z = H - 1 - v;
+    if (bay && u >= bay.u0 + 2 && u <= bay.u1 - 2 && z < bay.top) return null;
+    return wall(u, z, Wm, frontWin, frontBraced, SOUTH);
+  });
 
-  if (st.chimney) {
-    const cx = Math.round(W * 0.18);
-    const brickTex: FaceShader = (u, v) => brick(FOUNDATION, u, v, rng);
-    box(c, [cx, -D / 2 - 9, WALL_H + 6], 6, 6, RIDGE_H + 2, brickTex, STONE[1]);
-    box(c, [cx - 1, -D / 2 - 10, WALL_H + RIDGE_H + 8], 8, 8, 2, STONE[3], STONE[5]);
+  // East wall of the main block: a window per storey in the middle.
+  const eastWinU = Math.floor((st.depth - 1) / 2) * T + 4;
+  const eastLow = rng.next() < 0.75;
+  const eastWin = (u: number, z: number): RGBA | null => {
+    const wu = u - eastWinU;
+    if (eastLow) {
+      const w = windowPx(wu, z - winLow, st);
+      if (w) return w;
+    }
+    return twoStorey ? windowPx(wu, z - winUp, st) : null;
+  };
+  c.quad([xm, -D, H], [0, D, 0], [0, 0, -H], (u, v) => wall(u, H - 1 - v, D, eastWin, (low, k) => (low ? !eastLow : false) || k !== Math.floor(eastWinU / T), EAST));
+
+  // The floor between the storeys juts out a little.
+  if (twoStorey) {
+    box(c, [x0, 0, split - 1], Wm, 1.5, 2, BEAM[1], BEAM[2]);
+    box(c, [xm, -D, split - 1], 1.5, D + 1.5, 2, BEAM[1], BEAM[2]);
   }
-  return finish(c, name, [0, 0, 0], [groundRect(x0 - 1, -D, x1 + 5, 3)]);
+
+  // Roof.
+  const o = 5;
+  const run = D / 2 + o;
+  const eaveZ = H - 3;
+  const ridgeZ = eaveZ + st.rise;
+  if (st.hip) {
+    const left = (p: V3): number => p[0] - (x0 - o + ((p[2] - eaveZ) / st.rise) * run);
+    const right = (p: V3): number => xm + o - ((p[2] - eaveZ) / st.rise) * run - p[0];
+    const inside = (p: V3): number => Math.min(left(p), right(p));
+    c.quad([x0 - o, o, eaveZ], [Wm + 2 * o, 0, 0], [0, -run, st.rise], roofTex(st, 1, eaveZ, st.rise, run, 0, rng, inside));
+    c.quad([x0 - o, -D - o, eaveZ], [Wm + 2 * o, 0, 0], [0, run, st.rise], roofTex(st, 0.72, eaveZ, st.rise, run, 0, rng, inside));
+    c.quad([xm + o, o, eaveZ], [0, -(D + 2 * o), 0], [-run, -run, st.rise], roofTex(st, 0.84, eaveZ, st.rise, run, 1, rng), true);
+    c.quad([x0 - o, o, eaveZ], [0, -(D + 2 * o), 0], [run, -run, st.rise], roofTex(st, 0.92, eaveZ, st.rise, run, 1, rng), true);
+    c.quad([x0 - o, o, eaveZ], [Wm + 2 * o, 0, 0], [0, 0, -2], BEAM[1]);
+    c.quad([xm + o, o, eaveZ], [0, -(D + 2 * o), 0], [0, 0, -2], lit(BEAM[1], EAST));
+  } else {
+    const ox = 3;
+    // Gable end: the upper wall material, with an attic vent.
+    c.quad([xm, -D, H], [0, D, 0], [0, D / 2, st.rise + 3], (_u, _v, _U, _V, p) => {
+      const z = Math.floor(p[2]);
+      const along = Math.floor(p[1] + D);
+      const mid = Math.abs(p[1] + D / 2);
+      let col: RGBA;
+      if (mid < 2.5 && z >= H + st.rise * 0.25 && z < H + st.rise * 0.25 + 4) col = mid < 1 ? BEAM[0] : hex('#2a2224');
+      else if (upper === 'timber') col = mid < 1 || z === Math.floor(H + st.rise * 0.55) ? BEAM[1] : st.plaster[2];
+      else col = wallPx(st, upper, along, z, D, H, H + st.rise, () => false, rng);
+      return lit(col, EAST * 0.94);
+    }, true);
+    c.quad([x0 - ox, o, eaveZ], [Wm + 2 * ox, 0, 0], [0, -run, st.rise], roofTex(st, 1, eaveZ, st.rise, run, 0, rng));
+    c.quad([x0 - ox, -D - o, eaveZ], [Wm + 2 * ox, 0, 0], [0, run, st.rise], roofTex(st, 0.72, eaveZ, st.rise, run, 0, rng));
+    c.quad([x0 - ox, o, eaveZ], [Wm + 2 * ox, 0, 0], [0, 0, -2], BEAM[1]);
+    c.quad([xm + ox, o, eaveZ], [0, -run, st.rise], [0, 0, -2], lit(BEAM[2], EAST));
+    c.quad([xm + ox, -D / 2, ridgeZ], [0, -run, -st.rise], [0, 0, -2], lit(BEAM[2], EAST));
+  }
+
+  // A dormer in the front slope over a window cell.
+  if (st.dormer) {
+    const cell = st.doorCell + 1 < cells ? st.doorCell + 1 : Math.max(0, st.doorCell - 1);
+    const xd = x0 + cell * T + T / 2;
+    const yF = -3;
+    const zRoof = eaveZ + ((o - yF) / run) * st.rise;
+    const zTop = Math.round(zRoof + 8);
+    const zBase = zRoof - 6;
+    const back = -D / 2;
+    c.quad([xd - 6, yF, zTop], [12, 0, 0], [0, 0, -(zTop - zBase)], (u, v) => {
+      const z = zTop - 1 - v;
+      const du = u - 3;
+      const dz = z - (zTop - 8);
+      if (du >= -1 && du <= 6 && dz >= -1 && dz <= 6) {
+        if (du < 0 || du > 5 || dz < 0 || dz > 5) return BEAM[0];
+        if (du === 2 || dz === 2) return BEAM[2];
+        return hex(du + (5 - dz) < 4 ? '#cfe8f4' : '#6aa2c8');
+      }
+      return upper === 'timber' || upper === 'plaster' ? st.plaster[2] : wallPx(st, upper, u, z, 12, 0, zTop, () => false, rng);
+    });
+    c.quad([xd + 6, back, zTop], [0, yF - back, 0], [0, 0, -(zTop - zBase)], lit(st.plaster[1], EAST));
+    c.quad([xd - 6, yF, zTop], [12, 0, 0], [6, 0, 6], (upper === 'timber' || upper === 'plaster' ? st.plaster[2] : PLANK[2]), true);
+    const dr = (light: number): FaceShader => roofTex(st, light, zTop - 1, 7, 7, 1, rng);
+    c.quad([xd - 7.5, yF + 2, zTop - 1], [0, back - yF - 2, 0], [7.5, 0, 7], dr(1));
+    c.quad([xd + 7.5, yF + 2, zTop - 1], [0, back - yF - 2, 0], [-7.5, 0, 7], dr(0.8));
+    c.quad([xd - 7.5, yF + 2, zTop - 1], [7.5, 0, 7], [0, 0, -1.5], BEAM[1]);
+    c.quad([xd, yF + 2, zTop + 6], [7.5, 0, -7], [0, 0, -1.5], BEAM[1]);
+  }
+
+  // Lean-to on the east end.
+  if (st.annex) {
+    const Ha = Math.min(16, H - 6);
+    const ya = -3;
+    const yb = -D + 6;
+    const plank = (light: number): FaceShader => (u, v) => lit(wallPx(st, 'plank', u, Ha - 1 - v + PLINTH, annexW, 0, Ha, () => false, rng), light);
+    c.quad([xm, ya, Ha], [annexW, 0, 0], [0, 0, -Ha], (u, v, U, V, p) => {
+      const z = Ha - 1 - v;
+      if (st.annex?.open && u >= 2 && u < U - 2 && z < Ha - 3) {
+        // Stacked logs, ends on.
+        if (z >= Ha - 6) return hex('#2a1c14');
+        const lx = mod(u - 2 + (Math.floor(z / 4) % 2) * 2, 4);
+        const lz = mod(z, 4);
+        const d = Math.hypot(lx - 1.5, lz - 1.5);
+        return d < 1.1 ? hex('#d8b47c') : d < 1.9 ? hex('#a87a48') : hex('#4a3020');
+      }
+      if (u < 2 || u >= U - 2) return BEAM[1];
+      if (!st.annex?.open) {
+        const w = windowPx(u - (U / 2 - 4), z - 5, { ...st, shutters: null });
+        if (w) return w;
+      }
+      return plank(SOUTH)(u, v, U, V, p);
+    });
+    c.quad([x1, yb, Ha], [0, ya - yb, 0], [0, 0, -Ha], plank(EAST));
+    const rr = roofTex({ ...st, roofKind: st.roofKind === 'thatch' ? 'thatch' : 'shingle', roof: st.roofKind === 'thatch' ? st.roof : ROOF_BROWN }, 0.9, Ha - 1, 9, annexW + 2, 1, rng);
+    // Rows along the eave (north-south): sample the shader with the slope turned so height still drives the rows.
+    c.quad([x1 + 2, ya + 3, Ha - 1], [0, yb - ya - 5, 0], [-(annexW + 2), 0, 9], rr);
+    c.quad([x1 + 2, ya + 3, Ha - 1], [-(annexW + 2), 0, 9], [0, 0, -1.5], BEAM[1]);
+  }
+
+  // Open workshop: the inside of the bay, with goods.
+  if (bay) {
+    const bx0 = x0 + bay.u0 + 2;
+    const bw = bay.u1 - bay.u0 - 3;
+    const dark = (light: number): FaceShader => (u) => lit(PLANK[u % 4 === 3 ? 0 : 1], light);
+    c.quad([bx0, -D + 2, H], [bw, 0, 0], [0, 0, -H], dark(0.62));
+    c.quad([bx0, -D + 2, H], [0, D - 2, 0], [0, 0, -H], dark(0.45));
+    c.quad([bx0, -D + 2, 0.05], [bw, 0, 0], [0, D - 2, 0], (u, v) => lit(hex((u * 3 + v * 5) % 7 === 0 ? '#5a4632' : '#3e2f22'), 0.9));
+    // Goods: crates, a barrel, sacks.
+    const crateFace: FaceShader = (u, v, U, V) => (u === 0 || v === 0 || u === U - 1 || v === V - 1 || u === v ? WALL_WOOD[1] : WALL_WOOD[3]);
+    box(c, [bx0 + 2, -D + 4, 0], 9, 8, 8, crateFace, crateFace);
+    box(c, [bx0 + 3, -D + 5, 8], 7, 7, 6, crateFace, crateFace);
+    box(c, [bx0 + 13, -D + 5, 0], 7, 7, 10, (u) => (u % 3 === 0 ? WOOD[1] : WOOD[3]), WOOD[2]);
+    plainBox(c, [bx0 + 13, -D + 5, 3], 7.2, 7.2, 1, hex('#4a4e58'));
+    box(c, [bx0 + 22, -D + 6, 0], 6, 5, 5, hex('#d8ccb0'), hex('#ece2c8'));
+    box(c, [bx0 + 4, -D + 16, 0], 5, 5, 4, hex('#d8ccb0'), hex('#ece2c8'));
+  }
+
+  // Chimney.
+  if (st.chimney !== null) {
+    const cx = Math.round(x0 + st.chimney * (Wm - 8) + 1);
+    const brickTex: FaceShader = (u, v) => brick(FOUNDATION, u, v, rng);
+    const zc = H + 2;
+    box(c, [cx, -D / 2 - 8, zc], 6, 6, ridgeZ + 5 - zc, brickTex, STONE[1]);
+    box(c, [cx - 1, -D / 2 - 9, ridgeZ + 5], 8, 8, 2, STONE[3], STONE[5]);
+  }
+
+  // Front details: step, flower boxes, lantern, porch.
+  if (!bay) box(c, [x0 + doorU - 1, 0, 0], 12, 3, 2, STONE[3], STONE[4]);
+  const petals = [hex('#e8506a'), hex('#f2d24a'), hex('#f6f0e0'), hex('#ec7aa0'), hex('#9a6ad8')];
+  for (let k = 0; k < cells; k++) {
+    if (!box3d[k]) continue;
+    const storeyWin = twoStorey ? upWin[k] : lowWin[k];
+    if (!storeyWin) continue;
+    const zB = (twoStorey ? winUp : winLow) - 5;
+    const bx = x0 + k * T + 3;
+    box(c, [bx, 0, zB], 10, 2.5, 2.5, (u) => (u % 5 === 4 ? PLANK[1] : PLANK[2]), PLANK[0]);
+    const tint = petals[(k + seed) % petals.length];
+    for (let i = 0; i < 5; i++) {
+      box(c, [bx + i * 2, 0.5, zB + 2.5], 1, 1, 1, hex('#3a7a30'), hex('#5aa03c'));
+      box(c, [bx + i * 2 + (i % 2), 0.5, zB + 3.5], 1.5, 1.5, 1, i % 2 === 0 ? tint : petals[(k + seed + 2) % petals.length]);
+    }
+  }
+  if (st.lantern && !bay) {
+    const lx = x0 + doorU + 11;
+    const lz = Math.min(doorH - 2, 13);
+    box(c, [lx, 0, lz + 4], 1, 2, 1, IRON[1]);
+    box(c, [lx - 0.5, 1, lz], 2.5, 2.5, 4, hex('#ffd56a'), IRON[1]);
+    box(c, [lx - 1, 0.5, lz + 4], 3.5, 3.5, 1, IRON[2]);
+  }
+  if (st.porch && twoStorey && !bay) {
+    const pc = x0 + doorU + 5;
+    const pz = doorH + 4;
+    c.quad([pc - 8, 5, pz - 1], [16, 0, 0], [0, -5, 4], roofTex(st, 1, pz - 1, 4, 5, 0, rng));
+    c.quad([pc - 8, 5, pz - 1], [16, 0, 0], [0, 0, -1.5], BEAM[1]);
+    for (const bx of [pc - 7, pc + 6]) box(c, [bx, 0, pz - 4], 1, 4, 1, BEAM[1]);
+  }
+
+  return finish(c, name, [0, 0, 0], [castShadow(x0 - 1, -D - 1, x1 + 1, 1, H + st.rise * 0.6)]);
 }
 
 // --- small buildings ---
@@ -250,7 +550,7 @@ function shed(name: string, seed: number): Sprite {
   c.quad([-W / 2 - 2, -D - 3, H - 2], [W + 4, 0, 0], [0, D / 2 + 3, 11], roof(0.72));
   c.quad([W / 2 + 2, 3, H - 2], [0, -(D / 2 + 3), 11], [0, 0, -2], lit(BEAM[2], EAST));
   c.quad([W / 2 + 2, -D / 2, H + 9], [0, -(D / 2 + 3), -11], [0, 0, -2], lit(BEAM[2], EAST));
-  return finish(c, name, [0, 0, 0], [groundRect(-W / 2, -D, W / 2 + 4, 2)]);
+  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, H + 9)]);
 }
 
 /** A chicken coop: a little red-roofed hut on legs with a ramp. */
@@ -268,7 +568,7 @@ function coop(name: string): Sprite {
   c.quad([-W / 2 - 2, 2, 14], [W + 4, 0, 0], [0, -(D / 2 + 2), 8], roof(1));
   c.quad([-W / 2 - 2, -D - 2, 14], [W + 4, 0, 0], [0, D / 2 + 2, 8], roof(0.72));
   c.quad([W / 2, -D, 15], [0, D, 0], [0, D / 2, 7], lit(WOOD[3], EAST), true);
-  return finish(c, name, [0, 0, 0], [groundRect(-W / 2, -D, W / 2 + 3, 1)]);
+  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, 18)]);
 }
 
 // --- stalls and stands ---
@@ -307,9 +607,46 @@ function bannerFront(W: number, H: number, lemons: number): FaceShader {
 
 const PLANK_TOP: FaceShader = (u, v) => (v % 3 === 2 ? WALL_WOOD[2] : WALL_WOOD[u % 9 === 0 ? 2 : 3]);
 
+/** A round lemon on a board, facing south in the plane y = `y`, centred at (x, z). */
+function lemonSign(c: IsoCanvas, x: number, y: number, z: number, r: number): void {
+  c.quad([x - r - 1, y, z + r + 2], [2 * r + 2, 0, 0], [0, 0, -(2 * r + 3)], (u, v) => {
+    const dx = u + 0.5 - (r + 1);
+    const dz = v + 0.5 - (r + 2);
+    // A leaf on top.
+    if (dz < -r + 0.5 && dz > -r - 2 && dx > 0 && dx < 3) return dz < -r - 0.8 ? hex('#3a7a30') : hex('#5aa03c');
+    const d = Math.hypot(dx / (r + 0.6), dz / r);
+    if (d > 1) return null;
+    if (d > 0.82) return LEMON_DARK;
+    if (Math.abs(dx) < 0.6 && d < 0.6) return hex('#fff6c0');
+    return dx + dz < -2 ? LEMON_LIGHT : LEMON;
+  });
+}
+
+/** Little pennants on a string between two points on the front (y = `y`) at height z, sagging in the middle. */
+function pennants(c: IsoCanvas, x0: number, x1: number, y: number, z: number, sag: number, colours: RGBA[]): void {
+  const L = x1 - x0;
+  for (let i = 0; i <= L; i++) {
+    const t = i / L;
+    const zz = z - sag * 4 * t * (1 - t);
+    c.quad([x0 + i, y, zz + 0.5], [1, 0, 0], [0, 0, -0.8], OUTLINE[1]);
+    if (i % 5 === 1 && i + 4 <= L) c.quad([x0 + i, y + 0.1, zz], [4, 0, 0], [2, 0, -4.5], colours[Math.floor(i / 5) % colours.length], true);
+  }
+}
+
+/** An A-frame chalkboard standing on the ground at x, facing south. */
+function chalkboard(c: IsoCanvas, x: number, y: number): void {
+  c.quad([x, y - 3, 13], [7, 0, 0], [0, 3, -13], (u, v, U, V) => {
+    if (u === 0 || u === U - 1 || v === 0 || v === V - 1) return WOOD[3];
+    if (v === 3 && u > 1 && u < U - 2) return hex('#f4dc4a');
+    if ((v === 6 || v === 9) && u > 1 && u < U - 2 - (v % 2)) return hex('#e8e4d8');
+    return hex('#2c3430');
+  });
+  c.quad([x, y - 3, 13], [7, 0, 0], [0, -3, -13], lit(WOOD[1], 0.8));
+}
+
 /**
  * The player's stand: a counter 28 wide and 10 deep whose top is 12 pixels up (where the game puts the stock),
- * with a banner on the front.
+ * with a banner on the front, a lemon sign on two posts above the counter and a chalkboard beside it.
  */
 function lemonadeStand(name: string): Sprite {
   const c = new IsoCanvas();
@@ -320,10 +657,16 @@ function lemonadeStand(name: string): Sprite {
   c.quad([W / 2, -D, H], [0, D, 0], [0, 0, -H], under((u: number, v: number) => (u % 5 === 4 ? WALL_WOOD[1] : WALL_WOOD[v > H - 3 ? 1 : 2]), EAST));
   c.quad([-W / 2 - 1, -D - 1, H], [W + 2, 0, 0], [0, D + 2, 0], under(PLANK_TOP, TOP));
   c.quad([-W / 2 - 1, 1, H], [W + 2, 0, 0], [0, 0, -1.5], WALL_WOOD[3]);
-  return finish(c, name, [0, 0, 0], [groundRect(-W / 2, -D, W / 2 + 3, 2)]);
+  // Two posts at the back corners carry a sign board with a lemon on it.
+  for (const x of [-W / 2, W / 2 - 2]) box(c, [x, -D, H], 2, 2, 19, WOOD[2], WOOD[3]);
+  box(c, [-W / 2 + 1, -D + 2, H + 14], W - 2, 1, 5, (u, v, U, V) => (u === 0 || v === 0 || u === U - 1 || v === V - 1 ? WOOD[1] : u % 6 < 3 ? hex('#f2cf4a') : CREAM), WOOD[3]);
+  lemonSign(c, 0, -D + 3.2, H + 19, 4);
+  pennants(c, -W / 2 + 1, W / 2 - 1, -D + 3, H + 13, 3, [hex('#f2cf4a'), CREAM, hex('#e8803a')]);
+  chalkboard(c, -W / 2 - 8, 3);
+  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, H + 6)]);
 }
 
-/** The big stand: a counter 40 wide and 12 deep (top 14 up) under a striped awning on two back posts. */
+/** The big stand: a counter 40 wide and 12 deep (top 14 up) under a striped awning on two back posts, a lemon on top. */
 function bigStand(name: string): Sprite {
   const c = new IsoCanvas();
   const W = 40;
@@ -335,7 +678,9 @@ function bigStand(name: string): Sprite {
   c.quad([-W / 2 - 1, -D - 1, H], [W + 2, 0, 0], [0, D + 2, 0], under(PLANK_TOP, TOP));
   c.quad([-W / 2 - 1, 1, H], [W + 2, 0, 0], [0, 0, -1.5], WALL_WOOD[3]);
   awning(c, -W / 2 - 2, W / 2 + 2, -D - 2, 3, 34, 27, hex('#f2cf4a'));
-  return finish(c, name, [0, 0, 0], [groundRect(-W / 2, -D, W / 2 + 4, 3)]);
+  lemonSign(c, 0, -D - 2, 40, 6);
+  chalkboard(c, -W / 2 + 1, 7);
+  return finish(c, name, [0, 0, 0], [castShadow(-W / 2 - 2, -D - 2, W / 2 + 2, 3, 30)]);
 }
 
 /** A market stall: a counter with a pitcher and lemons on it under a striped awning. */
@@ -355,7 +700,7 @@ function stall(name: string, seed: number, stripe: RGBA): Sprite {
     box(c, [x, -D / 2 + rng.int(-2, 1), H], 2, 2, 2, LEMON, LEMON_LIGHT);
   }
   awning(c, -W / 2 - 2, W / 2 + 2, -D - 2, 2, 31, 26, stripe);
-  return finish(c, name, [0, 0, 0], [groundRect(-W / 2, -D, W / 2 + 4, 2)]);
+  return finish(c, name, [0, 0, 0], [castShadow(-W / 2 - 2, -D - 2, W / 2 + 2, 2, 26)]);
 }
 
 // --- props ---
@@ -370,7 +715,7 @@ function storageCrate(name: string): Sprite {
   c.quad([-W / 2, 0, H], [W, 0, 0], [0, 0, -H], side);
   c.quad([W / 2, -D, H], [0, D, 0], [0, 0, -H], under(side, EAST));
   c.quad([-W / 2, -D, H], [W, 0, 0], [0, D, 0], (u, v, U, V) => (u === 0 || v === 0 || u === U - 1 || v === V - 1 ? WALL_WOOD[3] : WALL_WOOD[0]));
-  return finish(c, name, [0, 0, 0], [groundRect(-W / 2, -D, W / 2 + 2, 2)]);
+  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, H)]);
 }
 
 /** A wooden crate with braces. */
@@ -383,7 +728,7 @@ function crate(name: string): Sprite {
     return WALL_WOOD[v % 3 === 0 ? 2 : 3];
   };
   box(c, [-S / 2, -S, 0], S, S, S, face, face);
-  return finish(c, name, [0, -S / 2, 0], [groundRect(-S / 2, -S, S / 2 + 2, 1)]);
+  return finish(c, name, [0, -S / 2, 0], [castShadow(-S / 2, -S, S / 2, 0.5, S)]);
 }
 
 /** A bench along the tile, seat facing south. */
@@ -399,22 +744,91 @@ function bench(name: string): Sprite {
   return finish(c, name, [0, -2, 0]);
 }
 
-/** A long planter box with flowers. */
-function planter(name: string, seed: number, petals: RGBA[]): Sprite {
+/** A planter box (or a bed edged with stones) full of flowers, anchored at its middle. */
+function planter(name: string, seed: number, petals: RGBA[], W = 14, D = 6, H = 5, edge: 'wood' | 'stone' = 'wood', count = 9): Sprite {
   const rng = new Rng(seed);
   const c = new IsoCanvas();
-  const W = 14;
-  const D = 6;
-  const H = 5;
-  box(c, [-W / 2, -D, 0], W, D, H, (u, v) => (v === 0 ? WALL_WOOD[3] : u % 5 === 4 ? WALL_WOOD[1] : WALL_WOOD[2]), hex('#5a3c26'));
-  for (let i = 0; i < 9; i++) {
+  const side: FaceShader =
+    edge === 'wood'
+      ? (u, v) => (v === 0 ? WALL_WOOD[3] : u % 5 === 4 ? WALL_WOOD[1] : WALL_WOOD[2])
+      : (u, v) => (v === 0 ? STONE[5] : u % 4 === 3 ? STONE[2] : STONE[hash(u >> 2, v, 5) < 0.4 ? 4 : 3]);
+  const rim = edge === 'wood' ? WALL_WOOD[3] : STONE[5];
+  box(c, [-W / 2, -D, 0], W, D, H, side, (u, v, U, V) => (u === 0 || v === 0 || u === U - 1 || v === V - 1 ? rim : hex('#5a3c26')));
+  for (let i = 0; i < count; i++) {
     const x = -W / 2 + 1 + rng.int(0, W - 3);
     const y = -D + 1 + rng.int(0, D - 3);
     const h = 1 + rng.int(0, 2);
     box(c, [x, y, H], 1, 1, h, hex('#3a7a30'), hex('#5aa03c'));
     box(c, [x, y, H + h], 2, 2, 1, petals[rng.int(0, petals.length - 1)]);
   }
-  return finish(c, name, [0, -D / 2, 0]);
+  return finish(c, name, [0, -D / 2, 0], [castShadow(-W / 2, -D, W / 2, 0.5, H)]);
+}
+
+/** Three crates stacked against each other, lemons in the open one. */
+function crateStack(name: string): Sprite {
+  const c = new IsoCanvas();
+  const face: FaceShader = (u, v, U, V) => {
+    if (u === 0 || v === 0 || u === U - 1 || v === V - 1) return WALL_WOOD[1];
+    if (u === v || u === v + 1) return WALL_WOOD[1];
+    return WALL_WOOD[v % 3 === 0 ? 2 : 3];
+  };
+  box(c, [-9, -9, 0], 9, 9, 9, face, face);
+  box(c, [1, -8, 0], 8, 8, 8, face, face);
+  box(c, [-7, -8, 9], 8, 8, 7, face, face);
+  for (const [x, y] of [[2, -7], [5, -6], [3, -4], [6, -3]] as const) box(c, [x, y, 8], 2, 2, 1.5, LEMON, LEMON_LIGHT);
+  return finish(c, name, [0, -4, 0], [castShadow(-9, -9, 9, 0.5, 14)]);
+}
+
+/** A notice board on two posts under a little roof, with notes pinned on it. */
+function noticeboard(name: string, seed: number): Sprite {
+  const rng = new Rng(seed);
+  const c = new IsoCanvas();
+  const W = 18;
+  for (const x of [-W / 2, W / 2 - 2]) box(c, [x, -2, 0], 2, 2, 22, WOOD[2], WOOD[3]);
+  const paper = [hex('#f6f0e0'), hex('#f2e2a0'), hex('#e8d8c8')];
+  const notes: [number, number, number, number, RGBA][] = [];
+  for (let i = 0; i < 5; i++) {
+    const w = 3 + rng.int(0, 2);
+    notes.push([2 + rng.int(0, W - 6 - w), 1 + rng.int(0, 5), w, 3 + rng.int(0, 2), paper[i % 3]]);
+  }
+  c.quad([-W / 2 + 1, 0.2, 19], [W - 2, 0, 0], [0, 0, -11], (u, v, U, V) => {
+    if (u === 0 || v === 0 || u === U - 1 || v === V - 1) return WOOD[1];
+    for (const [nx, ny, nw, nh, col] of notes) {
+      if (u >= nx && u < nx + nw && v >= ny && v < ny + nh) return u === nx + 1 && v === ny ? hex('#c8403a') : v === ny + 2 && u > nx ? hex('#8a8070') : col;
+    }
+    return u % 4 === 0 ? WOOD[2] : WOOD[3];
+  });
+  c.quad([W / 2 - 1, -2, 19], [0, 2.2, 0], [0, 0, -11], lit(WOOD[1], EAST));
+  const roof = (light: number): FaceShader => (u, v) => lit(ROOF_SHINGLE[v === 0 ? 0 : (u + v * 2) % 4 === 0 ? 2 : 3], light);
+  c.quad([-W / 2 - 2, 3, 21], [W + 4, 0, 0], [0, -4, 4], roof(1));
+  c.quad([-W / 2 - 2, -5, 21], [W + 4, 0, 0], [0, 4, 4], roof(0.72));
+  return finish(c, name, [0, -1, 0], [castShadow(-W / 2, -2, W / 2, 0, 14)]);
+}
+
+/** Bunting: two poles three tiles apart with pennants on a sagging string; along X (east) or along Y (south). */
+function bunting(name: string, alongY: boolean): Sprite {
+  const c = new IsoCanvas();
+  const L = 3 * T;
+  const top = 30;
+  const colours = [hex('#d8463a'), hex('#f2cf4a'), hex('#3a6ab0'), hex('#f6f0e0'), hex('#5aa03c'), hex('#e8803a')];
+  const at = (t: number, z: number): V3 => (alongY ? [0, t, z] : [t, 0, z]);
+  const step: V3 = alongY ? [0, 1, 0] : [1, 0, 0];
+  for (const t of [0, L]) {
+    const [x, y] = at(t, 0);
+    box(c, [x - 1, y - 1, 0], 2, 2, top + 2, WOOD[2], WOOD[3]);
+    box(c, [x - 1.5, y - 1.5, top + 2], 3, 3, 1.5, hex('#f2cf4a'));
+  }
+  const sag = 7;
+  for (let i = 1; i < L; i++) {
+    const t = i / L;
+    const z = top - sag * 4 * t * (1 - t);
+    c.quad(at(i, z + 0.5), step, [0, 0, -0.8], OUTLINE[1]);
+    if (i % 6 === 2 && i + 5 < L) {
+      const col = colours[Math.floor(i / 6) % colours.length];
+      c.quad(at(i, z), [step[0] * 5, step[1] * 5, 0], [step[0] * 2.5, step[1] * 2.5, -7], alongY ? lit(col, EAST * 1.1) : col, true);
+    }
+  }
+  return finish(c, name, [0, 0, 0]);
 }
 
 // --- fences, walls and hedges ---
@@ -482,15 +896,31 @@ function hedge(mask: number): Sprite {
 
 /** All isometric models. Names are the contract with the game (see vegetation.ts and village.ts). */
 export function makeIso(): Sprite[] {
-  const base = { roofKind: 'tile', wallKind: 'plaster', door: DOOR_BROWN, chimney: true } as const;
   const masks = Array.from({ length: 16 }, (_, m) => m);
+  const one = { wallH: 24, rise: 24, boxes: 0.6 } as const;
+  const two = { wallH: 38, split: 20, rise: 26, boxes: 0.8 } as const;
+  const low = { wallH: 18, rise: 17, boxes: 0.5 } as const;
   return [
-    house('house_0', 2000, { ...base, tiles: 4, doorCell: 1, roof: ROOF_RED, wall: WALL_CREAM }),
-    house('house_1', 2001, { ...base, tiles: 4, doorCell: 1, roof: ROOF_THATCH, roofKind: 'thatch', wall: WALL_CREAM, door: DOOR_GREEN, chimney: false }),
-    house('house_2', 2002, { ...base, tiles: 4, doorCell: 1, roof: ROOF_BLUE, wall: WALL_STONE, wallKind: 'stone', door: DOOR_BLUE }),
-    house('house_3', 2003, { ...base, tiles: 5, doorCell: 2, roof: ROOF_BROWN, wall: WALL_WOOD, wallKind: 'wood', door: DOOR_GREEN }),
-    house('house_4', 2004, { ...base, tiles: 5, doorCell: 2, roof: ROOF_RED, wall: WALL_CREAM, door: DOOR_BLUE }),
-    house('house_5', 2005, { ...base, tiles: 4, doorCell: 1, roof: ROOF_GREEN, wall: WALL_ROSE, chimney: false }),
+    // The player's home (and a common village house): half-timbered under red tiles.
+    house('house_0', 2000, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.15 }),
+    // A thatched cottage with a hipped roof and a dormer.
+    house('house_1', 2001, { ...one, wallH: 20, rise: 26, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: PLASTER_OCHRE, roof: ROOF_THATCH, roofKind: 'thatch', hip: true, dormer: true, door: DOOR_GREEN, shutters: null, chimney: null, boxes: 0.4 }),
+    // Stone under slate.
+    house('house_2', 2002, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_SLATE, roofKind: 'slate', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: 0.85, boxes: 0.4 }),
+    // Two storeys: stone below, timber above, a porch and a lantern.
+    house('house_3', 2003, { ...two, tiles: 5, depth: 3, doorCell: 2, lower: 'stone', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_BROWN, roofKind: 'tile', door: DOOR_GREEN, shutters: SHUTTER_RED, chimney: 0.1, porch: true, lantern: true }),
+    // A wooden house with a woodshed against its east end.
+    house('house_4', 2004, { ...one, rise: 22, tiles: 5, depth: 3, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.25, annex: { tiles: 1, open: true }, boxes: 0.4 }),
+    // Narrow and tall: plaster below, timber above.
+    house('house_5', 2005, { ...two, rise: 24, tiles: 3, depth: 3, doorCell: 1, lower: 'plaster', upper: 'timber', plaster: WALL_ROSE, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_GREEN, chimney: 0.7, lantern: true }),
+    // The big house: two storeys of timber under a hipped roof.
+    house('house_6', 2006, { ...two, rise: 28, tiles: 5, depth: 4, doorCell: 2, lower: 'timber', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', hip: true, door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.75, porch: true, lantern: true }),
+    // Small cottages.
+    house('cottage_0', 2007, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_GREEN, shutters: null, chimney: 0.85 }),
+    house('cottage_1', 2008, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_THATCH, roofKind: 'thatch', door: DOOR_BROWN, shutters: SHUTTER_RED, chimney: 0.1 }),
+    house('cottage_2', 2009, { ...low, wallH: 20, tiles: 3, depth: 2, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: null, boxes: 0.8 }),
+    // A workshop open at the front, goods inside.
+    house('workshop', 2010, { ...one, rise: 22, tiles: 4, depth: 3, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: null, workshop: true, boxes: 0 }),
     shed('shed', 3300),
     coop('coop'),
     stall('stall_0', 2200, hex('#f2cf4a')),
@@ -502,6 +932,12 @@ export function makeIso(): Sprite[] {
     bench('bench'),
     planter('planter', 3500, [hex('#e8506a'), hex('#f2d24a'), hex('#f6f0e0')]),
     planter('planter_purple', 3501, [hex('#9a6ad8'), hex('#ec7aa0'), hex('#f6f0e0')]),
+    planter('flowerbed_0', 3502, [hex('#e8506a'), hex('#f2d24a'), hex('#f6f0e0'), hex('#ec7aa0')], 14, 12, 2, 'stone', 16),
+    planter('flowerbed_1', 3503, [hex('#9a6ad8'), hex('#f2d24a'), hex('#e8803a')], 12, 12, 3, 'wood', 14),
+    crateStack('crate_stack'),
+    noticeboard('noticeboard', 3600),
+    bunting('bunting_x', false),
+    bunting('bunting_y', true),
     ...masks.map(fence),
     ...masks.map(wall),
     ...masks.map(hedge),

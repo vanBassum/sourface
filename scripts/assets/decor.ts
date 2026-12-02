@@ -5,7 +5,7 @@
  */
 import { Rng } from '../../src/engine/math/Rng.ts';
 import { type RGBA, type Ramp, Img, clamp, hex, outlineLayer, ramp, shadeRamp, shadow } from './raster.ts';
-import { type Sprite, BARK, LEAF_OAK, broadleaf } from './sprites.ts';
+import { type Sprite, BARK, LEAF_OAK, SHADOW_SHIFT, broadleaf } from './sprites.ts';
 
 const WOOD = ramp('#3a2416', '#5c3c24', '#86603a', '#a8804e', '#c8a06a');
 const STRAW = ramp('#6e5422', '#927430', '#b8963e', '#d8b854', '#efd67a');
@@ -22,8 +22,10 @@ function rect(img: Img, x0: number, y0: number, x1: number, y1: number, c: RGBA 
 /** Outlined layer over a soft round shadow, anchored at the bottom centre. */
 function finish(name: string, layer: Img, base: number, shadowRx: number, outline = true): Sprite {
   if (outline) outlineLayer(layer, OUTLINE);
-  const img = new Img(layer.w, layer.h);
-  if (shadowRx > 0) shadow(img, layer.w / 2, base - 0.5, shadowRx, Math.max(1.5, shadowRx * 0.3), 70);
+  const ax = Math.floor(layer.w / 2);
+  const pad = shadowRx > 0 ? Math.max(0, Math.ceil(ax + shadowRx * (1 + SHADOW_SHIFT) + 1 - layer.w)) : 0;
+  const img = new Img(layer.w + pad, layer.h);
+  if (shadowRx > 0) shadow(img, layer.w / 2 + shadowRx * SHADOW_SHIFT, base - 0.5, shadowRx, Math.max(1.5, shadowRx * 0.3), 74);
   img.draw(layer);
   return { name, img, ax: Math.floor(layer.w / 2), ay: base };
 }
@@ -60,8 +62,8 @@ function fruitTree(name: string, seed: number, leaves: Ramp, size: number, fruit
 }
 
 /** A blossom tree: pink crown with a few petals on the ground. */
-function blossomTree(name: string, seed: number): Sprite {
-  const s = broadleaf(name, seed, LEAF_BLOSSOM, 1.05);
+function blossomTree(name: string, seed: number, size = 1.05, wide = 1): Sprite {
+  const s = broadleaf(name, seed, LEAF_BLOSSOM, size, false, wide);
   const rng = new Rng(seed + 3);
   const { img } = s;
   for (let i = 0; i < 14; i++) {
@@ -342,6 +344,7 @@ export function makeDecor(): Sprite[] {
     fruitTree('pear_tree', 3101, LEAF_YOUNG, 0.85, [hex('#d8e05a'), hex('#a8a830')], 7),
     fruitTree('young_tree', 3102, LEAF_YOUNG, 0.75, null),
     blossomTree('blossom_tree', 3103),
+    blossomTree('blossom_big', 3104, 1.4, 1.25),
     wheat('wheat', 3200),
     cabbage('cabbage', 3201),
     sunflowers('sunflowers', 3202),

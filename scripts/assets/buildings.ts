@@ -4,7 +4,7 @@
  */
 import { Rng } from '../../src/engine/math/Rng.ts';
 import { type RGBA, type Ramp, Img, clamp, hex, outlineLayer, ramp, shadeRamp, shadow } from './raster.ts';
-import { type Sprite, BARK, LEAF_OAK, STONE, broadleaf } from './sprites.ts';
+import { type Sprite, BARK, LEAF_OAK, SHADOW_SHIFT, STONE, broadleaf } from './sprites.ts';
 
 
 const ROOF_BROWN = ramp('#2c1c14', '#47301f', '#65462c', '#84603c', '#a37c50', '#bf9a6a');
@@ -26,8 +26,10 @@ function rect(img: Img, x0: number, y0: number, x1: number, y1: number, c: RGBA 
 
 function finish(name: string, layer: Img, base: number, shadowRx: number): Sprite {
   outlineLayer(layer, OUTLINE);
-  const img = new Img(layer.w, layer.h);
-  shadow(img, layer.w / 2, base - 0.5, shadowRx, Math.max(1.5, shadowRx * 0.3), 70);
+  const ax = Math.floor(layer.w / 2);
+  const pad = Math.max(0, Math.ceil(ax + shadowRx * (1 + SHADOW_SHIFT) + 1 - layer.w));
+  const img = new Img(layer.w + pad, layer.h);
+  shadow(img, layer.w / 2 + shadowRx * SHADOW_SHIFT, base - 0.5, shadowRx, Math.max(1.5, shadowRx * 0.3), 74);
   img.draw(layer);
   return { name, img, ax: Math.floor(layer.w / 2), ay: base };
 }

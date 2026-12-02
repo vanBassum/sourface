@@ -90,37 +90,43 @@ function paintTrunk(layer: Img, cx: number, top: number, bottom: number, width: 
   layer.set(left + width, bottom, r[0]);
 }
 
+/** Ground shadows fall to the right on screen (north-east in the world): this much of their radius. */
+export const SHADOW_SHIFT = 0.35;
+
 function finish(name: string, layers: Img[], w: number, h: number, ax: number, ay: number, shadowRx = 0): Sprite {
-  const img = new Img(w, h);
-  if (shadowRx > 0) shadow(img, ax, ay - 0.5, shadowRx, Math.max(1.5, shadowRx * 0.35));
+  // Room on the right for the shadow; the anchor stays where it was.
+  const pad = shadowRx > 0 ? Math.max(0, Math.ceil(ax + shadowRx * (1 + SHADOW_SHIFT) + 1 - w)) : 0;
+  const img = new Img(w + pad, h);
+  if (shadowRx > 0) shadow(img, ax + shadowRx * SHADOW_SHIFT, ay - 0.5, shadowRx, Math.max(1.5, shadowRx * 0.35), 78);
   for (const l of layers) img.draw(l);
   return { name, img, ax, ay };
 }
 
 // --- trees ---
 
-export function broadleaf(name: string, seed: number, leaves: Ramp, size: number, vines = false): Sprite {
+/** `wide` > 1 spreads the crown (mature trees): wider and lower over a shorter stretch of trunk. */
+export function broadleaf(name: string, seed: number, leaves: Ramp, size: number, vines = false, wide = 1): Sprite {
   const rng = new Rng(seed);
-  const w = Math.round(22 * size) + 2;
+  const w = Math.round(22 * size * wide) + 2;
   const h = Math.round(28 * size) + 2;
   const cx = w / 2;
   const base = h - 2;
   const trunkTop = base - Math.round(11 * size);
-  const crownY = Math.round(10 * size) + 1;
-  const crownR = 7.5 * size;
+  const crownY = Math.round(10 * size * (1 + (wide - 1) * 0.6)) + 1;
+  const crownR = 7.5 * size * wide;
 
   const trunk = new Img(w, h);
   paintTrunk(trunk, cx, trunkTop - 4, base, size > 1.2 ? 4 : 3, BARK);
   outlineLayer(trunk, BARK);
 
   const blobs: Blob[] = [{ x: cx, y: crownY, r: crownR }];
-  const n = 5 + rng.int(0, 3);
+  const n = Math.round((5 + rng.int(0, 3)) * Math.max(1, size * wide * 0.9));
   for (let i = 0; i < n; i++) {
     const a = rng.range(0, Math.PI * 2);
     const d = rng.range(0.35, 0.75) * crownR;
     const r = rng.range(0.45, 0.62) * crownR;
     const bx = clamp(cx + Math.cos(a) * d, r + 1, w - r - 1);
-    const by = clamp(crownY + Math.sin(a) * d * 0.85, r + 1, base - 6);
+    const by = clamp(crownY + Math.sin(a) * d * 0.85, r + 1, base - 6 - (wide - 1) * 10 * size);
     blobs.push({ x: bx, y: by, r });
   }
   const crown = new Img(w, h);
@@ -137,7 +143,32 @@ export function broadleaf(name: string, seed: number, leaves: Ramp, size: number
       for (let k = 1; k <= len; k++) crown.set(vx, vy + k, leaves[k === len ? 2 : 1]);
     }
   }
-  return finish(name, [trunk, crown], w, h, Math.floor(cx), base, 6 * size);
+  return finish(name, [trunk, crown], w, h, Math.floor(cx), base, 7 * size * wide);
+}
+
+/** A poplar: a tall, narrow crown of stacked blobs on a short trunk. */
+function poplar(name: string, seed: number, leaves: Ramp, size: number): Sprite {
+  const rng = new Rng(seed);
+  const w = Math.round(16 * size) + 2;
+  const h = Math.round(44 * size) + 2;
+  const cx = w / 2;
+  const base = h - 2;
+  const trunk = new Img(w, h);
+  paintTrunk(trunk, cx, base - Math.round(10 * size), base, 2, BARK);
+  outlineLayer(trunk, BARK);
+  const top = 3;
+  const bottom = base - Math.round(7 * size);
+  const blobs: Blob[] = [];
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const y = top + 4 * size + t * (bottom - top - 8 * size);
+    const r = (3.2 + Math.sin(t * Math.PI * 0.9) * 2.6) * size;
+    blobs.push({ x: cx + rng.range(-1.2, 1.2) * size, y, r: Math.min(r, cx - 1) });
+  }
+  const crown = new Img(w, h);
+  paintFoliage(crown, blobs, leaves, rng, top, bottom);
+  outlineLayer(crown, leaves);
+  return finish(name, [trunk, crown], w, h, Math.floor(cx), base, 5 * size);
 }
 
 function pine(name: string, seed: number, snowy: boolean, scale = 1): Sprite {
@@ -309,17 +340,24 @@ function cactus(name: string, seed: number): Sprite {
 
 // --- small vegetation ---
 
-function bush(name: string, seed: number, leaves: Ramp, berries: RGBA | null): Sprite {
+function bush(name: string, seed: number, leaves: Ramp, berries: RGBA | null, size = 1, flowers: RGBA[] = []): Sprite {
   const rng = new Rng(seed);
-  const w = 16;
-  const h = 13;
-  const cx = 8;
-  const base = 11;
-  const blobs: Blob[] = [{ x: cx, y: 7, r: 4.2 }];
-  for (let i = 0; i < 4; i++) blobs.push({ x: cx + rng.range(-3.5, 3.5), y: rng.range(6, 8.5), r: rng.range(2.4, 3.4) });
+  const w = Math.round(16 * size);
+  const h = Math.round(13 * size);
+  const cx = w / 2;
+  const base = h - 2;
+  const blobs: Blob[] = [{ x: cx, y: base - 4 * size, r: 4.2 * size }];
+  for (let i = 0; i < Math.round(4 * size); i++) blobs.push({ x: cx + rng.range(-3.5, 3.5) * size, y: base - rng.range(2.5, 5) * size, r: rng.range(2.4, 3.4) * size });
   const layer = new Img(w, h);
-  paintFoliage(layer, blobs, leaves, rng, 3, 11, 0.05);
+  paintFoliage(layer, blobs, leaves, rng, base - 8 * size, base, 0.05);
   outlineLayer(layer, leaves);
+  for (let i = 0, put = 0; i < 200 && put < flowers.length * 5; i++) {
+    const x = rng.int(2, w - 3);
+    const y = rng.int(2, base - 2);
+    if (layer.alpha(x, y) < 255 || layer.alpha(x, y - 1) < 255 || layer.get(x, y)[1] < 80) continue;
+    layer.set(x, y, flowers[put % flowers.length]);
+    put++;
+  }
   if (berries) {
     for (let i = 0; i < 6; i++) {
       const x = rng.int(3, w - 3);
@@ -327,7 +365,7 @@ function bush(name: string, seed: number, leaves: Ramp, berries: RGBA | null): S
       if (layer.alpha(x, y) > 0) layer.set(x, y, berries);
     }
   }
-  return finish(name, [layer], w, h, cx, base, 5);
+  return finish(name, [layer], w, h, Math.floor(cx), base, 5 * size);
 }
 
 
@@ -460,6 +498,11 @@ export function makeSprites(): Sprite[] {
   s.push(cactus('cactus_0', 800), cactus('cactus_1', 801));
   s.push(bush('bush_0', 900, LEAF_OAK, null), bush('bush_1', 901, LEAF_OAK, null));
   s.push(bush('bush_berry', 902, LEAF_OAK, hex('#d23c3c')));
+  // Village greenery: mature trees, a poplar, big and flowering bushes.
+  s.push(broadleaf('oak_big_0', 110, LEAF_OAK, 1.45, false, 1.3), broadleaf('oak_big_1', 111, LEAF_OAK, 1.7, false, 1.35));
+  s.push(poplar('poplar', 120, LEAF_OAK, 1));
+  s.push(bush('bush_big', 905, LEAF_OAK, null, 1.5));
+  s.push(bush('bush_flower', 906, LEAF_OAK, null, 1.2, [hex('#f2f2ea'), hex('#ec7aa0')]));
   s.push(bush('bush_dry_0', 903, LEAF_DRY, null), bush('bush_dry_1', 904, LEAF_DRY, null));
   s.push(rock('rock_0', 1000, 1, false), rock('rock_1', 1001, 0.8, false));
   s.push(rock('boulder', 1002, 1.7, false), rock('rock_snow', 1003, 1.3, true));
