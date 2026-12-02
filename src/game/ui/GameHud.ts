@@ -1,10 +1,11 @@
-import type { DaySummary } from '../play/Lemonade';
+import type { Activity, DaySummary } from '../play/Lemonade';
 
 export interface GameHudActions {
   /** 0 = pause. */
   setSpeed(speed: number): void;
   changePrice(steps: number): void;
   changeRecipe(steps: number): void;
+  changeHours(which: 'open' | 'close', steps: number): void;
 }
 
 /** What the HUD shows; plain values, so it only touches the page when something changed. */
@@ -21,8 +22,10 @@ export interface GameHudView {
   recipeSugar: number;
   sold: number;
   revenue: number;
-  /** What the action key would do here, or '' for nothing. */
-  prompt: string;
+  /** Opening hours, minutes since midnight, and whether the stand is open now. */
+  openAt: number;
+  closeAt: number;
+  open: boolean;
 }
 
 const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
@@ -113,9 +116,12 @@ const CSS = `
 .lh button.on { background: #6a462c; color: #fbefd2; box-shadow: inset 0 -3px 0 #4a2f1e; }
 .lh-value { display: inline-block; min-width: 72px; text-align: center; font-weight: 800; }
 .lh-bottom { left: 50%; bottom: 28px; transform: translateX(-50%); text-align: center; pointer-events: none; }
-.lh-prompt, .lh-toast { display: inline-block; padding: 5px 14px; background: #fbf3d8; border: 3px solid #6a462c; border-radius: 10px; }
-.lh-toast { margin-bottom: 8px; background: #fff; transition: opacity 0.4s; }
-.lh-key { display: inline-block; padding: 0 7px; margin-right: 6px; background: #6a462c; color: #fbf3d8; border-radius: 5px; font-weight: 700; }
+.lh-toast { display: inline-block; padding: 5px 14px; background: #fff; border: 3px solid #6a462c; border-radius: 10px; transition: opacity 0.4s; }
+.lh-badge { padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 800; color: #fbefd2; background: #a8432f; }
+.lh-badge.on { background: #4f8a36; }
+.lh-kid { transform: translate(-50%, -100%); padding: 2px 9px 4px; font-size: 13px; white-space: nowrap; background: #fbefd2; border: 3px solid #4a2f1e; border-radius: 8px; box-shadow: 0 2px 0 #2e1d12; pointer-events: none; }
+.lh-bar { height: 6px; margin-top: 2px; background: #e3cf9e; border-radius: 3px; overflow: hidden; }
+.lh-bar > i { display: block; height: 100%; background: #6fae3e; }
 .lh-help { left: 12px; bottom: 10px; color: #fff; text-shadow: 0 1px 2px #000; font-size: 12px; opacity: 0.8; pointer-events: none; }
 .lh-summary { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 18px 28px; text-align: center; background: #fbf3d8; border: 3px solid #6a462c; border-radius: 12px; box-shadow: 0 4px 0 #4a2f1e; pointer-events: none; transition: opacity 0.6s; }
 .lh-summary h2 { margin: 0 0 6px; font-size: 20px; }
@@ -130,13 +136,17 @@ function formatTime(minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-/** The lemonade game's interface: money, stock, price, recipe, clock and speed, plus prompts and messages. */
+/** The lemonade game's interface: money, stock, price, recipe, opening hours, clock and speed; what the kid does; messages. */
 export class GameHud {
   private readonly style: HTMLStyleElement;
   private readonly panel: HTMLDivElement;
   private readonly bottom: HTMLDivElement;
   private readonly help: HTMLDivElement;
   private readonly summary: HTMLDivElement;
+  /** Label above the kid: what they are doing, with a progress bar. */
+  private readonly kid: HTMLDivElement;
+  private readonly kidBar: HTMLElement;
+  private shownProgress = -2;
   private readonly fields = new Map<string, HTMLElement>();
   private readonly shown = new Map<string, string>();
   private readonly speedButtons = new Map<number, HTMLButtonElement>();
@@ -151,7 +161,7 @@ export class GameHud {
     this.panel = document.createElement('div');
     this.panel.className = 'lh lh-panel';
     this.panel.innerHTML = `
-      <div class="lh-row"><b data-f="clock"></b><span class="lh-grow"></span><span data-f="speeds"></span></div>
+      <div class="lh-row"><b data-f="clock"></b><span class="lh-badge" data-f="badge"></span><span class="lh-grow"></span><span data-f="speeds"></span></div>
       <div class="lh-row lh-money" data-f="money"></div>
       ${(
         [
@@ -166,19 +176,25 @@ export class GameHud {
       <div class="lh-sep"></div>
       <div class="lh-row">Prijs per glas<span class="lh-grow"></span><button data-a="price-">−</button><span class="lh-value" data-f="price"></span><button data-a="price+">+</button></div>
       <div class="lh-row">Suiker per kan<span class="lh-grow"></span><button data-a="recipe-">−</button><span class="lh-value" data-f="recipe"></span><button data-a="recipe+">+</button></div>
+      <div class="lh-row">Open vanaf<span class="lh-grow"></span><button data-a="open-">−</button><span class="lh-value" data-f="openAt"></span><button data-a="open+">+</button></div>
+      <div class="lh-row">Dicht om<span class="lh-grow"></span><button data-a="close-">−</button><span class="lh-value" data-f="closeAt"></span><button data-a="close+">+</button></div>
       <div class="lh-row lh-dim" data-f="today"></div>`;
     this.bottom = document.createElement('div');
     this.bottom.className = 'lh lh-bottom';
-    this.bottom.innerHTML = `<div><span class="lh-toast" data-f="toast" style="opacity:0"></span></div><span class="lh-prompt" data-f="prompt"></span>`;
+    this.bottom.innerHTML = `<span class="lh-toast" data-f="toast" style="opacity:0"></span>`;
+    this.kid = document.createElement('div');
+    this.kid.className = 'lh lh-kid';
+    this.kid.innerHTML = `<div data-f="activity"></div><div class="lh-bar"><i></i></div>`;
+    this.kidBar = this.kid.querySelector('.lh-bar') as HTMLElement;
     this.help = document.createElement('div');
     this.help.className = 'lh lh-help';
-    this.help.textContent = 'WASD lopen · E actie · − / + prijs · [ / ] suiker · spatie pauze · 1 2 3 snelheid · scroll zoom · M kaart';
+    this.help.textContent = 'Slepen / WASD camera · scroll zoom · − / + prijs · [ / ] suiker · spatie pauze · 1 2 3 snelheid · M kaart';
     this.summary = document.createElement('div');
     this.summary.className = 'lh lh-summary';
     this.summary.style.opacity = '0';
-    parent.append(this.panel, this.bottom, this.help, this.summary);
+    parent.append(this.kid, this.panel, this.bottom, this.help, this.summary);
 
-    for (const root of [this.panel, this.bottom]) {
+    for (const root of [this.panel, this.bottom, this.kid]) {
       for (const el of root.querySelectorAll<HTMLElement>('[data-f]')) this.fields.set(el.dataset.f ?? '', el);
     }
     const speeds = this.fields.get('speeds');
@@ -195,6 +211,10 @@ export class GameHud {
       'price+': () => actions.changePrice(1),
       'recipe-': () => actions.changeRecipe(-1),
       'recipe+': () => actions.changeRecipe(1),
+      'open-': () => actions.changeHours('open', -1),
+      'open+': () => actions.changeHours('open', 1),
+      'close-': () => actions.changeHours('close', -1),
+      'close+': () => actions.changeHours('close', 1),
     };
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('[data-a]')) this.bind(b, handlers[b.dataset.a ?? '']);
   }
@@ -215,7 +235,7 @@ export class GameHud {
 
   setVisible(visible: boolean): void {
     const display = visible ? '' : 'none';
-    for (const el of [this.panel, this.bottom, this.help, this.summary]) el.style.display = display;
+    for (const el of [this.panel, this.bottom, this.help, this.summary, this.kid]) el.style.display = display;
   }
 
   update(v: GameHudView, seconds: number): void {
@@ -228,16 +248,26 @@ export class GameHud {
     this.set('price', formatMoney(v.price));
     this.set('recipe', String(v.recipeSugar));
     this.set('today', `Vandaag: ${v.sold} verkocht · ${formatMoney(v.revenue)}`);
-    this.set('prompt', v.prompt);
-    const prompt = this.fields.get('prompt');
-    if (prompt) {
-      prompt.style.display = v.prompt ? '' : 'none';
-      if (v.prompt && !prompt.querySelector('.lh-key')) prompt.insertAdjacentHTML('afterbegin', '<span class="lh-key">E</span>');
-    }
+    this.set('openAt', formatTime(v.openAt));
+    this.set('closeAt', formatTime(v.closeAt));
+    this.set('badge', v.open ? 'Open' : 'Gesloten');
+    this.fields.get('badge')?.classList.toggle('on', v.open);
     for (const [speed, b] of this.speedButtons) b.classList.toggle('on', speed === v.speed);
 
     if (this.toastTimer > 0 && (this.toastTimer -= seconds) <= 0) (this.fields.get('toast') as HTMLElement).style.opacity = '0';
     if (this.summaryTimer > 0 && (this.summaryTimer -= seconds) <= 0) this.summary.style.opacity = '0';
+  }
+
+  /** Puts the kid's label at screen point (x, y) in CSS pixels: the bottom centre of the label. */
+  setActivity(activity: Activity, x: number, y: number): void {
+    this.set('activity', activity.text);
+    this.kid.style.left = `${Math.round(x)}px`;
+    this.kid.style.top = `${Math.round(y)}px`;
+    const p = activity.progress === null ? -1 : Math.round(activity.progress * 100);
+    if (p === this.shownProgress) return;
+    this.shownProgress = p;
+    this.kidBar.style.display = p < 0 ? 'none' : '';
+    (this.kidBar.firstElementChild as HTMLElement).style.width = `${Math.max(0, p)}%`;
   }
 
   toast(text: string): void {
@@ -258,6 +288,6 @@ export class GameHud {
   }
 
   dispose(): void {
-    for (const el of [this.style, this.panel, this.bottom, this.help, this.summary]) el.remove();
+    for (const el of [this.style, this.panel, this.bottom, this.help, this.summary, this.kid]) el.remove();
   }
 }

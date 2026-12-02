@@ -1,4 +1,4 @@
-import { Camera2D, type EngineContext, type Game, type Input, clamp, damp, smoothstep } from '@engine';
+import { Camera2D, type EngineContext, type Game, type Input, smoothstep } from '@engine';
 import { CameraController } from './CameraController';
 import { ChunkCache } from './ChunkCache';
 import { type GameAssets, loadAssets } from './render/assets';
@@ -6,11 +6,11 @@ import { ViewMode, colorizeWorld } from './render/colorize';
 import { type DetailChunk, DetailRenderer } from './render/DetailRenderer';
 import { OCEAN_DEEP } from './render/palette';
 import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
-import { Lemonade, SUGAR_DEAL } from './play/Lemonade';
+import { Lemonade } from './play/Lemonade';
 import { Town } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
-import { GameHud, formatMoney } from './ui/GameHud';
+import { GameHud } from './ui/GameHud';
 import { Hud } from './ui/Hud';
 import type { World } from './world/World';
 import { generateWorld } from './world/gen/generateWorld';
@@ -36,16 +36,15 @@ const CHUNK_CAPACITY = 700;
 /** World tiles shown along the shorter screen axis when jumping to a village. */
 const VILLAGE_VIEW_SPAN = 4.5;
 
-/** Play view zoom in CSS pixels per world tile: default, and how far the wheel goes. */
+/** Zoom in CSS pixels per world tile when the game starts. */
 const PLAY_ZOOM = 1024;
-const PLAY_ZOOM_RANGE: readonly [number, number] = [320, 1536];
 /** Where the ripe lemons hang in the tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
-const PROMPTS = { tree: 'Citroenen plukken', door: 'Suiker en water halen', stand: 'Limonade maken' };
 const ART = 1 / ART_PER_WORLD;
 
 /**
- * The lemonade game in a generated village, on top of the world sandbox:
+ * The lemonade game in a generated village, on top of the world sandbox. The player runs the stand and
+ * looks around freely; the kid and the villagers act on their own.
  * M switches to the map, where you look around from the whole continent down to single trees.
  */
 export class MainGame implements Game {
@@ -74,11 +73,9 @@ export class MainGame implements Game {
   private gameHud!: GameHud;
   /** The lemonade game; null when the world has no village with room for the player's home. */
   private sim: Lemonade | null = null;
-  /** Playing (camera follows the kid) or looking at the map. */
+  /** Playing (game HUD and simulation) or looking at the map. */
   private playing = false;
   private speed = 1;
-  private playZoom = PLAY_ZOOM;
-  private lastStride = 0;
   private actors: Actor[] = [];
 
   async init(ctx: EngineContext): Promise<void> {
@@ -92,6 +89,7 @@ export class MainGame implements Game {
       setSpeed: (speed) => (this.speed = speed),
       changePrice: (steps) => this.sim?.changePrice(steps),
       changeRecipe: (steps) => this.sim?.changeRecipe(steps),
+      changeHours: (which, steps) => this.sim?.changeHours(which, steps),
     });
     this.camera.setViewport(ctx.renderer.width, ctx.renderer.height);
     this.regenerate(readSeedFromUrl() ?? randomSeed());
@@ -123,7 +121,6 @@ export class MainGame implements Game {
 
   /** One step of the lemonade game: keys, then the simulation. */
   private updateGame(dt: number, input: Input, sim: Lemonade): void {
-    if (input.wasPressed('KeyE') || input.wasPressed('Enter')) sim.interact();
     if (input.wasPressed('Space')) this.speed = this.speed === 0 ? 1 : 0;
     [1, 2, 4].forEach((speed, i) => {
       if (input.wasPressed(`Digit${i + 1}`) || input.wasPressed(`Numpad${i + 1}`)) this.speed = speed;
@@ -132,61 +129,47 @@ export class MainGame implements Game {
     if (input.wasPressed('Equal') || input.wasPressed('NumpadAdd')) sim.changePrice(1);
     if (input.wasPressed('BracketLeft')) sim.changeRecipe(-1);
     if (input.wasPressed('BracketRight')) sim.changeRecipe(1);
-
-    const down = (...codes: string[]): number => (codes.some((c) => input.isDown(c)) ? 1 : 0);
-    const mx = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft');
-    const my = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp');
-    sim.update(dt, this.speed, mx, my);
+    sim.update(dt, this.speed);
   }
 
-  /** Camera on the kid, the HUD up to date, and this frame's moving sprites. */
+  /** Free camera, the HUD up to date, and this frame's moving sprites. */
   private frameGame(dt: number, input: Input, sim: Lemonade): void {
-    const cam = this.camera;
-    const { town, player } = sim;
-    if (input.wheelDelta !== 0) this.playZoom = clamp(this.playZoom * Math.exp(-input.wheelDelta * 0.002), PLAY_ZOOM_RANGE[0], PLAY_ZOOM_RANGE[1]);
-    cam.setZoom(this.playZoom * dpr());
-    cam.update(dt);
-    const t = damp(8, dt);
-    cam.x += (town.worldX(player.x) - cam.x) * t;
-    cam.y += (town.worldY(player.y - 1) - cam.y) * t;
-
+    this.controller.update(dt, input);
     for (const text of sim.messages.splice(0)) this.gameHud.toast(text);
     if (sim.summary) {
       this.gameHud.showSummary(sim.summary);
       sim.summary = null;
     }
-    const target = sim.target();
+    const { kid, town } = sim;
     this.gameHud.update(
       {
         day: sim.day,
         minutes: sim.minutes,
         speed: this.speed,
         money: sim.money,
-        lemons: player.lemons,
-        sugar: player.sugar,
-        water: player.water,
+        lemons: kid.lemons,
+        sugar: kid.sugar,
+        water: kid.water,
         cups: sim.cups,
         price: sim.price,
         recipeSugar: sim.recipeSugar,
         sold: sim.today.sold,
         revenue: sim.today.revenue,
-        prompt: this.prompt(sim, target),
+        openAt: sim.openAt,
+        closeAt: sim.closeAt,
+        open: sim.open,
       },
       dt,
     );
+    // The label floats above the kid's head (above the door while they are inside).
+    const head = this.camera.worldToScreen(town.worldX(kid.x), town.worldY(kid.y) - (kid.inside ? 30 : 24) * ART);
+    this.gameHud.setActivity(sim.activity(), head.x / dpr(), head.y / dpr());
     this.buildActors(sim);
-  }
-
-  private prompt(sim: Lemonade, target: ReturnType<Lemonade['target']>): string {
-    if (!target) return '';
-    if (target === 'tree') return `${PROMPTS.tree} (${sim.ripeLemons} rijp)`;
-    if (target === 'door' && sim.buyingSugar) return `Suiker kopen van mama (${SUGAR_DEAL.scoops} voor ${formatMoney(SUGAR_DEAL.cents)})`;
-    return PROMPTS[target];
   }
 
   /** The sprites that move or change: people, thought bubbles, lemons in the tree, lemonade on the stand. */
   private buildActors(sim: Lemonade): void {
-    const { town, player } = sim;
+    const { town, kid } = sim;
     const sprite = this.assets.sprite;
     const actors: Actor[] = (this.actors = []);
     /** Walk cycle: step, stand, step (mirrored), stand. */
@@ -195,8 +178,7 @@ export class MainGame implements Game {
       actors.push({ sprite: sprite(`${name}_${phase % 2 === 0 ? 'b' : 'a'}`), x: town.worldX(x), y: town.worldY(y), flip: phase === 2 });
     };
 
-    walker('kid', player.x, player.y, player.stride, player.stride !== this.lastStride);
-    this.lastStride = player.stride;
+    if (!kid.inside) walker('kid', kid.x, kid.y, kid.stride, kid.walking);
 
     for (const v of sim.villagers) {
       if (v.state === 'home' || v.state === 'inside') continue;
@@ -227,10 +209,12 @@ export class MainGame implements Game {
     this.hud.setVisible(!this.playing);
     this.actors = [];
     if (this.playing && this.sim) {
-      const { town, player } = this.sim;
-      this.camera.x = town.worldX(player.x);
-      this.camera.y = town.worldY(player.y - 1);
-      this.camera.setZoom(this.playZoom * dpr(), true);
+      // Look at the stand.
+      const { town } = this.sim;
+      const { stand } = town.home;
+      this.camera.x = town.worldX(stand.x + 0.5);
+      this.camera.y = town.worldY(stand.y - 2);
+      this.camera.setZoom(PLAY_ZOOM * dpr(), true);
     }
   }
 
@@ -244,7 +228,7 @@ export class MainGame implements Game {
       break;
     }
     // Development aid: ?skip=<game minutes> starts the game that much later.
-    for (let left = (readIntParam('skip', 0, 100000) ?? 0) * 30; this.sim && left > 0; left--) this.sim.update(1 / 60, 1, 0, 0);
+    for (let left = (readIntParam('skip', 0, 100000) ?? 0) * 30; this.sim && left > 0; left--) this.sim.update(1 / 60, 1);
     this.speed = 1;
     this.setPlaying(true);
     if (!this.sim) this.gotoVillage(0);

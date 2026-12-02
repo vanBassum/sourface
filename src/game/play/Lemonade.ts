@@ -8,8 +8,8 @@ const DAY_START = 7 * 60;
 const DAY_END = 21 * 60;
 /** Villagers stop setting out after this. */
 const EVENING = 19 * 60;
-/** Cells per real second. */
-const PLAYER_SPEED = 5;
+/** Cells per game minute. */
+const KID_SPEED = 1.6;
 /** Cells per game minute. */
 const VILLAGER_SPEED = 1.1;
 const MAX_VILLAGERS = 26;
@@ -30,12 +30,20 @@ export const MAX_RECIPE_SUGAR = 3;
 const PRICE_STEP = 10;
 const MAX_PRICE = 500;
 
+/** Default opening hours of the stand, minutes since midnight. */
+const OPEN_AT = 9 * 60;
+const CLOSE_AT = 18 * 60;
+const HOUR = 60;
+
 /** Cells from which a passer-by notices the stand. */
 const SIGHT = 7;
-/** Cells within which the player can use something, or tends the stand. */
-const REACH = 1.8;
-/** Game minutes to pour one cup. */
+/** Game minutes the kid spends on each piece of work. */
+const PICK_MINUTES = 3; // per lemon
+const FETCH_MINUTES = 8;
+const BREW_MINUTES = 10;
 const SERVE_MINUTES = 2;
+/** The kid's pockets. */
+const MAX_LEMONS_CARRIED = 8;
 /** Game minutes a customer waits in line. */
 const PATIENCE = 25;
 /** Real seconds a thought bubble stays. */
@@ -86,6 +94,9 @@ export interface Villager {
   moodTime: number;
 }
 
+/** Anything that walks along a path of cells. */
+type Walker = Pick<Villager, 'x' | 'y' | 'stride' | 'path' | 'step'>;
+
 export interface DaySummary {
   day: number;
   sold: number;
@@ -97,10 +108,62 @@ export interface DaySummary {
   pricey: number;
 }
 
-export type Target = 'tree' | 'door' | 'stand';
+/**
+ * What the kid is doing. Every task is: walk to where it is done, then work there for a while.
+ * `wait` (at the stand) and `rest` (indoors) last until there is something better to do.
+ */
+export type KidTask = 'pick' | 'fetch' | 'brew' | 'serve' | 'wait' | 'rest';
+
+export interface Kid {
+  /** Position in cells. */
+  x: number;
+  y: number;
+  /** Cells walked: drives the walk cycle. */
+  stride: number;
+  lemons: number;
+  sugar: number;
+  water: number;
+  task: KidTask;
+  /** On the way to the task (true) or doing it (false). */
+  walking: boolean;
+  path: number[];
+  step: number;
+  /** Game minutes into the current piece of work, and how long it takes (0 = until something better comes up). */
+  work: number;
+  workTotal: number;
+  /** In the house (fetching or resting): out of sight. */
+  inside: boolean;
+  /** Why the kid is waiting, when there is a reason worth telling. */
+  note: string;
+}
+
+/** What the kid is doing, for the label above their head. `progress` is 0..1, or null for open-ended. */
+export interface Activity {
+  text: string;
+  progress: number | null;
+}
+
+const WALK_TEXT: Record<KidTask, string> = {
+  pick: 'Naar de citroenboom',
+  fetch: 'Naar binnen voor suiker en water',
+  brew: 'Naar het kraampje',
+  serve: 'Naar het kraampje',
+  wait: 'Naar het kraampje',
+  rest: 'Naar huis',
+};
+const WORK_TEXT: Record<KidTask, string> = {
+  pick: 'Citroenen plukken',
+  fetch: 'Suiker en water halen',
+  brew: 'Limonade maken',
+  serve: 'Klant bedienen',
+  wait: 'Wacht op klanten',
+  rest: 'Binnen',
+};
+const WORK_MINUTES: Record<KidTask, number> = { pick: PICK_MINUTES, fetch: FETCH_MINUTES, brew: BREW_MINUTES, serve: SERVE_MINUTES, wait: 0, rest: 0 };
 
 /**
  * The lemonade game: a kid, a lemon tree, mum's kitchen, a stand and a village of thirsty people.
+ * Everybody acts on their own; the player runs the business (recipe, price, opening hours).
  * Pure simulation; knows nothing about rendering or input devices.
  */
 export class Lemonade {
@@ -108,7 +171,7 @@ export class Lemonade {
   readonly villagers: Villager[] = [];
   /** Customers in line, first in line first. */
   readonly queue: Villager[] = [];
-  readonly player = { x: 0, y: 0, stride: 0, lemons: 0, sugar: 0, water: 0 };
+  readonly kid: Kid;
 
   day = 1;
   /** Minutes since midnight. */
@@ -119,6 +182,9 @@ export class Lemonade {
   price = 50;
   /** Sugar per jug. */
   recipeSugar = 1;
+  /** Opening hours of the stand, minutes since midnight. */
+  openAt = OPEN_AT;
+  closeAt = CLOSE_AT;
   cups = 0;
   /** Sugar per jug of what is in the cups now. */
   cupSweetness = 0;
@@ -132,14 +198,40 @@ export class Lemonade {
 
   private readonly rng: Rng;
   private lemonTimer = 0;
-  private serving = 0;
+  private wasOpen = false;
+  /** Cells where the kid stands to do things. */
+  private readonly spots: { tree: number; door: number; stand: number };
 
   constructor(town: Town, seed: string) {
     this.town = town;
     this.rng = new Rng(seed).fork('lemonade');
     const { home, layout } = town;
-    this.player.x = home.door.x + 0.5;
-    this.player.y = home.door.y + 0.5;
+    const near = (c: { x: number; y: number }, offsets: readonly [number, number][]): number => {
+      for (const [dx, dy] of offsets) if (town.walkable(c.x + dx + 0.5, c.y + dy + 0.5)) return town.index({ x: c.x + dx, y: c.y + dy });
+      return town.index(home.door);
+    };
+    this.spots = {
+      tree: near(home.tree, [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1]]),
+      door: town.index(home.door),
+      // Behind the table, facing the road.
+      stand: near(home.stand, [[0, -1], [-1, -1], [1, -1], [-1, 0], [1, 0]]),
+    };
+    this.kid = {
+      x: home.door.x + 0.5,
+      y: home.door.y + 0.5,
+      stride: 0,
+      lemons: 0,
+      sugar: 0,
+      water: 0,
+      task: 'rest',
+      walking: false,
+      path: [],
+      step: 0,
+      work: 0,
+      workTotal: 0,
+      inside: true,
+      note: '',
+    };
 
     const rng = this.rng;
     const doors = layout.doors.map((d) => town.index(d)).filter((d) => town.walkable(town.cellX(d), town.cellY(d)));
@@ -175,74 +267,14 @@ export class Lemonade {
     }
   }
 
-  /** The player stands at the stand, ready to pour. */
-  get tending(): boolean {
-    const s = this.town.home.stand;
-    return Math.hypot(this.player.x - (s.x + 0.5), this.player.y - (s.y + 0.5)) < REACH;
-  }
-
-  /** Standing at the front door would now buy sugar (the free sugar and the water are already taken). */
-  get buyingSugar(): boolean {
-    return this.pantrySugar === 0 && this.player.water === WATER_CAPACITY;
+  /** The stand is open for business now. */
+  get open(): boolean {
+    return this.minutes >= this.openAt && this.minutes < this.closeAt;
   }
 
   /** What a cup is worth to a villager right now, in cents. */
   private worth(v: Villager): number {
     return (25 + 150 * v.thirst) * v.generosity * Math.max(0.1, 1 + 0.8 * v.liking);
-  }
-
-  /** What the player can use from where they stand. */
-  target(): Target | null {
-    const { tree, door, stand } = this.town.home;
-    const p = this.player;
-    const near = (c: { x: number; y: number }, reach: number): boolean => Math.hypot(p.x - (c.x + 0.5), p.y - (c.y + 0.5)) < reach;
-    if (near(stand, REACH)) return 'stand';
-    if (near(tree, REACH)) return 'tree';
-    if (near(door, 1.2)) return 'door';
-    return null;
-  }
-
-  /** Uses whatever the player stands next to. */
-  interact(): void {
-    const p = this.player;
-    switch (this.target()) {
-      case 'tree':
-        if (this.ripeLemons === 0) return this.say('Nog geen rijpe citroenen.');
-        p.lemons += this.ripeLemons;
-        this.say(`+${this.ripeLemons} citroenen`);
-        this.ripeLemons = 0;
-        return;
-      case 'door': {
-        const sugar = this.pantrySugar;
-        const water = WATER_CAPACITY - p.water;
-        p.sugar += sugar;
-        p.water = WATER_CAPACITY;
-        this.pantrySugar = 0;
-        if (sugar > 0) return this.say(`+${sugar} suiker, waterkan gevuld`);
-        if (water > 0) return this.say('Waterkan gevuld.');
-        if (this.money < SUGAR_DEAL.cents) return this.say('Mama: "De gratis suiker is op. Meer kost geld, schat."');
-        this.money -= SUGAR_DEAL.cents;
-        p.sugar += SUGAR_DEAL.scoops;
-        this.say(`+${SUGAR_DEAL.scoops} suiker gekocht van mama`);
-        return;
-      }
-      case 'stand': {
-        if (this.cups + CUPS_PER_BATCH > MAX_CUPS) return this.say('De kan is nog vol genoeg.');
-        const missing: string[] = [];
-        if (p.lemons < LEMONS_PER_BATCH) missing.push(`${LEMONS_PER_BATCH} citroenen`);
-        if (p.sugar < this.recipeSugar) missing.push(`${this.recipeSugar} suiker`);
-        if (p.water < 1) missing.push('water');
-        if (missing.length > 0) return this.say(`Nodig: ${missing.join(', ')}`);
-        p.lemons -= LEMONS_PER_BATCH;
-        p.sugar -= this.recipeSugar;
-        p.water -= 1;
-        this.cupSweetness = (this.cupSweetness * this.cups + this.recipeSugar * CUPS_PER_BATCH) / (this.cups + CUPS_PER_BATCH);
-        this.cups += CUPS_PER_BATCH;
-        this.say(`Limonade gemaakt: +${CUPS_PER_BATCH} bekers`);
-        return;
-      }
-      default:
-    }
   }
 
   changePrice(steps: number): void {
@@ -253,13 +285,15 @@ export class Lemonade {
     this.recipeSugar = clamp(this.recipeSugar + steps, 0, MAX_RECIPE_SUGAR);
   }
 
-  /**
-   * Advances the game. `seconds` is real time, `speed` the time factor (0 = paused),
-   * (moveX, moveY) the direction the player wants to walk in.
-   */
-  update(seconds: number, speed: number, moveX: number, moveY: number): void {
+  /** Moves the opening (`open`) or closing time by whole hours; the stand stays open at least an hour. */
+  changeHours(which: 'open' | 'close', steps: number): void {
+    if (which === 'open') this.openAt = clamp(this.openAt + steps * HOUR, DAY_START, this.closeAt - HOUR);
+    else this.closeAt = clamp(this.closeAt + steps * HOUR, this.openAt + HOUR, DAY_END);
+  }
+
+  /** Advances the game. `seconds` is real time, `speed` the time factor (0 = paused). */
+  update(seconds: number, speed: number): void {
     if (speed <= 0) return;
-    this.movePlayer(seconds, moveX, moveY);
     const dt = seconds * speed * MINUTES_PER_SECOND;
     this.minutes += dt;
 
@@ -271,11 +305,15 @@ export class Lemonade {
       }
     }
 
+    const open = this.open;
+    if (this.wasOpen && !open) this.closeStand();
+    this.wasOpen = open;
+
     for (const v of this.villagers) {
       this.updateVillager(v, dt);
       if (v.mood && (v.moodTime -= seconds) <= 0) v.mood = null;
     }
-    this.serve(dt);
+    this.updateKid(dt);
     if (this.minutes >= DAY_END) this.endDay();
   }
 
@@ -283,22 +321,152 @@ export class Lemonade {
     this.messages.push(text);
   }
 
-  private movePlayer(seconds: number, moveX: number, moveY: number): void {
-    const len = Math.hypot(moveX, moveY);
-    if (len === 0) return;
-    const p = this.player;
-    const d = PLAYER_SPEED * seconds;
-    const free = (x: number, y: number): boolean => {
-      const t = this.town;
-      return t.walkable(x - 0.28, y - 0.25) && t.walkable(x + 0.28, y - 0.25) && t.walkable(x - 0.28, y + 0.1) && t.walkable(x + 0.28, y + 0.1);
-    };
-    const nx = p.x + (moveX / len) * d;
-    const ny = p.y + (moveY / len) * d;
-    const x0 = p.x;
-    const y0 = p.y;
-    if (free(nx, p.y)) p.x = nx;
-    if (free(p.x, ny)) p.y = ny;
-    p.stride += Math.hypot(p.x - x0, p.y - y0);
+  // --- the kid ---
+
+  /** What the kid is up to, for the label above their head. */
+  activity(): Activity {
+    const k = this.kid;
+    if (k.walking) return { text: WALK_TEXT[k.task], progress: null };
+    if (k.note && (k.task === 'wait' || k.task === 'rest')) return { text: k.note, progress: null };
+    if (k.task === 'serve' && k.work === 0) return { text: 'Wacht tot de klant er is', progress: null };
+    return { text: WORK_TEXT[k.task], progress: k.workTotal > 0 ? Math.min(1, k.work / k.workTotal) : null };
+  }
+
+  private get hasIngredients(): boolean {
+    const k = this.kid;
+    return k.lemons >= LEMONS_PER_BATCH && k.sugar >= this.recipeSugar && k.water >= 1;
+  }
+
+  /** Decides what to do next: serve, make lemonade, gather what is missing, or wait. */
+  private choose(): KidTask {
+    const k = this.kid;
+    k.note = '';
+    if (this.open && this.cups > 0 && this.queue.length > 0) return 'serve';
+    if (this.cups + CUPS_PER_BATCH <= MAX_CUPS && this.hasIngredients) return 'brew';
+    const needLemons = k.lemons < LEMONS_PER_BATCH;
+    if (needLemons && this.ripeLemons >= LEMONS_PER_BATCH - k.lemons) return 'pick';
+    if (k.sugar < this.recipeSugar || k.water < 1) {
+      if (k.water < 1 || this.pantrySugar > 0 || this.money >= SUGAR_DEAL.cents) return 'fetch';
+      k.note = 'Geen geld voor suiker';
+    } else if (needLemons) {
+      k.note = 'Wacht op rijpe citroenen';
+    }
+    // Nothing urgent: stock up on lemons before the tree is full and stops growing.
+    if (this.ripeLemons >= TREE_CAPACITY / 2 && k.lemons < MAX_LEMONS_CARRIED) return 'pick';
+    return this.open ? 'wait' : 'rest';
+  }
+
+  /** Starts a task: first walk to where it is done. */
+  private start(task: KidTask): void {
+    const k = this.kid;
+    const spot = task === 'pick' ? this.spots.tree : task === 'fetch' || task === 'rest' ? this.spots.door : this.spots.stand;
+    k.task = task;
+    k.inside = false;
+    k.work = 0;
+    k.workTotal = 0;
+    const path = this.town.path(this.town.index({ x: Math.floor(k.x), y: Math.floor(k.y) }), spot);
+    if (!path) {
+      // Cut off (should not happen): just be there.
+      k.x = this.town.cellX(spot) + 0.5;
+      k.y = this.town.cellY(spot) + 0.5;
+    }
+    k.path = path ?? [];
+    k.step = 0;
+    k.walking = k.path.length > 0;
+    if (!k.walking) this.beginWork();
+  }
+
+  private beginWork(): void {
+    const k = this.kid;
+    k.work = 0;
+    k.workTotal = WORK_MINUTES[k.task];
+    k.inside = k.task === 'fetch' || k.task === 'rest';
+  }
+
+  private next(): void {
+    this.start(this.choose());
+  }
+
+  private updateKid(dt: number): void {
+    const k = this.kid;
+    if (k.walking) {
+      this.advance(k, dt * KID_SPEED);
+      if (k.step >= k.path.length) {
+        k.walking = false;
+        this.beginWork();
+      }
+      return;
+    }
+
+    // Is the work (still) worth doing?
+    switch (k.task) {
+      case 'wait':
+      case 'rest': {
+        const better = this.choose();
+        if (better !== k.task) this.start(better);
+        return;
+      }
+      case 'serve': {
+        const v = this.queue[0];
+        if (!this.open || !v || this.cups === 0) return this.next();
+        const slot = this.town.home.queue[0];
+        // The customer still has to step up to the table.
+        if (v.state !== 'queue' || Math.hypot(v.x - (slot.x + 0.5), v.y - (slot.y + 0.5)) > 0.2) return;
+        break;
+      }
+      case 'pick':
+        if (this.ripeLemons === 0 || k.lemons >= MAX_LEMONS_CARRIED) return this.next();
+        break;
+      case 'brew':
+        if (!this.hasIngredients || this.cups + CUPS_PER_BATCH > MAX_CUPS) return this.next();
+        break;
+      default:
+    }
+
+    k.work += dt;
+    if (k.work < k.workTotal) return;
+    k.work = 0;
+    switch (k.task) {
+      case 'pick':
+        this.ripeLemons--;
+        k.lemons++;
+        // Keep picking while there is fruit and room in the pockets.
+        if (this.ripeLemons > 0 && k.lemons < MAX_LEMONS_CARRIED) return;
+        break;
+      case 'fetch':
+        this.restock();
+        break;
+      case 'brew':
+        this.brew();
+        break;
+      case 'serve':
+        this.sell(this.queue[0]);
+        break;
+      default:
+    }
+    this.next();
+  }
+
+  /** In the kitchen: the free sugar, a full water jug, and more sugar from mum if it is still short. */
+  private restock(): void {
+    const k = this.kid;
+    k.sugar += this.pantrySugar;
+    this.pantrySugar = 0;
+    k.water = WATER_CAPACITY;
+    if (k.sugar < this.recipeSugar && this.money >= SUGAR_DEAL.cents) {
+      this.money -= SUGAR_DEAL.cents;
+      k.sugar += SUGAR_DEAL.scoops;
+      this.say(`${SUGAR_DEAL.scoops} suiker gekocht van mama`);
+    }
+  }
+
+  private brew(): void {
+    const k = this.kid;
+    k.lemons -= LEMONS_PER_BATCH;
+    k.sugar -= this.recipeSugar;
+    k.water -= 1;
+    this.cupSweetness = (this.cupSweetness * this.cups + this.recipeSugar * CUPS_PER_BATCH) / (this.cups + CUPS_PER_BATCH);
+    this.cups += CUPS_PER_BATCH;
   }
 
   // --- villagers ---
@@ -349,7 +517,7 @@ export class Lemonade {
     const r = rng.next();
     let cell: number;
     let goal: Goal = 'stroll';
-    if (v.thirst > 0.45 && r < (v.liking > 0.3 ? 0.6 : v.liking > -0.2 ? 0.3 : 0)) {
+    if (this.open && v.thirst > 0.45 && r < (v.liking > 0.3 ? 0.6 : v.liking > -0.2 ? 0.3 : 0)) {
       // Thirsty: everybody knows where the kid's stand is, and regulars go there gladly.
       cell = town.index(town.home.queue[town.home.queue.length - 1]);
     } else if (r < 0.4 && town.plaza.length > 0) {
@@ -405,7 +573,7 @@ export class Lemonade {
   }
 
   /** Moves up to `distance` cells towards a point; returns what is left when it got there. */
-  private stepTowards(v: Villager, x: number, y: number, distance: number): number {
+  private stepTowards(v: Walker, x: number, y: number, distance: number): number {
     const dx = x - v.x;
     const dy = y - v.y;
     const d = Math.hypot(dx, dy);
@@ -421,7 +589,7 @@ export class Lemonade {
     return 0;
   }
 
-  private advance(v: Villager, distance: number): void {
+  private advance(v: Walker, distance: number): void {
     const town = this.town;
     while (distance > 0 && v.step < v.path.length) {
       const c = v.path[v.step];
@@ -437,7 +605,7 @@ export class Lemonade {
     const front = this.town.home.queue[0];
     const d = Math.hypot(v.x - (front.x + 0.5), v.y - (front.y + 0.5));
     if (d > SIGHT + 3) v.decided = false;
-    if (d > SIGHT || v.decided) return;
+    if (d > SIGHT || v.decided || !this.open) return;
     v.decided = true;
 
     if (v.thirst < 0.3) return;
@@ -472,23 +640,16 @@ export class Lemonade {
   private leaveQueue(v: Villager): void {
     const i = this.queue.indexOf(v);
     if (i >= 0) this.queue.splice(i, 1);
-    if (i === 0) this.serving = 0;
     this.walkTo(v, v.resumeCell, v.resumeGoal);
   }
 
-  /** Pours a cup for the first in line, as long as the player is at the stand and there is lemonade. */
-  private serve(dt: number): void {
-    const v = this.queue[0];
-    const slot = this.town.home.queue[0];
-    const ready = v && v.state === 'queue' && Math.hypot(v.x - (slot.x + 0.5), v.y - (slot.y + 0.5)) < 0.2;
-    if (!ready || !this.tending || this.cups === 0) {
-      this.serving = 0;
-      return;
-    }
-    this.serving += dt;
-    if (this.serving < SERVE_MINUTES) return;
-    this.serving = 0;
+  /** The stand closes: whoever is still in line goes on their way. */
+  private closeStand(): void {
+    for (const v of this.queue.slice()) this.leaveQueue(v);
+  }
 
+  /** The kid hands the first in line a cup. */
+  private sell(v: Villager): void {
     const worth = this.worth(v);
     this.cups--;
     this.money += this.price;
@@ -520,8 +681,18 @@ export class Lemonade {
     this.pantrySugar = SUGAR_PER_DAY;
     this.ripeLemons = TREE_CAPACITY;
     this.lemonTimer = 0;
-    this.serving = 0;
     this.queue.length = 0;
+    this.wasOpen = false;
+    // The kid wakes up at home.
+    const k = this.kid;
+    k.x = this.town.cellX(this.spots.door) + 0.5;
+    k.y = this.town.cellY(this.spots.door) + 0.5;
+    k.task = 'rest';
+    k.walking = false;
+    k.path = [];
+    k.inside = true;
+    k.work = 0;
+    k.workTotal = 0;
     const rng = this.rng;
     for (const v of this.villagers) {
       v.state = 'home';
