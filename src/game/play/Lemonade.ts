@@ -3,9 +3,9 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, EVENING, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE,
   MAX_VILLAGERS, MINUTES_PER_SECOND, MUM, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, SAPLING_MINUTES,
-  RECIPE, SHED_GRID, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TASTE, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
+  RECIPE, SHED_GRID, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
 } from './balance';
-import { type Flavour, type PresetId, type Recipe, type Taste, complaint, match, personalTaste, tasteOf, villageTaste } from './Recipe';
+import { type Flavour, type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, emptyStock, stockTotal } from './Storage';
 import type { Town } from './Town';
 
@@ -194,6 +194,18 @@ const NAMES = [
   'Quinn', 'Rosa', 'Sem', 'Tess', 'Ulla', 'Vince', 'Wim', 'Xena', 'Yara', 'Zep', 'Mr. Bakker', 'Mrs. Visser',
 ];
 
+/** A recipe within the limits of what fits in a jug. */
+function limitRecipe(r: Recipe): Recipe {
+  const at = (item: Item): number => clamp(Math.round(r[item]), RECIPE.min[item], RECIPE.max[item]);
+  return { lemons: at('lemons'), sugar: at('sugar'), water: at('water') };
+}
+
+const NAME_START = ['Lemon', 'Sun', 'Honey', 'Mill', 'Brook', 'Oak', 'Clover', 'Amber', 'Willow', 'Hazel', 'Harbour', 'Bramble'];
+const NAME_END = ['field', 'ford', 'haven', 'wick', 'stead', 'dale', 'by', 'ton', 'well', 'mere'];
+function villageName(rng: Rng): string {
+  return NAME_START[rng.int(0, NAME_START.length)] + NAME_END[rng.int(0, NAME_END.length)];
+}
+
 /**
  * The lemonade game: a kid, lemon trees, wells, mum's kitchen, the market, a stand and a village of thirsty people.
  * Everybody acts on their own; the player runs the business (recipe, price, hours, shopping list, building).
@@ -213,10 +225,14 @@ export class Lemonade {
   money = 500;
   /** Cents per cup. */
   price = 50;
-  /** What goes into a small jug; cups remember the recipe they were made with. */
-  recipe: Recipe = { ...RECIPE.start };
+  /** The player's recipes; `brewing` is the one the kid makes. Cups remember the recipe they were made with. */
+  readonly recipes: SavedRecipe[] = RECIPE.starters.map((s) => ({ name: s.name, recipe: { ...s.recipe } }));
+  brewing = 0;
+  readonly villageName: string;
   /** What this village likes on average: hidden, the player finds out by selling. */
   readonly villageTaste: Taste;
+  /** What customers told the kid about their taste. */
+  readonly heard = new TasteNotes();
   openAt = OPEN_AT;
   closeAt = CLOSE_AT;
   readonly built: Record<UpgradeId, boolean> = { stand: false, jug: false, shed: false, tree: false };
@@ -256,6 +272,7 @@ export class Lemonade {
     this.town = town;
     this.rng = new Rng(seed).fork('lemonade');
     this.villageTaste = villageTaste(this.rng.fork('taste'));
+    this.villageName = villageName(this.rng.fork('name'));
     const { home, layout } = town;
     const near = (c: Cell, offsets: readonly [number, number][] = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1]]): number => {
       for (const [dx, dy] of offsets) if (town.walkable(c.x + dx + 0.5, c.y + dy + 0.5)) return town.index({ x: c.x + dx, y: c.y + dy });
@@ -391,13 +408,45 @@ export class Lemonade {
     this.price = clamp(this.price + steps * PRICE_STEP, PRICE_STEP, MAX_PRICE);
   }
 
-  /** More or less of one ingredient per jug. The cups already poured keep their own recipe. */
-  changeRecipe(item: Item, steps: number): void {
-    this.recipe = { ...this.recipe, [item]: clamp(this.recipe[item] + steps, RECIPE.min[item], RECIPE.max[item]) };
+  /** The recipe the kid brews. */
+  get recipe(): Recipe {
+    return this.recipes[this.brewing].recipe;
   }
 
-  useRecipe(preset: PresetId): void {
-    this.recipe = { ...RECIPE.presets[preset] };
+  /** Changes a saved recipe. The cups already poured keep the recipe they were made with. */
+  saveRecipe(index: number, recipe: Recipe): void {
+    const r = this.recipes[index];
+    if (r) r.recipe = limitRecipe(recipe);
+  }
+
+  /** Keeps a new recipe; returns where it is in the list, or -1 if the list is full. */
+  addRecipe(name: string, recipe: Recipe): number {
+    if (this.recipes.length >= RECIPE.maxSaved) return -1;
+    this.recipes.push({ name: name.trim() || 'Lemonade', recipe: limitRecipe(recipe) });
+    return this.recipes.length - 1;
+  }
+
+  renameRecipe(index: number, name: string): void {
+    const r = this.recipes[index];
+    if (r && name.trim()) r.name = name.trim().slice(0, 24);
+  }
+
+  /** Throws a recipe away; the last one stays. */
+  deleteRecipe(index: number): boolean {
+    if (this.recipes.length <= 1 || !this.recipes[index]) return false;
+    this.recipes.splice(index, 1);
+    if (this.brewing > index || this.brewing >= this.recipes.length) this.brewing = Math.max(0, this.brewing - 1);
+    return true;
+  }
+
+  /** From now on the kid brews this recipe. */
+  brewRecipe(index: number): void {
+    if (this.recipes[index]) this.brewing = index;
+  }
+
+  /** The name of a saved recipe that is the same as `recipe`, if there is one. */
+  nameOf(recipe: Recipe): string | null {
+    return this.recipes.find((r) => r.recipe.lemons === recipe.lemons && r.recipe.sugar === recipe.sugar && r.recipe.water === recipe.water)?.name ?? null;
   }
 
   /** Moves the opening (`open`) or closing time by whole hours; the stand stays open at least an hour. */
@@ -1222,14 +1271,13 @@ export class Lemonade {
     this.today.liked += m;
     const wrong = complaint(taste, v.taste);
     if (wrong) this.today.complaints[wrong]++;
+    this.heard.hear(v.taste);
     // A cup to their taste earns a tip, from those who can spare it.
-    if (m > TASTE.tipFrom) {
-      const tip = Math.min(v.money, Math.round((this.price * TASTE.tipMax * v.generosity * (m - TASTE.tipFrom)) / (1 - TASTE.tipFrom) / 5) * 5);
-      if (tip > 0) {
-        v.money -= tip;
-        this.money += tip;
-        this.today.tips += tip;
-      }
+    const tip = Math.min(v.money, Math.round((this.price * tipShare(m) * v.generosity) / 5) * 5);
+    if (tip > 0) {
+      v.money -= tip;
+      this.money += tip;
+      this.today.tips += tip;
     }
     let score = m > 0.8 ? 1 : m > 0.5 ? 0.3 : -0.8;
     if (this.price < worth * 0.6) score += 0.3;

@@ -44,17 +44,18 @@ export const JUGS = {
   small: { scale: 1, cups: 4, minutes: 10 },
   big: { scale: 2, cups: 8, minutes: 14 },
 } as const;
-/** Limits of the recipe (per small jug), what it starts as, and the quick choices. */
+/** Limits of the recipe (per small jug), and the recipes the player starts with (the first is brewed). */
 export const RECIPE = {
   min: { lemons: 1, sugar: 0, water: 1 },
   max: { lemons: 6, sugar: 4, water: 3 },
-  start: { lemons: 3, sugar: 1, water: 1 },
-  presets: {
-    balanced: { lemons: 3, sugar: 2, water: 1 },
-    sourer: { lemons: 4, sugar: 1, water: 1 },
-    sweeter: { lemons: 2, sugar: 3, water: 1 },
-    lighter: { lemons: 2, sugar: 1, water: 2 },
-  },
+  starters: [
+    { name: 'Lemonade', recipe: { lemons: 3, sugar: 1, water: 1 } },
+    { name: 'Lemon Fresh', recipe: { lemons: 2, sugar: 1, water: 2 } },
+    { name: 'Sweet Lemon', recipe: { lemons: 2, sugar: 3, water: 1 } },
+    { name: 'Sour Kick', recipe: { lemons: 4, sugar: 1, water: 1 } },
+  ],
+  /** At most this many saved recipes. */
+  maxSaved: 8,
 } as const;
 /** How lemonade tastes, and how picky people are about it. */
 export const TASTE = {
@@ -68,6 +69,8 @@ export const TASTE = {
   village: { sour: [0.3, 0.55], sweet: [0.12, 0.36] },
   /** How far one villager's taste strays from the village's, per share. */
   personal: 0.07,
+  /** Share of each flavour that counts as 10 on the 0..10 scale the player sees. */
+  full: { sour: 0.7, sweet: 0.5, light: 0.7 },
   /** A cup at least this much to someone's taste earns a tip... */
   tipFrom: 0.6,
   /** ...of up to this part of the price, for a perfect cup and an average spender. */

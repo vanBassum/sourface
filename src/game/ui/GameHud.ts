@@ -1,7 +1,12 @@
-import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, RECIPE, UPGRADES, type UpgradeId } from '../play/balance';
+import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
 import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager, stockTotal } from '../play/Lemonade';
-import { FLAVOURS, type Flavour, type PresetId, type Recipe, sameRecipe, tasteOf } from '../play/Recipe';
+import { FLAVOURS, type Flavour, type Recipe, sameRecipe } from '../play/Recipe';
 import type { Stored } from '../play/Storage';
+import { escapeHtml, formatMoney, percent } from './format';
+import { ICON_HTML, ITEM_ICON } from './icons';
+import { RecipeWorkshop, WORKSHOP_CSS } from './RecipeWorkshop';
+
+export { formatMoney } from './format';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
 export type WindowId = 'stand' | 'recipe' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
@@ -18,50 +23,9 @@ const MENUS: readonly [WindowId, string, string][] = [
 
 const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
 
-/** Pixel-art icons: one string per row, one character per pixel, '.' is transparent. */
-const ICON_COLORS: Record<string, string> = {
-  k: '#3a2a1c', y: '#f4cf3a', Y: '#fff2a0', o: '#d49a1c', g: '#4f9a3a', G: '#8ac35a',
-  w: '#f6ecda', W: '#ffffff', s: '#d6c3a4', b: '#4a9be0', B: '#b2ddff', d: '#2f6fb0',
-  r: '#c8483c', R: '#e8705c', n: '#8c6644', N: '#a88458', m: '#5a4030', p: '#f2c8a0', c: '#3c78c8', i: '#8a8e98', I: '#c8ccd4',
-};
-const ICONS: Record<string, readonly string[]> = {
-  lemon: ['.......gg.', '....kkkgk.', '..kkYyyyk.', '.kYYyyyyyk', 'kYyyyyyyok', 'kyyyyyyyok', '.kyyyyyook', '.kkyyoook.', '...kkkkk..'],
-  sugar: ['..kkkk..', '.koooook', '..kkkk..', '.kWWWWk.', 'kWWWWWsk', 'kWWWWWsk', 'kWWWWWsk', 'kWWWWssk', '.kssssk.', '..kkkk..'],
-  water: ['...kk...', '...kbk..', '..kbbk..', '..kBbbk.', '.kBbbbk.', '.kBbbbdk', 'kBbbbbdk', 'kbbbbddk', '.kbdddk.', '..kkkk..'],
-  cup: ['kkkkkkkk', 'kWwwwwWk', 'kyyyyyyk', 'kYyyyyok', 'kYyyyyok', 'kyyyyyok', '.kyyyok.', '.kyyyok.', '.kooook.', '.kkkkkk.'],
-  stand: ['kkkkkkkkkk', 'kywywywywk', 'kywywywywk', '.k......k.', '.k......k.', 'kkkkkkkkkk', 'knnwwwwnnk', 'knwwyywwnk', 'knnwwwwnnk', 'kkkkkkkkkk'],
-  person: ['...kkkk...', '..kmmmmk..', '..kppppk..', '..kpkpkp..', '...kppk...', '..krrrrk..', '.krrrrrrk.', '.kprrrrpk.', '..kcccck..', '..kk..kk..'],
-  crate: ['kkkkkkkkkk', 'kNNNNNNNNk', 'knnnnnnnnk', 'kNkNNNNkNk', 'knnknnknnk', 'kNNNkkNNNk', 'knnknnknnk', 'kNkNNNNkNk', 'knnnnnnnnk', 'kkkkkkkkkk'],
-  basket: ['...kkkk...', '..k....k..', '.k......k.', 'kkkkkkkkkk', 'kyyGyyoyyk', 'knNnNnNnNk', 'kNnNnNnNnk', 'knNnNnNnNk', '.kNnNnNnk.', '..kkkkkk..'],
-  coin: ['..kkkkk...', '.kYYyyok..', 'kYyykyyok.', 'kyykkkyok.', 'kyyykyyok.', 'kyykkkyok.', 'kyyykyyok.', '.kyyyyok..', '..kkkkk...'],
-  hammer: ['.kkkkkk...', 'kIIIIIIk..', 'kiiiiiik..', '.kkkknk...', '....knk...', '....knk...', '....knk...', '....knk...', '....knk...', '....kkk...'],
-};
-
-function icon(name: string, scale = 2): string {
-  const rows = ICONS[name];
-  const w = Math.max(...rows.map((r) => r.length));
-  let rects = '';
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      const c = ICON_COLORS[row[x]];
-      if (c) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
-    }
-  });
-  return `<svg class="lh-icon" width="${w * scale}" height="${rows.length * scale}" viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges">${rects}</svg>`;
-}
-const ICON_HTML = Object.fromEntries(Object.keys(ICONS).map((k) => [k, icon(k)]));
-const ITEM_ICON: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar', water: 'water', cup: 'cup' };
 const ITEM_LABEL: Record<Stored, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water', cup: 'Cups' };
 const ITEM_ONE: Record<Stored, string> = { lemons: 'A lemon', sugar: 'A bag of sugar', water: 'A bucket of water', cup: 'A cup of lemonade' };
-/** The flavour each ingredient brings. */
-const FLAVOUR_OF: Record<Item, Flavour> = { lemons: 'sour', sugar: 'sweet', water: 'light' };
 const TOO_MUCH: Record<Flavour, string> = { sour: 'Too sour', sweet: 'Too sweet', light: 'Too watery' };
-const PRESETS: readonly [PresetId, string, string][] = [
-  ['balanced', 'Balanced', 'cup'],
-  ['sourer', 'Sourer', 'lemon'],
-  ['sweeter', 'Sweeter', 'sugar'],
-  ['lighter', 'Lighter', 'water'],
-];
 const recipeText = (r: Recipe): string => `${r.lemons} lemons, ${r.sugar} sugar, ${r.water} water`;
 
 const CSS = `
@@ -114,9 +78,6 @@ const CSS = `
 .lh-meter.light > i { background: #4a9be0; }
 .lh-recipe { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
 .lh-recipe .lh-icon { width: 14px; margin-left: 4px; }
-.lh-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
-.lh-presets button { height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.lh-presets .lh-icon { width: 16px; }
 .lh-card { padding: 6px 8px; margin: 6px 0; background: #fff6df; border: 2px solid #d9bf8c; border-radius: 8px; }
 .lh-bottom { left: 50%; bottom: 96px; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .lh-toast { display: inline-block; padding: 5px 14px; background: #fff; border: 3px solid #6a462c; border-radius: 10px; transition: opacity 0.4s; }
@@ -127,11 +88,6 @@ const CSS = `
 .lh-summary { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 18px 28px; text-align: center; pointer-events: none; transition: opacity 0.6s; }
 .lh-summary h2 { margin: 0 0 6px; font-size: 20px; }
 `;
-
-export function formatMoney(cents: number): string {
-  const sign = cents < 0 ? '−' : '';
-  return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
-}
 
 function formatTime(minutes: number): string {
   const m = Math.floor(minutes);
@@ -163,7 +119,6 @@ function recipeHtml(r: Recipe): string {
   return `<span class="lh-recipe" title="${recipeText(r)} per small jug">${ITEMS.map((i) => `${ICON_HTML[ITEM_ICON[i]]}${r[i]}`).join('')}</span>`;
 }
 
-const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`;
 
 function stars(n: number): string {
   return '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -203,10 +158,11 @@ export class GameHud {
   private winTimer = 0;
   private pressing = false;
   private sim: Lemonade | null = null;
+  private readonly workshop = new RecipeWorkshop();
 
   constructor(setSpeed: (speed: number) => void, parent: HTMLElement = document.body) {
     this.style = document.createElement('style');
-    this.style.textContent = CSS;
+    this.style.textContent = CSS + WORKSHOP_CSS;
     document.head.append(this.style);
 
     this.top = el('lh lh-box lh-top');
@@ -250,6 +206,20 @@ export class GameHud {
       this.pressing = true;
     });
     window.addEventListener('pointerup', () => (this.pressing = false));
+    // The workshop's sliders: the window follows while dragging, and is rebuilt when let go.
+    this.win.addEventListener('input', (e) => {
+      const s = e.target as HTMLInputElement;
+      if (!s.dataset.r || !this.sim) return;
+      this.workshop.slide(this.sim, s.dataset.r as Item, Number(s.value));
+      s.style.setProperty('--p', `${((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min))) * 100}%`);
+      this.workshop.patch(this.win, this.sim);
+    });
+    this.win.addEventListener('change', (e) => {
+      (e.target as HTMLElement).blur();
+      this.pressing = false;
+      this.winHtml = '';
+      this.renderWindow();
+    });
     this.win.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-a]');
       if (b && !b.disabled) this.act(b.dataset.a ?? '');
@@ -270,10 +240,12 @@ export class GameHud {
 
   /** Shows a window (null closes it). */
   show(id: WindowId | null, villager: Villager | null = null): void {
+    if (id === 'recipe' && this.open !== 'recipe') this.workshop.reset(this.sim);
     this.open = id;
     this.villager = villager;
     this.winHtml = '';
     this.win.style.display = id ? '' : 'none';
+    this.win.classList.toggle('lh-wide', id === 'recipe');
     for (const [m, b] of this.menuButtons) b.classList.toggle('on', m === id);
     this.renderWindow();
   }
@@ -293,18 +265,17 @@ export class GameHud {
     if (!sim) return;
     const [name, arg = '', arg2 = ''] = action.split(':');
     const n = Number(arg2 || arg);
+    if (this.workshop.act(sim, name, arg)) {
+      this.winHtml = '';
+      this.renderWindow();
+      return;
+    }
     switch (name) {
       case 'close':
         this.show(null);
         return;
       case 'price':
         sim.changePrice(n);
-        break;
-      case 'recipe':
-        sim.changeRecipe(arg as Item, n);
-        break;
-      case 'preset':
-        sim.useRecipe(arg as PresetId);
         break;
       case 'show':
         this.show(arg as WindowId);
@@ -378,7 +349,7 @@ export class GameHud {
       case 'stand':
         return title('stand', 'Lemonade stand') + this.standHtml(sim);
       case 'recipe':
-        return title('cup', 'Recipe') + this.recipeHtml(sim);
+        return this.workshop.html(sim);
       case 'people':
         return title('person', 'People') + this.peopleHtml(sim);
       case 'stock':
@@ -405,7 +376,7 @@ export class GameHud {
       '<div class="lh-sep"></div>',
       row('Price per cup', grow, stepper('price', formatMoney(sim.price))),
       `<div class="lh-dim" style="text-align:right">a cup costs about ${formatMoney(Math.round(stockTotal(sim.cupCost())))} to make</div>`,
-      row('Recipe', grow, recipeHtml(sim.recipe), btn('show:recipe', 'Change')),
+      row('Recipe', grow, `<b>${escapeHtml(sim.recipes[sim.brewing].name)}</b>`, recipeHtml(sim.recipe), btn('show:recipe', 'Change')),
       row('Opens at', grow, stepper('open', formatTime(sim.openAt))),
       row('Closes at', grow, stepper('close-at', formatTime(sim.closeAt))),
       `<div class="lh-dim">One jug: ${recipeText(need)} → ${jug.cups} cups</div>`,
@@ -413,9 +384,13 @@ export class GameHud {
       `<h3>On the stand <span class="lh-dim">· ${sim.stand.used}/${sim.stand.cells} cells</span></h3>`,
       gridHtml(sim.stand),
       sim.jugFits ? '' : `<div class="lh-warn">A jug's ingredients don't fit in the stand's ${sim.stand.w}×${sim.stand.h} grid.</div>`,
+      ...this.pouredHtml(sim),
       '<div class="lh-sep"></div>',
       '<h3>Today</h3>',
       row('Cups sold', grow, `<b>${t.sold}</b>`),
+      row('To their taste', grow, t.sold > 0 ? `<b>${percent(t.liked / t.sold)}</b>` : '<span class="lh-dim">–</span>'),
+      row('Tips', grow, `<b>${formatMoney(t.tips)}</b>`),
+      ...FLAVOURS.map((f) => row(TOO_MUCH[f], grow, `<b${t.complaints[f] > 0 ? ' class="lh-warn"' : ''}>${t.complaints[f]}</b>`)),
       row('Found it sold out', grow, `<b${t.missed > 0 ? ' class="lh-warn"' : ''}>${t.missed}</b>`),
       row('Found it too pricey', grow, `<b>${t.pricey}</b>`),
       row('Left the line angry', grow, `<b${t.angry > 0 ? ' class="lh-warn"' : ''}>${t.angry}</b>`),
@@ -424,71 +399,18 @@ export class GameHud {
     ].join('');
   }
 
-  /** Estimated cost of a cup with the current recipe, and what is left of the price. */
-  private costHtml(sim: Lemonade): string {
-    const cost = sim.cupCost();
-    const total = stockTotal(cost);
-    const margin = sim.price - total;
-    const cents = (c: number): string => (c > 0 ? `${Math.round(c)}¢` : 'free');
-    const parts = ITEMS.map((i) => `${ITEM_LABEL[i].toLowerCase()} ${cents(cost[i])}`).join(', ');
-    return [
-      row('Cost per cup', grow, `<b>≈ ${formatMoney(Math.round(total))}</b>`),
-      row(`Left of the ${formatMoney(sim.price)} price`, grow, `<b${margin < 0 ? ' class="lh-warn"' : ''}>≈ ${formatMoney(Math.round(margin))}</b>`),
-      `<div class="lh-dim">${parts}, at today's shop prices. Lemons from the trees and mum's free sugar cost nothing.</div>`,
-    ].join('');
-  }
-
-  private recipeHtml(sim: Lemonade): string {
-    const r = sim.recipe;
-    const taste = tasteOf(r);
-    const ingredient = (item: Item): string => {
-      const f = FLAVOUR_OF[item];
-      return row(
-        ICON_HTML[ITEM_ICON[item]],
-        `<span style="min-width:52px">${ITEM_LABEL[item]}</span>`,
-        meter(taste[f], f),
-        `<b style="min-width:38px;text-align:right">${percent(taste[f])}</b>`,
-        stepper(`recipe:${item}`, String(r[item])),
-      );
-    };
-    const presets = PRESETS.map(([id, label, ic]) => {
-      const on = sameRecipe(r, RECIPE.presets[id]);
-      return `<button data-a="preset:${id}"${on ? ' class="on"' : ''}>${ICON_HTML[ic]}${label}</button>`;
-    }).join('');
-
-    // What is on the stand now, by recipe.
+  /** The cups on the stand, by the recipe they were made with. */
+  private pouredHtml(sim: Lemonade): string[] {
     const groups: { recipe: Recipe; cups: number }[] = [];
     for (const p of sim.cupsOnStand) {
-      const rec = p.recipe ?? r;
+      const rec = p.recipe ?? sim.recipe;
       const g = groups.find((x) => sameRecipe(x.recipe, rec));
       if (g) g.cups++;
       else groups.push({ recipe: rec, cups: 1 });
     }
-    const poured = groups.length > 0
-      ? groups.map((g) => row(recipeHtml(g.recipe), grow, `<b>${g.cups}</b>&nbsp;${g.cups === 1 ? 'cup' : 'cups'}`))
-      : ['<div class="lh-dim">No cups poured.</div>'];
-
-    const t = sim.today;
-    const complaints = FLAVOURS.map((f) => row(TOO_MUCH[f], grow, `<b${t.complaints[f] > 0 ? ' class="lh-warn"' : ''}>${t.complaints[f]}</b>`));
-    return [
-      `<div class="lh-dim">Ingredients per small jug${sim.built.jug ? ' (the big jug takes twice as much)' : ''}. The bars show how much of the taste each one makes up.</div>`,
-      ...ITEMS.map(ingredient),
-      `<div class="lh-dim">One jug: ${recipeText(sim.jugNeeds)} → ${sim.jug.cups} cups</div>`,
-      this.costHtml(sim),
-      sim.jugFits ? '' : `<div class="lh-warn">A jug's ingredients don't fit in the stand's ${sim.stand.w}×${sim.stand.h} grid.</div>`,
-      '<h3>Quick choices</h3>',
-      `<div class="lh-presets">${presets}</div>`,
-      '<div class="lh-sep"></div>',
-      '<h3>Poured cups</h3>',
-      ...poured,
-      `<div class="lh-dim">Cups keep the recipe they were made with. ${sim.kid.name} gives every customer the cup that suits them best.</div>`,
-      '<div class="lh-sep"></div>',
-      '<h3>What customers said today</h3>',
-      row('To their taste', grow, t.sold > 0 ? `<b>${percent(t.liked / t.sold)}</b>` : '<span class="lh-dim">nothing sold yet</span>'),
-      row('Tips', grow, `<b>${formatMoney(t.tips)}</b>`),
-      ...complaints,
-      `<div class="lh-dim">Every village has its own taste, and everyone in it their own twist. A cup to someone's taste earns a tip.</div>`,
-    ].join('');
+    return groups.map((g) =>
+      row(`<span class="lh-dim">${escapeHtml(sim.nameOf(g.recipe) ?? 'Old recipe')}</span>`, recipeHtml(g.recipe), grow, `<b>${g.cups}</b>&nbsp;${g.cups === 1 ? 'cup' : 'cups'}`),
+    );
   }
 
   private peopleHtml(sim: Lemonade): string {
