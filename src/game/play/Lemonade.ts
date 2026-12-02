@@ -3,7 +3,7 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, EVENING, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE,
   MAX_VILLAGERS, MINUTES_PER_SECOND, MUM, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, SAPLING_MINUTES,
-  RECIPE, SHED_GRID, STOCK, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
+  RECIPE, SHED_GRID, SHELF, STOCK, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
 } from './balance';
 import { type Flavour, type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, cupsOf, fitRecipe, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
@@ -241,10 +241,12 @@ export class Lemonade {
   readonly heard = new TasteNotes();
   openAt = OPEN_AT;
   closeAt = CLOSE_AT;
-  readonly built: Record<UpgradeId, boolean> = { stand: false, jug: false, shed: false, tree: false };
+  readonly built: Record<UpgradeId, boolean> = { stand: false, shelf: false, jug: false, shed: false, tree: false };
 
   readonly stand = new Store(STANDS.small.grid.w, STANDS.small.grid.h);
   readonly shed = new Store(SHED_GRID.w, SHED_GRID.h);
+  /** Poured cups, waiting for customers. */
+  readonly output = new Store(SHELF.small.w, SHELF.small.h);
   readonly trees: LemonTree[] = [];
   readonly yardWell: Well;
   readonly squareWell: Well | null;
@@ -376,7 +378,7 @@ export class Lemonade {
 
   /** Cups of lemonade poured and waiting on the stand. */
   get cups(): number {
-    return this.stand.stock.cup;
+    return this.output.stock.cup;
   }
 
   get standSize(): (typeof STANDS)['small' | 'big'] {
@@ -564,6 +566,7 @@ export class Lemonade {
     this.built[id] = true;
     const home = this.town.home;
     if (id === 'stand') this.stand.resize(STANDS.big.grid.w, STANDS.big.grid.h);
+    if (id === 'shelf') this.output.resize(SHELF.big.w, SHELF.big.h);
     if (id === 'shed') this.town.block(home.shed);
     if (id === 'tree') {
       this.town.block(home.tree2);
@@ -724,7 +727,7 @@ export class Lemonade {
 
   private canBrew(): boolean {
     const need = this.jugNeeds;
-    return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.stand.canSwap(need, { cup: cupsOf(this.recipe) });
+    return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.output.spaceFor('cup') >= cupsOf(this.recipe);
   }
 
   /** How many of `item` a store should hold: as many full jugs as fit in its grid. */
@@ -857,6 +860,7 @@ export class Lemonade {
     if (this.open) {
       if (!k.note && this.cups === 0) k.note = 'Sold out';
       if (!k.note && this.cups >= this.goal.cup) k.note = 'Enough cups ready';
+      if (!k.note && this.output.spaceFor('cup') < cupsOf(this.recipe)) k.note = 'The cup shelf is full';
       return [{ kind: 'wait', place: 'stand' }];
     }
     return [{ kind: 'rest', place: 'home' }];
@@ -1099,7 +1103,7 @@ export class Lemonade {
     const need = this.jugNeeds;
     for (const i of ITEMS) for (let q = 0; q < need[i]; q++) this.stand.remove(i);
     const recipe = { ...this.recipe };
-    for (let q = 0; q < cupsOf(recipe); q++) this.stand.add('cup', recipe);
+    for (let q = 0; q < cupsOf(recipe); q++) this.output.add('cup', recipe);
   }
 
   // --- villagers ---
@@ -1309,7 +1313,7 @@ export class Lemonade {
 
   /** The cups on the stand, each with the recipe it was made with. */
   get cupsOnStand(): Placed[] {
-    return this.stand.items.filter((p) => p.item === 'cup');
+    return this.output.items.filter((p) => p.item === 'cup');
   }
 
   /** The cup on the stand that suits `v` best: the kid asks how they like it. */
@@ -1331,7 +1335,7 @@ export class Lemonade {
     const worth = this.worth(v);
     const cup = this.bestCup(v);
     if (!cup) return;
-    this.stand.take(cup);
+    this.output.take(cup);
     this.money += this.price;
     v.money -= this.price;
     v.thirst = 0;

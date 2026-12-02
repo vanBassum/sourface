@@ -244,7 +244,7 @@ export class GameHud {
     if (!sim) return;
     const [name, arg = '', arg2 = ''] = action.split(':');
     const n = Number(arg2 || arg);
-    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name, arg) || this.supplyWindow.act(sim, name, arg, n)) {
+    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name) || this.supplyWindow.act(sim, name, arg, n)) {
       this.winHtml = '';
       this.renderWindow();
       return;
@@ -400,7 +400,7 @@ export class GameHud {
   }
 
   private buildHtml(sim: Lemonade): string {
-    const order: UpgradeId[] = ['jug', 'shed', 'tree', 'stand'];
+    const order: UpgradeId[] = ['jug', 'shed', 'shelf', 'tree', 'stand'];
     return order
       .map((id) => {
         const u = UPGRADES[id];

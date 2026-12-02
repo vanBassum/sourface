@@ -83,12 +83,14 @@ export const TASTE = {
 } as const;
 /** Storage is a grid; nothing stacks. Cells taken by one lemon, one bag of sugar, one bucket (a jugful) of water and one cup of lemonade. */
 export const ITEM_SIZE = { lemons: { w: 1, h: 1 }, sugar: { w: 1, h: 2 }, water: { w: 2, h: 2 }, cup: { w: 1, h: 1 } } as const;
-/** Grid sizes in cells; ingredients and poured cups share the stand's grid. */
+/** Grid sizes in cells of the stand's ingredients. */
 export const STANDS = {
   small: { grid: { w: 6, h: 4 }, sight: 7, serveMinutes: 2 },
   big: { grid: { w: 8, h: 6 }, sight: 10, serveMinutes: 1.5 },
 } as const;
 export const SHED_GRID = { w: 8, h: 6 };
+/** The shelf at the stand where poured cups wait for customers: its own grid, apart from the ingredients. */
+export const SHELF = { small: { w: 4, h: 3 }, big: { w: 6, h: 4 } } as const;
 /** What the kid can carry in one go: a basket of lemons, a bucket of water, a bag of sugar, or a crate from the shops. */
 export const CARRY = { lemons: 6, water: 2, sugar: 4, crate: 12 };
 
@@ -117,10 +119,11 @@ export const PATIENCE = 25;
 /** Minutes a customer walks around with their cup. */
 export const DRINK_MINUTES = 25;
 
-export type UpgradeId = 'stand' | 'jug' | 'shed' | 'tree';
+export type UpgradeId = 'stand' | 'shelf' | 'jug' | 'shed' | 'tree';
 export const UPGRADES: Record<UpgradeId, { name: string; cost: number; text: string }> = {
   jug: { name: 'Big jug', cost: 800, text: `Takes ${JUGS.big.holds} parts instead of ${JUGS.small.holds}: bigger batches for the same work, and finer recipes.` },
   shed: { name: 'Storage crate', cost: 1000, text: `A ${SHED_GRID.w}×${SHED_GRID.h} grid for ingredients, right next to the stand.` },
   tree: { name: 'Second lemon tree', cost: 1200, text: 'A young tree for the back yard. Bears fruit after half a day.' },
-  stand: { name: 'Bigger stand', cost: 1500, text: `A ${STANDS.big.grid.w}×${STANDS.big.grid.h} grid for ingredients and cups, serves faster and is seen from further away.` },
+  shelf: { name: 'Cup shelf', cost: 900, text: `Room for ${SHELF.big.w * SHELF.big.h} poured cups instead of ${SHELF.small.w * SHELF.small.h}.` },
+  stand: { name: 'Bigger stand', cost: 1500, text: `A ${STANDS.big.grid.w}×${STANDS.big.grid.h} grid for ingredients, serves faster and is seen from further away.` },
 };
