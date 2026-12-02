@@ -6,6 +6,7 @@ import { Rng } from '../../src/engine/math/Rng.ts';
 import { type RGBA, type Ramp, Img, clamp, hex, outlineLayer, ramp, shadeRamp, shadow } from './raster.ts';
 import { type Sprite, BARK, LEAF_OAK, STONE, broadleaf } from './sprites.ts';
 
+
 const T = 16;
 
 const ROOF_RED = ramp('#4a1f1c', '#6e2c24', '#933c2c', '#b8523a', '#d2704a', '#e6936a');
@@ -332,6 +333,84 @@ function lemonadeStand(name: string): Sprite {
   return finish(name, L, 14, 13);
 }
 
+/** The bigger stand: a long counter under a striped awning. The counter top sits 14px above the base. */
+function bigStand(name: string): Sprite {
+  const L = new Img(42, 34);
+  const cream = hex('#f6f0e0');
+  const yellow = hex('#f2cf4a');
+  // Posts.
+  rect(L, 2, 8, 3, 18, (x) => BARK[x === 2 ? 3 : 1]);
+  rect(L, 38, 8, 39, 18, (x) => BARK[x === 38 ? 3 : 1]);
+  // Counter with a banner.
+  rect(L, 1, 20, 40, 31, (x, y) => (x % 6 === 5 ? WALL_WOOD[1] : WALL_WOOD[y > 29 ? 1 : 2]));
+  rect(L, 0, 18, 41, 19, (_x, y) => WALL_WOOD[y === 18 ? 3 : 2]);
+  rect(L, 7, 21, 34, 29, (x, y) => (x === 7 || x === 34 || y === 21 || y === 29 ? hex('#b8862c') : cream));
+  for (const cx of [14, 27]) {
+    for (let y = 22; y <= 28; y++) {
+      for (let x = cx - 4; x <= cx + 4; x++) {
+        const d = Math.hypot((x + 0.5 - cx - 0.5) / 4, (y + 0.5 - 25.5) / 2.8);
+        if (d <= 1) L.set(x, y, hex(d > 0.7 && x + y > cx + 26 ? '#c8a82c' : x + y < cx + 22 ? '#fbee7a' : '#f4dc4a'));
+      }
+    }
+  }
+  rect(L, 19, 24, 22, 24, hex('#b8862c'));
+  rect(L, 19, 26, 21, 26, hex('#b8862c'));
+  // Awning.
+  for (let y = 0; y <= 8; y++) {
+    const inset = y < 2 ? 2 - y : 0;
+    for (let x = inset; x < 42 - inset; x++) {
+      if (y === 8 && x % 4 === 3) continue;
+      const c = Math.floor(x / 4) % 2 === 0 ? yellow : cream;
+      const dark = y >= 6 ? 0.84 : y === 0 ? 1.06 : 1;
+      L.set(x, y, [clamp(c[0] * dark, 0, 255), clamp(c[1] * dark, 0, 255), clamp(c[2] * dark, 0, 255), 255]);
+    }
+  }
+  return finish(name, L, 32, 19);
+}
+
+/** The small well in the back yard: a stone ring under a crank. Dry when it has run empty. */
+function yardWell(name: string, seed: number, dry: boolean): Sprite {
+  const rng = new Rng(seed);
+  const L = new Img(18, 24);
+  // Crank frame.
+  rect(L, 2, 2, 3, 14, (x) => BARK[x === 2 ? 3 : 1]);
+  rect(L, 14, 2, 15, 14, (x) => BARK[x === 14 ? 3 : 1]);
+  rect(L, 1, 1, 16, 2, (_x, y) => BARK[y === 1 ? 4 : 2]);
+  rect(L, 8, 3, 8, 7, hex('#cdbb8a'));
+  rect(L, 7, 8, 9, 10, (x) => IRON[x === 7 ? 3 : 2]);
+  // Stone ring with the water (or the dry bottom) showing.
+  rect(L, 2, 15, 15, 22, (x, y) => brick(FOUNDATION, x, y, rng));
+  rect(L, 1, 12, 16, 14, (_x, y) => STONE[y === 12 ? 5 : 4]);
+  rect(L, 3, 13, 14, 13, (x) => hex(dry ? (x % 3 === 0 ? '#5a4632' : '#3e2f22') : x < 7 ? '#8fc8ec' : '#4a8cc8'));
+  return finish(name, L, 23, 8);
+}
+
+/** The storage crate next to the stand: an open wooden bin; its contents are drawn by the game. */
+function storageCrate(name: string): Sprite {
+  const L = new Img(24, 16);
+  rect(L, 1, 2, 22, 4, WALL_WOOD[0]);
+  rect(L, 1, 5, 22, 14, (x, y) => (x === 1 || x === 22 || y === 14 ? WALL_WOOD[1] : y % 3 === 1 ? WALL_WOOD[1] : WALL_WOOD[x % 7 === 3 ? 3 : 2]));
+  rect(L, 0, 4, 23, 5, (_x, y) => WALL_WOOD[y === 4 ? 3 : 2]);
+  for (const x of [3, 20]) rect(L, x, 6, x, 13, IRON[2]);
+  return finish(name, L, 15, 11);
+}
+
+/** A young tree, just planted. */
+function sapling(name: string): Sprite {
+  const L = new Img(12, 18);
+  rect(L, 5, 8, 6, 16, (x) => BARK[x === 5 ? 3 : 2]);
+  const leaf = LEAF_OAK;
+  for (const [cx, cy, r] of [[6, 5, 3.2], [3, 8, 2.2], [9, 8, 2.2]] as const) {
+    for (let y = 0; y < 12; y++) {
+      for (let x = 0; x < 12; x++) {
+        const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        if (d <= r) L.set(x, y, leaf[d < r * 0.5 && x <= cx ? 5 : d < r * 0.8 ? 4 : 3]);
+      }
+    }
+  }
+  return finish(name, L, 17, 4);
+}
+
 /** All village sprites. Names are the contract with the game (see vegetation.ts and village.ts). */
 export function makeBuildings(): Sprite[] {
   const base = { roofKind: 'tile', wallKind: 'plaster', door: DOOR_BROWN, chimney: true } as const;
@@ -356,5 +435,10 @@ export function makeBuildings(): Sprite[] {
     // The player's tree: ripe lemons are drawn on top by the game.
     broadleaf('lemon_tree_bare', 2400, LEAF_OAK, 0.9),
     lemonadeStand('lemonade_stand'),
+    bigStand('stand_big'),
+    yardWell('well_yard', 2500, false),
+    yardWell('well_yard_dry', 2500, true),
+    storageCrate('storage_crate'),
+    sapling('sapling'),
   ];
 }

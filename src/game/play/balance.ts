@@ -1,0 +1,78 @@
+/**
+ * Tuning numbers of the lemonade game, in one place so balancing does not mean hunting through the code.
+ * Times are game minutes, money is cents, distances are grid cells.
+ */
+
+/** Game minutes per real second at normal speed. */
+export const MINUTES_PER_SECOND = 2;
+export const WAKE = 7 * 60;
+export const BEDTIME = 21 * 60;
+/** Villagers stop setting out after this. */
+export const EVENING = 19 * 60 + 30;
+/** While the village sleeps (between these times), time runs this much faster. */
+export const NIGHT_FROM = 21 * 60 + 30;
+export const NIGHT_UNTIL = 6 * 60 + 30;
+export const NIGHT_SPEED = 24;
+/** Lemons only ripen in daylight. */
+export const SUN_UP = 7 * 60;
+export const SUN_DOWN = 20 * 60;
+
+/** Cells per game minute. */
+export const KID_SPEED = 1.6;
+export const VILLAGER_SPEED = 1.1;
+export const MAX_VILLAGERS = 26;
+
+// --- sources: nothing is unlimited ---
+export const TREE_CAPACITY = 6;
+/** Minutes of daylight per lemon. */
+export const LEMON_MINUTES = 45;
+/** Minutes before a planted tree bears fruit. */
+export const SAPLING_MINUTES = 12 * 60;
+/** Wells hold water in jugfuls and slowly fill up again. */
+export const YARD_WELL = { capacity: 4, refillMinutes: 80 };
+export const SQUARE_WELL = { capacity: 12, refillMinutes: 25 };
+/** Mum puts some sugar out for free every morning and sells a bit more, then it is gone for the day. */
+export const MUM = { free: 4, forSale: 6, price: 40 };
+/** The market stall on the square: cheaper, but a long walk. Restocked every night. */
+export const MARKET = { stock: { lemons: 24, sugar: 20 }, price: { lemons: 15, sugar: 15 } };
+
+// --- recipe and equipment ---
+export const MAX_RECIPE_SUGAR = 3;
+export const PRICE_STEP = 10;
+export const MAX_PRICE = 500;
+/** Per jug; sugar per jug is the recipe (doubled for the big jug). */
+export const JUGS = {
+  small: { lemons: 3, water: 1, sugarFactor: 1, cups: 4, minutes: 10 },
+  big: { lemons: 6, water: 2, sugarFactor: 2, cups: 8, minutes: 14 },
+} as const;
+export const STANDS = {
+  small: { cups: 8, stock: 10, sight: 7, serveMinutes: 2 },
+  big: { cups: 16, stock: 20, sight: 10, serveMinutes: 1.5 },
+} as const;
+export const SHED_CAPACITY = 30;
+/** What the kid can carry in one go: a basket of lemons, a bucket of water, a bag of sugar, or a crate from the shops. */
+export const CARRY = { lemons: 6, water: 2, sugar: 4, crate: 12 };
+
+/** Minutes of work. */
+export const WORK = { pick: 2, draw: 4, kitchen: 3, buy: 8, mum: 3, take: 1, drop: 1 };
+
+/** Opening hours by default. */
+export const OPEN_AT = 9 * 60;
+export const CLOSE_AT = 18 * 60;
+
+// --- the kid's energy: 1 = fresh, 0 = exhausted ---
+export const ENERGY = { walk: 1 / 650, work: 1 / 550, wait: 1 / 2500, rest: 1 / 120, tired: 0.25, tiredPace: 0.7, recovered: 0.5 };
+
+// --- customers ---
+/** Minutes a customer waits in line before leaving angry. */
+export const PATIENCE = 25;
+/** Minutes a customer walks around with their cup. */
+export const DRINK_MINUTES = 25;
+
+export type UpgradeId = 'stand' | 'jug' | 'shed' | 'tree';
+export const UPGRADES: Record<UpgradeId, { name: string; cost: number; text: string }> = {
+  jug: { name: 'Big jug', cost: 800, text: '8 cups per batch instead of 4. Same work, twice the ingredients.' },
+  shed: { name: 'Storage crate', cost: 1000, text: `Room for ${SHED_CAPACITY} ingredients right next to the stand.` },
+  tree: { name: 'Second lemon tree', cost: 1200, text: 'A young tree for the back yard. Bears fruit after half a day.' },
+  stand: { name: 'Bigger stand', cost: 1500, text: 'Holds 16 cups and 20 ingredients, serves faster and is seen from further away.' },
+};

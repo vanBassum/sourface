@@ -41,6 +41,14 @@ export class Town {
         else if (cell === VillageCell.Road) this.roads.push(i);
       }
     }
+    // The stand (wide enough for the bigger one) and the yard well are drawn by the game, not the layout.
+    for (let dx = -1; dx <= 1; dx++) this.block({ x: home.stand.x + dx, y: home.stand.y });
+    this.block(home.well);
+  }
+
+  /** Makes a cell impassable: something was built there. */
+  block(c: Cell): void {
+    this.cost[this.index(c)] = 0;
   }
 
   index(c: Cell): number {

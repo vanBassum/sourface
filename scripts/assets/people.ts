@@ -123,6 +123,7 @@ const ICONS: Record<string, string[]> = {
   pricey: ['X.OOOOO.X', '.XOOOOOX.', 'OOXoooXOO', 'OOoXoXoOO', 'OOooXooOO', 'OOoXoXoOO', 'OOXoooXOO', '.XOOOOOX.', 'X.OOOOO.X'],
   thirsty: ['....B....', '....B....', '...BBB...', '...BbB...', '..BBbBB..', '.BBBBbBB.', '.BBBBbBB.', '.BBBBBBB.', '..BBBBB..'],
   wait: ['.........', '.........', '.........', '.........', 'KK.KK.KK.', 'KK.KK.KK.', '.........', '.........', '.........'],
+  tired: ['.....KKKK', '.......K.', '......K..', '.....KKKK', 'KKKK.....', '..K......', '.K.......', 'KKKK.....', '.........'],
 };
 
 function bubble(name: string, icon: readonly string[]): Sprite {
@@ -171,5 +172,30 @@ export function makePeople(): Sprite[] {
   s.push(tiny('pitcher', ['WWWW..', 'WggWW.', 'WYYW.W', 'WYYWW.', 'WYYW..', 'WYYW..', 'WWWW..'], glass));
   s.push(tiny('cup', ['WYW', 'WYW', 'WYW', '.W.'], glass));
   s.push(tiny('lemon', ['LY.', 'YYy', '.yy'], glass));
+  s.push(tiny('pitcher_big', ['WWWWW...', 'WgggWW..', 'WYYYW.W.', 'WYYYW..W', 'WYYYWWW.', 'WYYYW...', 'WYYYW...', 'WWWWW...'], glass));
+  s.push(tiny('spoon', ['k', 'k', 'k', 'k', 'K'], { k: hex('#c8ccd4'), K: hex('#8a8e98') }));
+
+  // Things carried and stored.
+  const goods: Palette = {
+    K: OUTLINE, w: hex('#7a5232'), W: hex('#a8784a'), y: hex('#f4dc4a'), Y: hex('#fbee7a'), o: hex('#c8a82c'),
+    s: hex('#f4f0e8'), S: hex('#cfc8bc'), g: hex('#8a8e98'), G: hex('#c8ccd4'), b: hex('#4a8cc8'), B: hex('#8fc8ec'),
+  };
+  s.push(tiny('carry_bucket', ['GKKKKG', 'gBBbbg', 'gbbbbg', 'gbbbbg', '.gggg.'], goods));
+  s.push(tiny('carry_basket', ['.W..W..', 'KYyYyoK', 'KwWwWwK', 'KwWwWwK', '.KKKKK.'], goods));
+  s.push(tiny('carry_sack', ['.KK.', 'KssK', 'sssS', 'sssS', 'SSSS'], goods));
+  s.push(tiny('carry_crate', ['.YysY..', 'KKKKKKK', 'KWwWwWK', 'KwWwWwK', 'KKKKKKK'], goods));
+  s.push(tiny('sugar_bag', ['.KK.', 'KssK', 'sssS', 'sssS', 'sssS', 'SSSS'], goods));
+  s.push(tiny('water_bucket', ['GKKKKG', 'gBBbbg', 'gbbbbg', 'gbbbbg', 'gbbbbg', '.gggg.'], goods));
+  // A board on a post: the stand is closed.
+  s.push(tiny('sign_closed', ['KKKKKKKK', 'KrrrrrrK', 'KrsssssK', 'KrrrrrrK', 'KKKKKKKK', '...ww...', '...ww...', '...ww...'], { ...goods, r: hex('#c8483c') }));
+  // A pool of lamp light (soft, see-through).
+  const glow = new Img(40, 20);
+  for (let y = 0; y < glow.h; y++) {
+    for (let x = 0; x < glow.w; x++) {
+      const d = Math.hypot((x + 0.5 - 20) / 20, (y + 0.5 - 10) / 10);
+      if (d < 1) glow.set(x, y, [255, 214, 120, Math.round(110 * (1 - d) ** 1.5)]);
+    }
+  }
+  s.push({ name: 'glow', img: glow, ax: 20, ay: 10 });
   return s;
 }

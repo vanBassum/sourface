@@ -41,6 +41,7 @@ uniform float uCoverMix;
 uniform float uAlpha;
 uniform float uTime;
 uniform vec2 uHover;
+uniform vec3 uTint;
 out vec4 outColor;
 ${HASH_GLSL}
 
@@ -103,7 +104,7 @@ void main() {
     float w = max(1.0 / uArt, fwidth(L.x) * 1.5);
     if (min(min(f.x, f.y), min(1.0 - f.x, 1.0 - f.y)) < w) c = mix(c, vec3(1.0), 0.85);
   }
-  outColor = vec4(c * uAlpha, uAlpha);
+  outColor = vec4(c * uTint * uAlpha, uAlpha);
 }`;
 
 /** GPU side of one generated chunk. */
@@ -142,6 +143,8 @@ export interface DetailDrawOptions {
   /** Hovered local tile. */
   hover: { x: number; y: number } | null;
   time: number;
+  /** Multiplies every colour (daylight); white by default. */
+  tint?: readonly [number, number, number];
 }
 
 /** Draws generated chunks: one quad per chunk, ground colour + pixel-art terrain texture. */
@@ -173,7 +176,7 @@ export class DetailRenderer {
 
     const names = [
       'uViewport', 'uCenter', 'uZoom', 'uOrigin', 'uSize', 'uLocalScale', 'uGround', 'uCover', 'uTerrain', 'uTerrainSize',
-      'uTileSize', 'uVariants', 'uArt', 'uAverage', 'uJitter', 'uCoverMix', 'uAlpha', 'uTime', 'uHover',
+      'uTileSize', 'uVariants', 'uArt', 'uAverage', 'uJitter', 'uCoverMix', 'uAlpha', 'uTime', 'uHover', 'uTint',
     ];
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
   }
@@ -248,6 +251,8 @@ export class DetailRenderer {
     gl.uniform1f(u.uJitter, opts.jitter);
     gl.uniform1f(u.uCoverMix, opts.coverMix);
     gl.uniform1f(u.uTime, opts.time);
+    const tint = opts.tint ?? [1, 1, 1];
+    gl.uniform3f(u.uTint, tint[0], tint[1], tint[2]);
     gl.uniform2f(u.uHover, opts.hover ? opts.hover.x : -1e9, opts.hover ? opts.hover.y : -1e9);
     gl.uniform1i(u.uGround, 0);
     gl.uniform1i(u.uCover, 1);

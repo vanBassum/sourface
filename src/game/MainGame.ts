@@ -5,12 +5,14 @@ import { type GameAssets, loadAssets } from './render/assets';
 import { ViewMode, colorizeWorld } from './render/colorize';
 import { type DetailChunk, DetailRenderer } from './render/DetailRenderer';
 import { OCEAN_DEEP } from './render/palette';
+import { GameView, daylight } from './GameView';
 import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
+import { UPGRADES, type UpgradeId } from './play/balance';
 import { Lemonade } from './play/Lemonade';
 import { Town } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
-import { GameHud } from './ui/GameHud';
+import { GameHud, type WindowId } from './ui/GameHud';
 import { Hud } from './ui/Hud';
 import type { World } from './world/World';
 import { generateWorld } from './world/gen/generateWorld';
@@ -38,9 +40,9 @@ const VILLAGE_VIEW_SPAN = 4.5;
 
 /** Zoom in CSS pixels per world tile when the game starts. */
 const PLAY_ZOOM = 1024;
-/** Where the ripe lemons hang in the tree: art pixels right of and above the foot of the trunk. */
-const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const ART = 1 / ART_PER_WORLD;
+/** CSS pixels the pointer may move between press and release for it to count as a click. */
+const CLICK_SLOP = 6;
 
 /**
  * The lemonade game in a generated village, on top of the world sandbox. The player runs the stand and
@@ -77,6 +79,10 @@ export class MainGame implements Game {
   private playing = false;
   private speed = 1;
   private actors: Actor[] = [];
+  private view: GameView | null = null;
+  private canvas!: HTMLCanvasElement;
+  /** Pointer press being tracked for a click: distance moved since, in device pixels. */
+  private press: { moved: number } | null = null;
 
   async init(ctx: EngineContext): Promise<void> {
     this.assets = await loadAssets();
@@ -85,12 +91,8 @@ export class MainGame implements Game {
     this.detail = new DetailRenderer(gl, this.assets);
     this.sprites = new SpriteRenderer(gl, this.assets);
     this.hud = new Hud();
-    this.gameHud = new GameHud({
-      setSpeed: (speed) => (this.speed = speed),
-      changePrice: (steps) => this.sim?.changePrice(steps),
-      changeRecipe: (steps) => this.sim?.changeRecipe(steps),
-      changeHours: (which, steps) => this.sim?.changeHours(which, steps),
-    });
+    this.canvas = gl.canvas as HTMLCanvasElement;
+    this.gameHud = new GameHud((speed) => (this.speed = speed));
     this.camera.setViewport(ctx.renderer.width, ctx.renderer.height);
     this.regenerate(readSeedFromUrl() ?? randomSeed());
 
@@ -125,81 +127,48 @@ export class MainGame implements Game {
     [1, 2, 4].forEach((speed, i) => {
       if (input.wasPressed(`Digit${i + 1}`) || input.wasPressed(`Numpad${i + 1}`)) this.speed = speed;
     });
-    if (input.wasPressed('Minus') || input.wasPressed('NumpadSubtract')) sim.changePrice(-1);
-    if (input.wasPressed('Equal') || input.wasPressed('NumpadAdd')) sim.changePrice(1);
-    if (input.wasPressed('BracketLeft')) sim.changeRecipe(-1);
-    if (input.wasPressed('BracketRight')) sim.changeRecipe(1);
+    if (input.wasPressed('Escape')) this.gameHud.show(null);
     sim.update(dt, this.speed);
   }
 
-  /** Free camera, the HUD up to date, and this frame's moving sprites. */
+  /** Free camera, clicks on the world, the HUD up to date, and this frame's moving sprites. */
   private frameGame(dt: number, input: Input, sim: Lemonade): void {
     this.controller.update(dt, input);
+    this.handlePointer(input, sim);
     for (const text of sim.messages.splice(0)) this.gameHud.toast(text);
     if (sim.summary) {
       this.gameHud.showSummary(sim.summary);
       sim.summary = null;
     }
     const { kid, town } = sim;
-    this.gameHud.update(
-      {
-        day: sim.day,
-        minutes: sim.minutes,
-        speed: this.speed,
-        money: sim.money,
-        lemons: kid.lemons,
-        sugar: kid.sugar,
-        water: kid.water,
-        cups: sim.cups,
-        price: sim.price,
-        recipeSugar: sim.recipeSugar,
-        sold: sim.today.sold,
-        revenue: sim.today.revenue,
-        openAt: sim.openAt,
-        closeAt: sim.closeAt,
-        open: sim.open,
-      },
-      dt,
-    );
+    this.gameHud.update(sim, this.speed, dt);
     // The label floats above the kid's head (above the door while they are inside).
     const head = this.camera.worldToScreen(town.worldX(kid.x), town.worldY(kid.y) - (kid.inside ? 30 : 24) * ART);
-    this.gameHud.setActivity(sim.activity(), head.x / dpr(), head.y / dpr());
-    this.buildActors(sim);
+    const act = sim.activity();
+    this.gameHud.setActivity(act.text, act.progress, head.x / dpr(), head.y / dpr());
+    this.actors = this.view?.actors(sim, this.time) ?? [];
   }
 
-  /** The sprites that move or change: people, thought bubbles, lemons in the tree, lemonade on the stand. */
-  private buildActors(sim: Lemonade): void {
-    const { town, kid } = sim;
-    const sprite = this.assets.sprite;
-    const actors: Actor[] = (this.actors = []);
-    /** Walk cycle: step, stand, step (mirrored), stand. */
-    const walker = (name: string, x: number, y: number, stride: number, moving: boolean): void => {
-      const phase = moving ? Math.floor(stride * 2.5) % 4 : 1;
-      actors.push({ sprite: sprite(`${name}_${phase % 2 === 0 ? 'b' : 'a'}`), x: town.worldX(x), y: town.worldY(y), flip: phase === 2 });
-    };
-
-    if (!kid.inside) walker('kid', kid.x, kid.y, kid.stride, kid.walking);
-
-    for (const v of sim.villagers) {
-      if (v.state === 'home' || v.state === 'inside') continue;
-      const x = v.x + v.offX;
-      const y = v.y + (v.state === 'queue' ? 0 : v.offY);
-      walker(`person_${v.look}`, x, y, v.stride, v.state === 'walk');
-      if (v.mood) actors.push({ sprite: sprite(`bubble_${v.mood}`), x: town.worldX(x), y: town.worldY(y), lift: 19, overlay: true });
+  /** A short press without dragging is a click on whatever is under the pointer; the cursor shows what can be clicked. */
+  private handlePointer(input: Input, sim: Lemonade): void {
+    if (!this.view) return;
+    const under = input.pointerInside ? this.pickAt(input.pointerX, input.pointerY, sim) : null;
+    this.canvas.style.cursor = under ? 'pointer' : '';
+    if (input.isPointerDown(0)) {
+      if (!this.press) this.press = { moved: 0 };
+      this.press.moved += Math.hypot(input.pointerDeltaX, input.pointerDeltaY);
+      return;
     }
+    if (!this.press) return;
+    const click = this.press.moved < CLICK_SLOP * dpr();
+    this.press = null;
+    if (click && under) this.gameHud.inspect(under);
+  }
 
-    const { tree, stand } = town.home;
-    const treeX = town.worldX(tree.x + 0.5);
-    // One art pixel in front of the tree (and of the stand below), so they are drawn over it.
-    const treeY = town.worldY(tree.y + 0.8) + ART;
-    for (let i = 0; i < sim.ripeLemons && i < LEMON_SPOTS.length; i++) {
-      actors.push({ sprite: sprite('lemon'), x: treeX + LEMON_SPOTS[i][0] * ART, y: treeY, lift: LEMON_SPOTS[i][1] + 1 });
-    }
-    // On the table top, 12 art pixels above the stand's base.
-    const standX = town.worldX(stand.x + 0.5);
-    const standY = town.worldY(stand.y + 0.8) + ART;
-    if (sim.cups > 0) actors.push({ sprite: sprite('pitcher'), x: standX - 8 * ART, y: standY, lift: 13 });
-    for (let i = 0; i < Math.ceil(sim.cups / 2); i++) actors.push({ sprite: sprite('cup'), x: standX + (i * 4 - 2) * ART, y: standY, lift: 13 });
+  private pickAt(px: number, py: number, sim: Lemonade): ReturnType<GameView['pick']> {
+    const p = this.camera.screenToWorld(px, py);
+    const { layout } = sim.town;
+    return this.view?.pick(sim, p.x * LOCAL_SCALE - layout.x0, p.y * LOCAL_SCALE - layout.y0) ?? null;
   }
 
   /** Switches between playing and the map. Without a game there is only the map. */
@@ -213,7 +182,7 @@ export class MainGame implements Game {
       const { town } = this.sim;
       const { stand } = town.home;
       this.camera.x = town.worldX(stand.x + 0.5);
-      this.camera.y = town.worldY(stand.y - 2);
+      this.camera.y = town.worldY(stand.y - 4);
       this.camera.setZoom(PLAY_ZOOM * dpr(), true);
     }
   }
@@ -221,16 +190,26 @@ export class MainGame implements Game {
   /** Starts a new lemonade game in the first village that has room for the player's home. */
   private startGame(): void {
     this.sim = null;
+    this.view = null;
     for (const site of this.world.villages) {
       const layout = this.local.villageAt(Math.floor(site.x * LOCAL_SCALE), Math.floor(site.y * LOCAL_SCALE));
       if (!layout?.home) continue;
       this.sim = new Lemonade(new Town(this.local, layout, layout.home), this.world.seed);
+      this.view = new GameView(this.assets, this.sim);
       break;
     }
-    // Development aid: ?skip=<game minutes> starts the game that much later.
+    // Development aids: ?build=jug,shed,... builds for free; ?skip=<game minutes> starts the game that much later.
+    for (const id of new URLSearchParams(location.search).get('build')?.split(',') ?? []) {
+      if (!this.sim || !(id in UPGRADES)) continue;
+      this.sim.money += UPGRADES[id as UpgradeId].cost;
+      this.sim.build(id as UpgradeId);
+    }
     for (let left = (readIntParam('skip', 0, 100000) ?? 0) * 30; this.sim && left > 0; left--) this.sim.update(1 / 60, 1);
     this.speed = 1;
     this.setPlaying(true);
+    // Development aid: ?menu=<window> opens a window of the management interface.
+    const menu = new URLSearchParams(location.search).get('menu');
+    if (menu && this.sim) this.gameHud.show(menu as WindowId);
     if (!this.sim) this.gotoVillage(0);
   }
 
@@ -270,14 +249,16 @@ export class MainGame implements Game {
     if (!this.showDetail(zoom)) return;
 
     const spriteAlpha = smoothstep(SPRITE_FADE[0], SPRITE_FADE[1], zoom);
+    const tint = this.playing && this.sim ? daylight(this.sim.minutes) : undefined;
     this.detail.draw(this.visible, this.camera, {
       alpha: smoothstep(DETAIL_FADE[0], DETAIL_FADE[1], zoom),
       coverMix: 1 - spriteAlpha,
       jitter: smoothstep(JITTER_FADE[0], JITTER_FADE[1], zoom),
       hover: this.hoverLocal,
       time: this.time,
+      tint,
     });
-    this.sprites.draw(this.visible, this.camera, spriteAlpha, this.actors);
+    this.sprites.draw(this.visible, this.camera, spriteAlpha, this.actors, tint);
   }
 
   resize(width: number, height: number): void {

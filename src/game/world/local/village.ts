@@ -39,8 +39,14 @@ export interface HomePlot {
   door: Cell;
   /** The lemon tree in the back yard. */
   tree: Cell;
-  /** The lemonade stand in the front yard, facing the road. */
+  /** Where a second lemon tree can be planted. */
+  tree2: Cell;
+  /** The small well in the back yard. */
+  well: Cell;
+  /** The lemonade stand in the front yard, facing the road (drawn by the game, not by the layout). */
   stand: Cell;
+  /** Where a storage crate can go, next to the stand. */
+  shed: Cell;
   /** Where customers line up on the road: first in line first. */
   queue: Cell[];
 }
@@ -71,7 +77,6 @@ const BENCH = objectKind('bench');
 const CROPS = [objectKind('crop_0'), objectKind('crop_1'), objectKind('crop_2')];
 const LEMON_TREE = objectKind('lemon_tree');
 const LEMON_TREE_BARE = objectKind('lemon_tree_bare');
-const LEMONADE_STAND = objectKind('lemonade_stand');
 const HEDGE = objectKind('hedge');
 const HEDGE_SIDE = objectKind('hedge_side');
 const YARD_FLOWERS = [objectKind('flowers_yellow'), objectKind('flowers_pink'), objectKind('flowers_white')];
@@ -93,6 +98,9 @@ export class VillageLayout {
   readonly doors: Cell[] = [];
   /** The player's home, if the village has room for one. */
   home: HomePlot | null = null;
+  /** The well on the square, and the market stall that sells lemons and sugar. */
+  well: Cell | null = null;
+  market: Cell | null = null;
 
   constructor(site: VillageSite) {
     this.site = site;
@@ -262,15 +270,17 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     const tree = { x: left + HOME.w - 1, y: top - 3 };
     put(tree.x, tree.y, LEMON_TREE_BARE, 0, 0.3);
     const stand = { x: standX, y: s.y - 1 };
-    put(stand.x, stand.y, LEMONADE_STAND, 0, 0.3);
     put(left - 1, s.y - 1, YARD_FLOWERS[0]);
     put(left - 1, s.y - 2, YARD_FLOWERS[1]);
-    put(R, s.y - 2, YARD_FLOWERS[2]);
-    put(left + 1, top - 4, YARD_FLOWERS[1]);
+    put(R, s.y - 3, YARD_FLOWERS[2]);
+    put(left - 1, top - 2, YARD_FLOWERS[1]);
     v.home = {
       door: { x: doorX, y: bottom + 1 },
       tree,
+      tree2: { x: left + 1, y: top - 4 },
+      well: { x: left - 1, y: top - 4 },
       stand,
+      shed: { x: standX + 2, y: s.y - 2 },
       queue: Array.from({ length: QUEUE_LENGTH }, (_, k) => ({ x: stand.x + k, y: s.y })),
     };
     break;
@@ -375,7 +385,10 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
   }
 
   // --- square furniture ---
-  if (cells[at(c, c)] === VillageCell.Plaza) put(c, c, WELL, 0, 0.3);
+  if (cells[at(c, c)] === VillageCell.Plaza) {
+    put(c, c, WELL, 0, 0.3);
+    v.well = { x: c, y: c };
+  }
   for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const x = c + sx * P;
     const y = c + sy * P;
@@ -386,7 +399,10 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
   spots.forEach(([x, y], k) => {
     if (cells[at(x, y)] !== VillageCell.Plaza) return;
     const n = (k - first + spots.length) % spots.length;
-    if (n === 0) put(x, y, STALLS[0]);
+    if (n === 0) {
+      put(x, y, STALLS[0]);
+      v.market = { x, y };
+    }
     else if (n === 1 && rng.next() < 0.7) put(x, y, STALLS[1]);
     else if (n === 2) put(x, y, BENCH, 0, y < c ? -0.2 : 0.2);
   });

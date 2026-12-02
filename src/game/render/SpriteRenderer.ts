@@ -20,11 +20,12 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uAtlas;
 uniform float uAlpha;
+uniform vec3 uTint;
 out vec4 outColor;
 void main() {
   vec4 c = texture(uAtlas, vUv); // premultiplied
   if (c.a < 0.01) discard;
-  outColor = c * uAlpha;
+  outColor = vec4(c.rgb * uTint, c.a) * uAlpha;
 }`;
 
 const FLOATS_PER_INSTANCE = 8;
@@ -39,9 +40,11 @@ export interface Actor {
   flip?: boolean;
   /** Art pixels the sprite is raised above its ground point. */
   lift?: number;
-  /** Drawn on top of everything instead of depth-sorted. */
+  /** Drawn on top of everything instead of depth-sorted, and not darkened at night. */
   overlay?: boolean;
 }
+
+const WHITE: readonly [number, number, number] = [1, 1, 1];
 
 /** Draws the objects of visible chunks as instanced, y-sorted pixel-art sprites, with actors sorted in between. */
 export class SpriteRenderer {
@@ -87,11 +90,12 @@ export class SpriteRenderer {
     gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
 
-    const names = ['uViewport', 'uCenter', 'uZoom', 'uAtlas', 'uAlpha'];
+    const names = ['uViewport', 'uCenter', 'uZoom', 'uAtlas', 'uAlpha', 'uTint'];
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
   }
 
-  draw(chunks: readonly DetailChunk[], camera: Camera2D, alpha: number, actors: readonly Actor[] = []): void {
+  /** `tint` multiplies the colour of everything but overlays (daylight). */
+  draw(chunks: readonly DetailChunk[], camera: Camera2D, alpha: number, actors: readonly Actor[] = [], tint: readonly [number, number, number] = WHITE): void {
     if (alpha <= 0) return;
     if (!sameChunks(chunks, this.lastChunks)) {
       this.rebuild(chunks);
@@ -107,6 +111,7 @@ export class SpriteRenderer {
     gl.uniform2f(u.uCenter, camera.x, camera.y);
     gl.uniform1f(u.uZoom, camera.zoom);
     gl.uniform1f(u.uAlpha, alpha);
+    gl.uniform3f(u.uTint, tint[0], tint[1], tint[2]);
     gl.uniform1i(u.uAtlas, 0);
     this.atlas.bind(0);
     gl.bindVertexArray(this.vao);
@@ -139,6 +144,7 @@ export class SpriteRenderer {
       a = b;
     }
     this.drawRun(this.instances, done, this.count - done);
+    gl.uniform3f(u.uTint, 1, 1, 1);
     this.drawRun(this.actorBuffer, depthCount, sorted.length - depthCount);
 
     gl.bindVertexArray(null);
