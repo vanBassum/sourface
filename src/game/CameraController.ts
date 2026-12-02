@@ -68,8 +68,7 @@ export class CameraController {
 
     if (input.isAnyPointerDown()) {
       // Grab-pan: the world sticks to the cursor. Track velocity for the fling.
-      const dx = -input.pointerDeltaX / cam.zoom;
-      const dy = -input.pointerDeltaY / cam.zoom;
+      const { x: dx, y: dy } = cam.screenDeltaToWorld(-input.pointerDeltaX, -input.pointerDeltaY);
       cam.panBy(dx, dy);
       if (dt > 0) {
         const t = damp(25, dt);
@@ -80,9 +79,9 @@ export class CameraController {
       const kx = (anyDown(input, PAN_KEYS.right) ? 1 : 0) - (anyDown(input, PAN_KEYS.left) ? 1 : 0);
       const ky = (anyDown(input, PAN_KEYS.down) ? 1 : 0) - (anyDown(input, PAN_KEYS.up) ? 1 : 0);
       const len = Math.hypot(kx, ky) || 1;
-      const speed = (this.panSpeed * (input.isDown('ShiftLeft') ? 2.5 : 1)) / cam.zoom;
-      const tx = (kx / len) * speed;
-      const ty = (ky / len) * speed;
+      const speed = this.panSpeed * (input.isDown('ShiftLeft') ? 2.5 : 1);
+      // Keys pan along the screen, whatever the projection.
+      const { x: tx, y: ty } = cam.screenDeltaToWorld((kx / len) * speed, (ky / len) * speed);
       const keysActive = kx !== 0 || ky !== 0;
       const t = damp(keysActive ? 10 : 5, dt);
       this.vx += (tx - this.vx) * t;
@@ -105,7 +104,11 @@ export class CameraController {
 
   private fitZoom(): number {
     const cam = this.camera;
-    return Math.min(cam.viewportWidth / this.worldW, cam.viewportHeight / this.worldH);
+    // Screen size of the world's bounding box at zoom 1, through the projection.
+    const corners = [cam.project(this.worldW, 0), cam.project(0, this.worldH), cam.project(this.worldW, this.worldH), { x: 0, y: 0 }];
+    const w = Math.max(...corners.map((c) => c.x)) - Math.min(...corners.map((c) => c.x));
+    const h = Math.max(...corners.map((c) => c.y)) - Math.min(...corners.map((c) => c.y));
+    return Math.min(cam.viewportWidth / w, cam.viewportHeight / h);
   }
 
   private updateZoomLimits(): void {

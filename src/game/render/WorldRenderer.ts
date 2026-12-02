@@ -1,4 +1,5 @@
 import { type Camera2D, FullscreenTriangle, Texture2D, createProgram } from '@engine';
+import { CAMERA_UNIFORMS, setCameraUniforms } from './glsl';
 import type { RGB } from './palette';
 
 const VERT = `#version 300 es
@@ -18,6 +19,7 @@ uniform sampler2D uTiles;
 uniform vec2 uViewport;
 uniform vec2 uCenter;
 uniform float uZoom;
+uniform mat2 uProjInv;
 uniform vec2 uWorldSize;
 uniform vec3 uOutside;
 uniform float uGrid;
@@ -39,7 +41,7 @@ vec3 smoothTile(vec2 world) {
 }
 
 void main() {
-  vec2 world = uCenter + (vScreen - uViewport * 0.5) / uZoom;
+  vec2 world = uCenter + uProjInv * (vScreen - uViewport * 0.5) / uZoom;
   if (world.x < 0.0 || world.y < 0.0 || world.x >= uWorldSize.x || world.y >= uWorldSize.y) {
     outColor = vec4(uOutside, 1.0);
     return;
@@ -51,7 +53,7 @@ void main() {
 
   // Tile grid, faded in when tiles are big enough on screen.
   vec2 f = fract(world);
-  float px = 1.0 / uZoom;
+  float px = fwidth(world.x);
   float edge = max(step(f.x, px), step(f.y, px));
   c *= 1.0 - 0.10 * edge * uGrid * smoothstep(10.0, 24.0, uZoom);
 
@@ -80,7 +82,7 @@ export class WorldRenderer {
     this.program = createProgram(gl, VERT, FRAG);
     this.tri = new FullscreenTriangle(gl);
     this.tex = new Texture2D(gl, { filter: 'nearest' });
-    const names = ['uTiles', 'uViewport', 'uCenter', 'uZoom', 'uWorldSize', 'uOutside', 'uGrid', 'uHover', 'uSmooth'];
+    const names = [...CAMERA_UNIFORMS, 'uTiles', 'uWorldSize', 'uOutside', 'uGrid', 'uHover', 'uSmooth'];
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
   }
 
@@ -97,9 +99,7 @@ export class WorldRenderer {
     gl.useProgram(this.program);
     this.tex.bind(0);
     gl.uniform1i(u.uTiles, 0);
-    gl.uniform2f(u.uViewport, camera.viewportWidth, camera.viewportHeight);
-    gl.uniform2f(u.uCenter, camera.x, camera.y);
-    gl.uniform1f(u.uZoom, camera.zoom);
+    setCameraUniforms(gl, u, camera);
     gl.uniform2f(u.uWorldSize, this.worldW, this.worldH);
     gl.uniform3f(u.uOutside, opts.outside[0] / 255, opts.outside[1] / 255, opts.outside[2] / 255);
     gl.uniform1f(u.uGrid, opts.grid ? 1 : 0);

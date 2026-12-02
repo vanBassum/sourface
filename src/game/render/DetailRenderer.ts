@@ -6,7 +6,7 @@ import { ART_PER_LOCAL, CHUNK_APRON, CHUNK_SIZE, LOCAL_SCALE } from '../world/lo
 import { OBJECT_COVER } from '../world/local/vegetation';
 import type { GameAssets } from './assets';
 import { slopeShade } from './colorize';
-import { CAMERA_GLSL, HASH_GLSL } from './glsl';
+import { CAMERA_GLSL, CAMERA_UNIFORMS, HASH_GLSL, setCameraUniforms } from './glsl';
 import { BIOME_COLORS, GROUND_COLORS, LAKE_DEEP, LAKE_SHALLOW, OCEAN_DEEP, OCEAN_SHALLOW, RIVER, type RGB } from './palette';
 
 const GROUND_COUNT = GROUND_NAMES.length;
@@ -175,7 +175,7 @@ export class DetailRenderer {
     this.terrain.uploadImage(assets.terrain);
 
     const names = [
-      'uViewport', 'uCenter', 'uZoom', 'uOrigin', 'uSize', 'uLocalScale', 'uGround', 'uCover', 'uTerrain', 'uTerrainSize',
+      ...CAMERA_UNIFORMS, 'uOrigin', 'uSize', 'uLocalScale', 'uGround', 'uCover', 'uTerrain', 'uTerrainSize',
       'uTileSize', 'uVariants', 'uArt', 'uAverage', 'uJitter', 'uCoverMix', 'uAlpha', 'uTime', 'uHover', 'uTint',
     ];
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
@@ -238,9 +238,7 @@ export class DetailRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
 
-    gl.uniform2f(u.uViewport, camera.viewportWidth, camera.viewportHeight);
-    gl.uniform2f(u.uCenter, camera.x, camera.y);
-    gl.uniform1f(u.uZoom, camera.zoom);
+    setCameraUniforms(gl, u, camera);
     gl.uniform1f(u.uSize, CHUNK_SIZE);
     gl.uniform1f(u.uLocalScale, LOCAL_SCALE);
     gl.uniform2f(u.uTerrainSize, assets.terrain.width, assets.terrain.height);

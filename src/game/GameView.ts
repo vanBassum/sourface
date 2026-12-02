@@ -3,10 +3,8 @@ import { ITEM_SIZE } from './play/balance';
 import type { Store, Stored } from './play/Storage';
 import type { GameAssets } from './render/assets';
 import type { Actor } from './render/SpriteRenderer';
-import { ART_PER_WORLD } from './world/local/scale';
 import { objectKind } from './world/local/vegetation';
 
-const ART = 1 / ART_PER_WORLD;
 /** Where the ripe lemons hang in a tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const LAMP = objectKind('lamp');
@@ -77,7 +75,7 @@ export class GameView {
     if (!kid.inside) {
       walker('kid', kid.x, kid.y, kid.stride, kid.walking);
       const carried = sim.carrying();
-      if (carried) put(`carry_${carried}`, wx(kid.x) + 4 * ART, wy(kid.y) + ART * 0.5, 6);
+      if (carried) put(`carry_${carried}`, wx(kid.x), wy(kid.y), 6, { shift: 4, bias: 0.5 });
       if (kid.exhausted || kid.energy < 0.25) put('bubble_tired', wx(kid.x), wy(kid.y), 19, { overlay: true });
     }
 
@@ -87,7 +85,7 @@ export class GameView {
       const x = v.x + v.offX;
       const y = v.y + (v.state === 'queue' ? 0 : v.offY);
       walker(`person_${v.look}`, x, y, v.stride, v.state === 'walk');
-      if (v.drinking > 0) put('cup', wx(x) + 5 * ART, wy(y) + ART * 0.5, 7);
+      if (v.drinking > 0) put('cup', wx(x), wy(y), 7, { shift: 5, bias: 0.5 });
       if (v.mood) put(`bubble_${v.mood}`, wx(x), wy(y), 19, { overlay: true });
     }
 
@@ -97,7 +95,7 @@ export class GameView {
       const x = wx(t.cell.x + 0.5);
       const y = wy(t.cell.y + 0.8);
       if (i > 0) put(t.growing > 0 ? 'sapling' : 'lemon_tree_bare', x, y);
-      for (let k = 0; k < t.ripe && k < LEMON_SPOTS.length; k++) put('lemon', x + LEMON_SPOTS[k][0] * ART, y + ART, LEMON_SPOTS[k][1] + 1);
+      for (let k = 0; k < t.ripe && k < LEMON_SPOTS.length; k++) put('lemon', x, y, LEMON_SPOTS[k][1], { shift: LEMON_SPOTS[k][0], bias: 1 });
     });
 
     // --- the yard well shows whether there is water ---
@@ -109,30 +107,29 @@ export class GameView {
     const sy = wy(home.stand.y + 0.8);
     put(big ? 'stand_big' : 'lemonade_stand', sx, sy);
     const top = big ? 15 : 13;
-    const front = sy + ART;
     const half = big ? 19 : 12;
     // The stand's grid as laid out, on the shelf behind the counter.
-    this.storeActors(sim.stand, sx, sy - 2 * ART, top, 3, actors);
+    this.storeActors(sim.stand, sx, sy, top + 2, 3, -2, actors);
     // Poured cups in a row along the front of the counter.
-    this.storeActors(sim.output, sx, sy - 0.5 * ART, top, 1, actors);
+    this.storeActors(sim.output, sx, sy, top + 0.5, 1, -0.5, actors);
     const step = kid.steps[0];
     const brewing = !kid.walking && step?.kind === 'brew';
-    if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx + (big ? 3 : 1) * ART, front, top);
-    if (brewing) put('spoon', sx + (big ? 5 : 3) * ART, front + ART, top + 6 + Math.round(Math.sin(time * 12) * 1.5));
+    if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx, sy, top, { shift: big ? 3 : 1, bias: 1 });
+    if (brewing) put('spoon', sx, sy, top + 6 + Math.round(Math.sin(time * 12) * 1.5), { shift: big ? 5 : 3, bias: 2 });
     // A cup on its way over the table while serving.
     if (!kid.walking && step?.kind === 'serve' && kid.workTotal > 0 && kid.work > 0) {
       const slot = home.queue[0];
       const t = Math.min(1, kid.work / kid.workTotal);
-      put('cup', wx(kid.x + (slot.x + 0.5 - kid.x) * t), front + ART, top + 2);
+      put('cup', wx(kid.x + (slot.x + 0.5 - kid.x) * t), sy, top + 2, { bias: 2 });
     }
-    if (!sim.open) put('sign_closed', sx + (half + 6) * ART, sy + 2 * ART);
+    if (!sim.open) put('sign_closed', sx, sy, 0, { shift: half + 6, bias: 2 });
 
     // --- the storage crate, with its contents on top ---
     if (sim.built.shed) {
       const cx = wx(home.shed.x + 0.5);
       const cy = wy(home.shed.y + 0.8);
       put('storage_crate', cx, cy);
-      this.storeActors(sim.shed, cx, cy + 0.5 * ART, 9, 2, actors);
+      this.storeActors(sim.shed, cx, cy, 9, 2, 0.5, actors);
     }
 
     // --- lamplight at night ---
@@ -142,23 +139,31 @@ export class GameView {
   }
 
   /**
-   * A storage grid drawn in the world: each thing where it lies in the grid, centred on x, the front row `lift`
-   * art pixels up, every row further back `rowPx` higher.
+   * A storage grid drawn in the world: each thing where it lies in the grid, centred on (x, y) on screen, the front
+   * row `lift` art pixels up, every row further back `rowPx` higher. `bias` is added to the depth.
    */
-  private storeActors(store: Store, x: number, y: number, lift: number, rowPx: number, out: Actor[]): void {
+  private storeActors(store: Store, x: number, y: number, lift: number, rowPx: number, bias: number, out: Actor[]): void {
     const cellPx = 3;
     for (const p of store.items) {
       const { w, h } = ITEM_SIZE[p.item];
-      const ax = x + (-(store.w * cellPx) / 2 + (p.x + w / 2) * cellPx) * ART;
+      const shift = -(store.w * cellPx) / 2 + (p.x + w / 2) * cellPx;
       const back = store.h - (p.y + h);
       // Back rows a hair further back, so they are drawn first.
-      out.push({ sprite: this.assets.sprite(LOOK[p.item]), x: ax, y: y - back * 0.001, lift: lift + back * rowPx });
+      out.push({ sprite: this.assets.sprite(LOOK[p.item]), x, y, lift: lift + back * rowPx, shift, bias: bias - back * 0.01 });
     }
   }
 
-  /** What is under the point (cx, cy), given in cells: people first, then the things of the business. */
-  pick(sim: Lemonade, cx: number, cy: number): Pick | null {
-    const person = (x: number, y: number): boolean => Math.abs(cx - x) < 0.5 && cy > y - 1.6 && cy < y + 0.25;
+  /**
+   * What is under the pointer: people first, then the things of the business.
+   * `at` gives where a point (in cells) is on screen relative to the pointer, in art pixels.
+   */
+  pick(sim: Lemonade, at: (cx: number, cy: number) => { x: number; y: number }): Pick | null {
+    /** Whether the pointer is in the box `w` art pixels either side of the point, `up` above and `down` below it. */
+    const box = (x: number, y: number, w: number, up: number, down: number): boolean => {
+      const p = at(x, y);
+      return Math.abs(p.x) < w && p.y > -down && p.y < up;
+    };
+    const person = (x: number, y: number): boolean => box(x, y, 7, 26, 4);
     const k = sim.kid;
     if (!k.inside && person(k.x, k.y)) return { kind: 'kid' };
     let best: Villager | null = null;
@@ -170,7 +175,7 @@ export class GameView {
     const home = sim.town.home;
     /** A thing standing on `cell`: `w` cells wide either side, `h` cells tall. */
     const thing = (c: { x: number; y: number } | null, w: number, h: number): boolean =>
-      c !== null && Math.abs(cx - (c.x + 0.5)) < w && cy < c.y + 1 && cy > c.y + 1 - h;
+      c !== null && box(c.x + 0.5, c.y + 0.8, w * 16, (h - 0.2) * 16, 4);
     if (thing(home.stand, sim.built.stand ? 1.4 : 1, 1.6)) return { kind: 'place', place: 'stand' };
     if (sim.built.shed && thing(home.shed, 0.8, 1.2)) return { kind: 'place', place: 'shed' };
     if (thing(home.well, 0.6, 1.6)) return { kind: 'place', place: 'yardWell' };

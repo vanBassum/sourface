@@ -1,4 +1,4 @@
-import { Camera2D, type EngineContext, type Game, type Input, smoothstep } from '@engine';
+import { Camera2D, type EngineContext, type Game, ISOMETRIC, type Input, smoothstep } from '@engine';
 import { CameraController } from './CameraController';
 import { ChunkCache } from './ChunkCache';
 import { type GameAssets, loadAssets } from './render/assets';
@@ -88,6 +88,7 @@ export class MainGame implements Game {
   private press: { moved: number } | null = null;
 
   async init(ctx: EngineContext): Promise<void> {
+    this.camera.projection = ISOMETRIC;
     this.assets = await loadAssets();
     const gl = ctx.renderer.gl;
     this.renderer = new WorldRenderer(gl);
@@ -146,7 +147,8 @@ export class MainGame implements Game {
     const { kid, town } = sim;
     this.gameHud.update(sim, this.speed, dt);
     // The label floats above the kid's head (above the door while they are inside).
-    const head = this.camera.worldToScreen(town.worldX(kid.x), town.worldY(kid.y) - (kid.inside ? 30 : 24) * ART);
+    const foot = this.camera.worldToScreen(town.worldX(kid.x), town.worldY(kid.y));
+    const head = { x: foot.x, y: foot.y - (kid.inside ? 30 : 24) * ART * this.camera.zoom };
     const act = sim.activity();
     this.gameHud.setActivity(act.text, act.progress, head.x / dpr(), head.y / dpr());
     this.actors = this.view?.actors(sim, this.time) ?? [];
@@ -169,9 +171,15 @@ export class MainGame implements Game {
   }
 
   private pickAt(px: number, py: number, sim: Lemonade): ReturnType<GameView['pick']> {
-    const p = this.camera.screenToWorld(px, py);
-    const { layout } = sim.town;
-    return this.view?.pick(sim, p.x * LOCAL_SCALE - layout.x0, p.y * LOCAL_SCALE - layout.y0) ?? null;
+    const { town } = sim;
+    const cam = this.camera;
+    // Everything in art pixels on screen, relative to the pointer.
+    const toArt = 1 / (cam.zoom * ART);
+    const at = (cx: number, cy: number): { x: number; y: number } => {
+      const s = cam.worldToScreen(town.worldX(cx), town.worldY(cy));
+      return { x: (s.x - px) * toArt, y: (s.y - py) * toArt };
+    };
+    return this.view?.pick(sim, at) ?? null;
   }
 
   /** Switches between playing and the map. Without a game there is only the map. */
@@ -184,8 +192,8 @@ export class MainGame implements Game {
       // Look at the stand.
       const { town } = this.sim;
       const { stand } = town.home;
-      this.camera.x = town.worldX(stand.x + 0.5);
-      this.camera.y = town.worldY(stand.y - 4);
+      this.camera.x = town.worldX(stand.x - 2.5);
+      this.camera.y = town.worldY(stand.y - 2.5);
       this.camera.setZoom(PLAY_ZOOM * dpr(), true);
     }
   }
@@ -283,10 +291,8 @@ export class MainGame implements Game {
   private updateAmbience(zoom: number): void {
     this.ambient = [];
     if (!this.showDetail(zoom) || zoom < SPRITE_FADE[0]) return;
-    const cam = this.camera;
-    const a = cam.screenToWorld(0, 0);
-    const b = cam.screenToWorld(cam.viewportWidth, cam.viewportHeight);
-    const villages = this.local.villagesWithin(Math.floor(a.x * LOCAL_SCALE), Math.floor(a.y * LOCAL_SCALE), Math.ceil(b.x * LOCAL_SCALE), Math.ceil(b.y * LOCAL_SCALE));
+    const b = this.camera.visibleBounds();
+    const villages = this.local.villagesWithin(Math.floor(b.x0 * LOCAL_SCALE), Math.floor(b.y0 * LOCAL_SCALE), Math.ceil(b.x1 * LOCAL_SCALE), Math.ceil(b.y1 * LOCAL_SCALE));
     ambientActors(this.assets, villages, this.time, this.ambient);
   }
 
@@ -298,12 +304,11 @@ export class MainGame implements Game {
     const cam = this.camera;
     const margin = 6; // local tiles: sprites (houses most of all) reach beyond their own tile
     const toChunk = (world: number, pad: number): number => Math.floor((world * LOCAL_SCALE + pad) / CHUNK_SIZE);
-    const a = cam.screenToWorld(0, 0);
-    const b = cam.screenToWorld(cam.viewportWidth, cam.viewportHeight);
-    const x0 = Math.max(0, toChunk(a.x, -margin));
-    const y0 = Math.max(0, toChunk(a.y, -margin));
-    const x1 = Math.min(this.local.chunksX - 1, toChunk(b.x, margin));
-    const y1 = Math.min(this.local.chunksY - 1, toChunk(b.y, margin));
+    const b = cam.visibleBounds();
+    const x0 = Math.max(0, toChunk(b.x0, -margin));
+    const y0 = Math.max(0, toChunk(b.y0, -margin));
+    const x1 = Math.min(this.local.chunksX - 1, toChunk(b.x1, margin));
+    const y1 = Math.min(this.local.chunksY - 1, toChunk(b.y1, margin));
     if (x1 < x0 || y1 < y0) return;
     const focusX = (cam.x * LOCAL_SCALE) / CHUNK_SIZE;
     const focusY = (cam.y * LOCAL_SCALE) / CHUNK_SIZE;
