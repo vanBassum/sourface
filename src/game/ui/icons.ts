@@ -25,6 +25,8 @@ const ICONS: Record<string, readonly string[]> = {
   medal: ['.kRk..kRk.', '.kRrkkrRk.', '..kRrrRk..', '...kyyk...', '..kYyyok..', '.kYyYyyok.', '.kyYYYyok.', '.kyyYyyok.', '..kyyyok..', '...kkkk...'],
   coins: ['...kkkkk..', '..kYYyyok.', '..kkkkkkk.', '.kYYyyyok.', 'kkkkkkkkk.', 'kYYyyyyok.', 'kyyyyyyok.', 'kkkkkkkkk.', 'kYyyyyyok.', '.kkkkkkk..'],
   bulb: ['..kkkk..', '.kYYYyk.', 'kYYyyyyk', 'kYyyyyok', 'kyyyyyok', '.kyyyok.', '..kook..', '..kiik..', '..kIIk..', '...kk...'],
+  grid: ['kkk.kkk', 'kkk.kkk', 'kkk.kkk', '.......', 'kkk.kkk', 'kkk.kkk', 'kkk.kkk'],
+  list: ['kk.kkkkk', 'kk.kkkkk', '........', 'kk.kkkkk', 'kk.kkkkk', '........', 'kk.kkkkk', 'kk.kkkkk'],
   pin: ['..kkkk..', '.krRRrk.', 'krRWWrrk', 'krRWWrrk', 'krrrrrrk', '.krrrrk.', '..krrk..', '...kk...'],
   hammer: ['.kkkkkk...', 'kIIIIIIk..', 'kiiiiiik..', '.kkkknk...', '....knk...', '....knk...', '....knk...', '....knk...', '....knk...', '....kkk...'],
 };

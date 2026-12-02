@@ -8,3 +8,9 @@ export const percent = (fraction: number): string => `${Math.round(fraction * 10
 /** Text made safe to put in HTML. */
 export const escapeHtml = (text: string): string =>
   text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
+
+/** Minutes since midnight as hh:mm. */
+export function formatTime(minutes: number): string {
+  const m = Math.floor(minutes);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}

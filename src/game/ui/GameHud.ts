@@ -1,21 +1,23 @@
-import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
-import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager, stockTotal } from '../play/Lemonade';
-import { FLAVOURS, type Flavour, type Recipe, cupsOf, sameRecipe } from '../play/Recipe';
+import { JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
+import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Villager } from '../play/Lemonade';
 import type { Stored } from '../play/Storage';
-import { escapeHtml, formatMoney, percent } from './format';
+import { formatMoney, formatTime, percent } from './format';
 import { ICON_HTML, ITEM_ICON } from './icons';
-import { RecipeWorkshop, WORKSHOP_CSS } from './RecipeWorkshop';
+import { PANEL_CSS } from './panel';
+import { RecipeWorkshop } from './RecipeWorkshop';
+import { STAND_CSS, StandWindow } from './StandWindow';
 
 export { formatMoney } from './format';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
-export type WindowId = 'stand' | 'recipe' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
+export type WindowId = 'stand' | 'recipe' | 'people' | 'market' | 'finances' | 'build' | 'villager';
+/** Windows shown big, in the middle of the screen. */
+const WIDE: readonly WindowId[] = ['stand', 'recipe'];
 
 const MENUS: readonly [WindowId, string, string][] = [
   ['stand', 'Stand', 'stand'],
   ['recipe', 'Recipe', 'cup'],
   ['people', 'People', 'person'],
-  ['stock', 'Stock', 'crate'],
   ['market', 'Market', 'basket'],
   ['finances', 'Finances', 'coin'],
   ['build', 'Build', 'hammer'],
@@ -24,9 +26,6 @@ const MENUS: readonly [WindowId, string, string][] = [
 const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
 
 const ITEM_LABEL: Record<Stored, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water', cup: 'Cups' };
-const ITEM_ONE: Record<Stored, string> = { lemons: 'A lemon', sugar: 'A bag of sugar', water: 'A bucket of water', cup: 'A cup of lemonade' };
-const TOO_MUCH: Record<Flavour, string> = { sour: 'Too sour', sweet: 'Too sweet', light: 'Too watery' };
-const recipeText = (r: Recipe): string => `${r.lemons} lemons, ${r.sugar} sugar, ${r.water} water`;
 
 const CSS = `
 .lh { position: fixed; color: #3a2a1c; font: 600 15px/1.45 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
@@ -76,8 +75,6 @@ const CSS = `
 .lh-meter.sour > i { background: #e8c228; }
 .lh-meter.sweet > i { background: #cfc4ae; }
 .lh-meter.light > i { background: #4a9be0; }
-.lh-recipe { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
-.lh-recipe .lh-icon { width: 14px; margin-left: 4px; }
 .lh-card { padding: 6px 8px; margin: 6px 0; background: #fff6df; border: 2px solid #d9bf8c; border-radius: 8px; }
 .lh-bottom { left: 50%; bottom: 96px; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .lh-toast { display: inline-block; padding: 5px 14px; background: #fff; border: 3px solid #6a462c; border-radius: 10px; transition: opacity 0.4s; }
@@ -89,24 +86,6 @@ const CSS = `
 .lh-summary h2 { margin: 0 0 6px; font-size: 20px; }
 `;
 
-function formatTime(minutes: number): string {
-  const m = Math.floor(minutes);
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
-
-const CELL = 28;
-
-/** A store as its grid, inventory style: every lemon, bag and bucket on the cells it takes. */
-function gridHtml(store: Store): string {
-  const items = store.items.map((p) => {
-    const { w, h } = ITEM_SIZE[p.item];
-    const box = `left:${p.x * CELL}px;top:${p.y * CELL}px;width:${w * CELL + 1}px;height:${h * CELL + 1}px`;
-    const what = p.recipe ? `${ITEM_ONE[p.item]}: ${recipeText(p.recipe)}` : ITEM_ONE[p.item];
-    return `<span class="lh-it ${p.item}" style="${box}" title="${what}">${ICON_HTML[ITEM_ICON[p.item]]}</span>`;
-  });
-  return `<div class="lh-grid" style="width:${store.w * CELL + 1}px;height:${store.h * CELL + 1}px">${items.join('')}</div>`;
-}
-
 /** A bar; `kind` true colours it as bad, a string is a CSS class for its colour. */
 function meter(fraction: number, kind: boolean | string = false): string {
   const p = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
@@ -114,10 +93,6 @@ function meter(fraction: number, kind: boolean | string = false): string {
   return `<span class="lh-meter${cls}"><i style="width:${p}%"></i></span>`;
 }
 
-/** A recipe in a few icons: lemons, sugar and water per batch. */
-function recipeHtml(r: Recipe): string {
-  return `<span class="lh-recipe" title="${recipeText(r)} per batch">${ITEMS.map((i) => `${ICON_HTML[ITEM_ICON[i]]}${r[i]}`).join('')}</span>`;
-}
 
 
 function stars(n: number): string {
@@ -159,10 +134,11 @@ export class GameHud {
   private pressing = false;
   private sim: Lemonade | null = null;
   private readonly workshop = new RecipeWorkshop();
+  private readonly standWindow = new StandWindow();
 
   constructor(setSpeed: (speed: number) => void, parent: HTMLElement = document.body) {
     this.style = document.createElement('style');
-    this.style.textContent = CSS + WORKSHOP_CSS;
+    this.style.textContent = CSS + PANEL_CSS + STAND_CSS;
     document.head.append(this.style);
 
     this.top = el('lh lh-box lh-top');
@@ -215,7 +191,9 @@ export class GameHud {
       this.workshop.patch(this.win, this.sim);
     });
     this.win.addEventListener('change', (e) => {
-      (e.target as HTMLElement).blur();
+      const t = e.target as HTMLSelectElement;
+      if (t.dataset.sel === 'brew') this.sim?.brewRecipe(Number(t.value));
+      t.blur();
       this.pressing = false;
       this.winHtml = '';
       this.renderWindow();
@@ -245,7 +223,7 @@ export class GameHud {
     this.villager = villager;
     this.winHtml = '';
     this.win.style.display = id ? '' : 'none';
-    this.win.classList.toggle('lh-wide', id === 'recipe');
+    this.win.classList.toggle('lh-wide', id !== null && WIDE.includes(id));
     for (const [m, b] of this.menuButtons) b.classList.toggle('on', m === id);
     this.renderWindow();
   }
@@ -255,8 +233,7 @@ export class GameHud {
     if (target.kind === 'kid') this.show('people');
     else if (target.kind === 'villager') this.show('villager', target.villager);
     else if (target.place === 'stand') this.show('stand');
-    else if (target.place === 'market') this.show('market');
-    else this.show('stock');
+    else this.show('market');
   }
 
   /** A button in the window: `name:argument`. */
@@ -265,7 +242,7 @@ export class GameHud {
     if (!sim) return;
     const [name, arg = '', arg2 = ''] = action.split(':');
     const n = Number(arg2 || arg);
-    if (this.workshop.act(sim, name, arg)) {
+    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name, arg)) {
       this.winHtml = '';
       this.renderWindow();
       return;
@@ -334,7 +311,8 @@ export class GameHud {
   /** Redraws the open window if its content changed (not while a button in it is being pressed). */
   private renderWindow(): void {
     const sim = this.sim;
-    if (!this.open || !sim || this.pressing) return;
+    // Not while a button is pressed or a drop-down list is open: rebuilding would take it away.
+    if (!this.open || !sim || this.pressing || document.activeElement?.tagName === 'SELECT') return;
     const html = this.windowHtml(sim, this.open);
     if (html === this.winHtml) return;
     this.winHtml = html;
@@ -347,15 +325,13 @@ export class GameHud {
     const title = (ic: string, text: string): string => `<h2>${ICON_HTML[ic] ?? ''}${text}${btn('close', '×')}</h2>`.replace('<button', '<button class="lh-close"');
     switch (id) {
       case 'stand':
-        return title('stand', 'Lemonade stand') + this.standHtml(sim);
+        return this.standWindow.html(sim);
       case 'recipe':
         return this.workshop.html(sim);
       case 'people':
         return title('person', 'People') + this.peopleHtml(sim);
-      case 'stock':
-        return title('crate', 'Stock') + this.stockHtml(sim);
       case 'market':
-        return title('basket', 'Shopping list') + this.marketHtml(sim);
+        return title('basket', 'Shopping list') + this.marketHtml(sim) + this.sourcesHtml(sim);
       case 'finances':
         return title('coin', 'Finances') + this.financesHtml(sim);
       case 'build':
@@ -363,53 +339,6 @@ export class GameHud {
       case 'villager':
         return this.villager ? title('person', this.villager.name) + this.villagerHtml(sim, this.villager) : '';
     }
-  }
-
-  private standHtml(sim: Lemonade): string {
-    const size = sim.standSize;
-    const need = sim.jugNeeds;
-    const t = sim.today;
-    const rep = sim.reputation;
-    return [
-      row(`<span class="lh-badge${sim.open ? ' on' : ''}">${sim.open ? 'Open' : 'Closed'}</span>`, grow, `<span class="lh-dim">${sim.built.stand ? 'Big stand' : 'Small stand'} · ${sim.built.jug ? 'big jug' : 'small jug'}</span>`),
-      '<div class="lh-sep"></div>',
-      row('Price per cup', grow, stepper('price', formatMoney(sim.price))),
-      `<div class="lh-dim" style="text-align:right">a cup costs about ${formatMoney(Math.round(stockTotal(sim.cupCost())))} to make</div>`,
-      row('Recipe', grow, `<b>${escapeHtml(sim.recipes[sim.brewing].name)}</b>`, recipeHtml(sim.recipe), btn('show:recipe', 'Change')),
-      row('Opens at', grow, stepper('open', formatTime(sim.openAt))),
-      row('Closes at', grow, stepper('close-at', formatTime(sim.closeAt))),
-      `<div class="lh-dim">One batch: ${recipeText(need)} → ${cupsOf(need)} cups</div>`,
-      '<div class="lh-sep"></div>',
-      `<h3>On the stand <span class="lh-dim">· ${sim.stand.used}/${sim.stand.cells} cells</span></h3>`,
-      gridHtml(sim.stand),
-      sim.jugFits ? '' : `<div class="lh-warn">A jug's ingredients don't fit in the stand's ${sim.stand.w}×${sim.stand.h} grid.</div>`,
-      ...this.pouredHtml(sim),
-      '<div class="lh-sep"></div>',
-      '<h3>Today</h3>',
-      row('Cups sold', grow, `<b>${t.sold}</b>`),
-      row('To their taste', grow, t.sold > 0 ? `<b>${percent(t.liked / t.sold)}</b>` : '<span class="lh-dim">–</span>'),
-      row('Tips', grow, `<b>${formatMoney(t.tips)}</b>`),
-      ...FLAVOURS.map((f) => row(TOO_MUCH[f], grow, `<b${t.complaints[f] > 0 ? ' class="lh-warn"' : ''}>${t.complaints[f]}</b>`)),
-      row('Found it sold out', grow, `<b${t.missed > 0 ? ' class="lh-warn"' : ''}>${t.missed}</b>`),
-      row('Found it too pricey', grow, `<b>${t.pricey}</b>`),
-      row('Left the line angry', grow, `<b${t.angry > 0 ? ' class="lh-warn"' : ''}>${t.angry}</b>`),
-      row('Reputation', meter((rep + 1) / 2, rep < 0)),
-      `<div class="lh-dim">Seen from ${size.sight} steps away · serving takes ${size.serveMinutes} min</div>`,
-    ].join('');
-  }
-
-  /** The cups on the stand, by the recipe they were made with. */
-  private pouredHtml(sim: Lemonade): string[] {
-    const groups: { recipe: Recipe; cups: number }[] = [];
-    for (const p of sim.cupsOnStand) {
-      const rec = p.recipe ?? sim.recipe;
-      const g = groups.find((x) => sameRecipe(x.recipe, rec));
-      if (g) g.cups++;
-      else groups.push({ recipe: rec, cups: 1 });
-    }
-    return groups.map((g) =>
-      row(`<span class="lh-dim">${escapeHtml(sim.nameOf(g.recipe) ?? 'Old recipe')}</span>`, recipeHtml(g.recipe), grow, `<b>${g.cups}</b>&nbsp;${g.cups === 1 ? 'cup' : 'cups'}`),
-    );
   }
 
   private peopleHtml(sim: Lemonade): string {
@@ -442,16 +371,8 @@ export class GameHud {
     ].join('');
   }
 
-  private stockHtml(sim: Lemonade): string {
-    const used = (store: Store): string => `<span class="lh-dim">· ${store.used}/${store.cells} cells</span>`;
-    const carried = ITEMS.filter((i) => sim.kid.carry[i] > 0).map((i) => `${sim.kid.carry[i]} ${ITEM_LABEL[i].toLowerCase()}`);
-    const stores = [
-      `<h3>Stand ${used(sim.stand)}</h3>`,
-      gridHtml(sim.stand),
-      sim.built.shed ? `<h3>Storage crate ${used(sim.shed)}</h3>${gridHtml(sim.shed)}` : '<h3>Storage crate</h3><div class="lh-dim">Not built yet.</div>',
-      row('Carried', grow, carried.length > 0 ? `<b>${carried.join(', ')}</b>` : '<span class="lh-dim">nothing</span>'),
-      `<div class="lh-dim">Nothing stacks: a lemon or a cup takes 1 cell, a bag of sugar 1×2, a bucket of water 2×2. ${sim.kid.name} tidies up when something doesn't fit.</div>`,
-    ].join('');
+  /** Where ingredients come from for free. */
+  private sourcesHtml(sim: Lemonade): string {
     const far = (p: Place): string => {
       const d = sim.distanceTo(p);
       return d === undefined ? '' : `<span class="lh-dim">${d} steps</span>`;
@@ -466,7 +387,6 @@ export class GameHud {
     if (sim.squareWell) sources.push(row(ICON_HTML.water, 'Village well', grow, `<b>${sim.squareWell.water}/${sim.squareWell.capacity}</b>`, far('squareWell')));
     sources.push(row(ICON_HTML.sugar, "Mum's free sugar", grow, `<b>${sim.mumFree}/${MUM.free}</b>`, far('home')));
     return [
-      stores,
       '<h3>Free sources</h3>',
       ...sources,
       `<div class="lh-dim">Trees ripen a lemon every ${LEMON_MINUTES} min of daylight, wells refill slowly, mum puts out sugar every morning.</div>`,

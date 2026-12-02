@@ -1224,6 +1224,22 @@ export class Lemonade {
     for (const v of this.queue.slice()) this.leaveQueue(v);
   }
 
+  /** The batch being made: its cups, how far along it is (0..1) and the game minutes left; null when the kid is not brewing. */
+  get batch(): { cups: number; progress: number; minutesLeft: number } | null {
+    const k = this.kid;
+    const step = k.steps[0];
+    if (!step || step.kind !== 'brew' || k.walking || k.workTotal <= 0) return null;
+    return { cups: cupsOf(this.recipe), progress: Math.min(1, k.work / k.workTotal), minutesLeft: Math.max(0, k.workTotal - k.work) };
+  }
+
+  /** What the stand is still short of for the next batch. */
+  missingForBatch(): Stock {
+    const need = this.jugNeeds;
+    const out = emptyStock();
+    for (const i of ITEMS) out[i] = Math.max(0, need[i] - this.stand.stock[i]);
+    return out;
+  }
+
   /** The cups on the stand, each with the recipe it was made with. */
   get cupsOnStand(): Placed[] {
     return this.stand.items.filter((p) => p.item === 'cup');
