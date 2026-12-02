@@ -432,6 +432,23 @@ export class Lemonade {
     return shop === 'mum' ? MUM.price : MARKET.price[item];
   }
 
+  /** What one of `item` costs to buy now: where it is sold today, otherwise the usual market price. Water is free. */
+  unitPrice(item: Item): number {
+    if (item === 'water') return 0;
+    const shop = this.shopFor(item);
+    return shop ? this.priceOf(shop, item) : MARKET.price[item];
+  }
+
+  /**
+   * Estimated cost of one cup with `recipe`, per ingredient, in cents: as if everything were bought at today's prices.
+   * Free lemons from the trees and mum's free sugar make it cheaper in practice.
+   */
+  cupCost(recipe: Recipe = this.recipe): Stock {
+    const { scale, cups } = this.jug;
+    const per = (item: Item): number => (recipe[item] * scale * this.unitPrice(item)) / cups;
+    return { lemons: per('lemons'), sugar: per('sugar'), water: per('water') };
+  }
+
   canBuild(id: UpgradeId): boolean {
     return !this.built[id] && this.money >= UPGRADES[id].cost;
   }

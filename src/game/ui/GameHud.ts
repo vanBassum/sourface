@@ -1,5 +1,5 @@
 import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, RECIPE, UPGRADES, type UpgradeId } from '../play/balance';
-import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager } from '../play/Lemonade';
+import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager, stockTotal } from '../play/Lemonade';
 import { FLAVOURS, type Flavour, type PresetId, type Recipe, sameRecipe, tasteOf } from '../play/Recipe';
 import type { Stored } from '../play/Storage';
 
@@ -404,6 +404,7 @@ export class GameHud {
       row(`<span class="lh-badge${sim.open ? ' on' : ''}">${sim.open ? 'Open' : 'Closed'}</span>`, grow, `<span class="lh-dim">${sim.built.stand ? 'Big stand' : 'Small stand'} · ${sim.built.jug ? 'big jug' : 'small jug'}</span>`),
       '<div class="lh-sep"></div>',
       row('Price per cup', grow, stepper('price', formatMoney(sim.price))),
+      `<div class="lh-dim" style="text-align:right">a cup costs about ${formatMoney(Math.round(stockTotal(sim.cupCost())))} to make</div>`,
       row('Recipe', grow, recipeHtml(sim.recipe), btn('show:recipe', 'Change')),
       row('Opens at', grow, stepper('open', formatTime(sim.openAt))),
       row('Closes at', grow, stepper('close-at', formatTime(sim.closeAt))),
@@ -420,6 +421,20 @@ export class GameHud {
       row('Left the line angry', grow, `<b${t.angry > 0 ? ' class="lh-warn"' : ''}>${t.angry}</b>`),
       row('Reputation', meter((rep + 1) / 2, rep < 0)),
       `<div class="lh-dim">Seen from ${size.sight} steps away · serving takes ${size.serveMinutes} min</div>`,
+    ].join('');
+  }
+
+  /** Estimated cost of a cup with the current recipe, and what is left of the price. */
+  private costHtml(sim: Lemonade): string {
+    const cost = sim.cupCost();
+    const total = stockTotal(cost);
+    const margin = sim.price - total;
+    const cents = (c: number): string => (c > 0 ? `${Math.round(c)}¢` : 'free');
+    const parts = ITEMS.map((i) => `${ITEM_LABEL[i].toLowerCase()} ${cents(cost[i])}`).join(', ');
+    return [
+      row('Cost per cup', grow, `<b>≈ ${formatMoney(Math.round(total))}</b>`),
+      row(`Left of the ${formatMoney(sim.price)} price`, grow, `<b${margin < 0 ? ' class="lh-warn"' : ''}>≈ ${formatMoney(Math.round(margin))}</b>`),
+      `<div class="lh-dim">${parts}, at today's shop prices. Lemons from the trees and mum's free sugar cost nothing.</div>`,
     ].join('');
   }
 
@@ -459,6 +474,7 @@ export class GameHud {
       `<div class="lh-dim">Ingredients per small jug${sim.built.jug ? ' (the big jug takes twice as much)' : ''}. The bars show how much of the taste each one makes up.</div>`,
       ...ITEMS.map(ingredient),
       `<div class="lh-dim">One jug: ${recipeText(sim.jugNeeds)} → ${sim.jug.cups} cups</div>`,
+      this.costHtml(sim),
       sim.jugFits ? '' : `<div class="lh-warn">A jug's ingredients don't fit in the stand's ${sim.stand.w}×${sim.stand.h} grid.</div>`,
       '<h3>Quick choices</h3>',
       `<div class="lh-presets">${presets}</div>`,
