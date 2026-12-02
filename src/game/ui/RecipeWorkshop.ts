@@ -1,6 +1,6 @@
 import { RECIPE } from '../play/balance';
 import { ITEMS, type Item, type Lemonade } from '../play/Lemonade';
-import { FLAVOURS, type Flavour, type Recipe, type Taste, match, sameRecipe, score, tasteOf, tipShare } from '../play/Recipe';
+import { FLAVOURS, type Flavour, type Recipe, type Taste, cupsOf, match, mostOf, sameRecipe, score, spaceOf, tasteOf, tipShare } from '../play/Recipe';
 import { escapeHtml, formatMoney, percent } from './format';
 import { ICON_HTML, ITEM_ICON, icon } from './icons';
 
@@ -133,10 +133,13 @@ export class RecipeWorkshop {
     this.draft = null;
   }
 
-  /** A slider moved. */
-  slide(sim: Lemonade, item: Item, value: number): void {
-    const next = { ...this.current(sim), [item]: value };
+  /** A slider moved; returns the amount that fits in the jug. */
+  slide(sim: Lemonade, item: Item, value: number): number {
+    const r = this.current(sim);
+    const amount = Math.min(value, mostOf(r, item, sim.jug.holds));
+    const next = { ...r, [item]: amount };
     this.draft = sameRecipe(next, sim.recipes[this.selected].recipe) ? null : next;
+    return amount;
   }
 
   /** A button of the workshop (`w-...`); returns false if it was not one. */
@@ -211,19 +214,20 @@ export class RecipeWorkshop {
     );
 
     const slider = (item: Item): string => {
+      // The slider goes as far as the jug would take with nothing else in it; it stops where the jug is full.
       const min = RECIPE.min[item];
-      const max = RECIPE.max[item];
-      const p = ((r[item] - min) / (max - min)) * 100;
+      const max = mostOf(RECIPE.min, item, sim.jug.holds);
+      const p = ((r[item] - min) / Math.max(1, max - min)) * 100;
       return lw(
         'lw-row',
         ICON_HTML[ITEM_ICON[item]],
-        `<span class="lw-label">${ITEM_NAME[item]}${live(`units-${item}`, this.units(sim, r, item), 'small')}</span>`,
+        `<span class="lw-label">${ITEM_NAME[item]}${live(`units-${item}`, this.units(r, item), 'small')}</span>`,
         `<input class="lw-slider" type="range" data-r="${item}" min="${min}" max="${max}" step="1" value="${r[item]}" style="--c:${ITEM_COLOR[item]};--p:${p}%">`,
-        live(`share-${item}`, percent(tasteOf(r)[item === 'lemons' ? 'sour' : item === 'sugar' ? 'sweet' : 'light']), 'span', 'lw-box'),
+        live(`amount-${item}`, String(r[item]), 'span', 'lw-box'),
       );
     };
     const chips = [
-      `<span class="lw-chip">${ICON_HTML.cup}${sim.jug.cups} cups per jug</span>`,
+      live('cups', lv.cups, 'span', 'lw-chip'),
       brewing ? '<span class="lw-chip">★ Brewing now</span>' : `<button class="lw-chip" data-a="w-brew:${this.selected}">☆ Brew this one</button>`,
       this.draft ? '<span class="lw-chip warn">Unsaved changes</span>' : '',
     ];
@@ -234,9 +238,9 @@ export class RecipeWorkshop {
         icon('pitcher', 4),
         `<div><div class="lw-name">${escapeHtml(named.name)} ${brewing ? '<small>(brewing)</small>' : ''}<button class="lw-pen" data-a="w-rename" title="Rename">✎</button></div><div class="lw-chips">${chips.join('')}</div></div>`,
       ),
-      `<div class="lw-sec">Ingredient ratio<span class="lw-total">Total: 100% <span class="lw-ok">✓</span></span></div>`,
+      `<div class="lw-sec">Ingredients <small>per batch</small>${live('jug', lv.jug, 'span', 'lw-total')}</div>`,
       ...ITEMS.map(slider),
-      `<div class="lw-sec">Taste profile <small>(calculated)</small><span title="Sour, sweet and light on a scale of 10, from the share of each ingredient. A bucket of water counts double.">ⓘ</span></div>`,
+      `<div class="lw-sec">Taste profile <small>(calculated)</small><span title="Sour, sweet and light on a scale of 10, from how much of each is in the jug. A bucket of water counts double.">ⓘ</span></div>`,
       live('profile', lv.profile),
       live('cost', lv.cost),
     );
@@ -275,8 +279,11 @@ export class RecipeWorkshop {
     }
   }
 
-  private units(sim: Lemonade, r: Recipe, item: Item): string {
-    return `${r[item] * sim.jug.scale} per jug`;
+  /** What an ingredient adds to the batch. */
+  private units(r: Recipe, item: Item): string {
+    if (item === 'sugar') return 'only sweetens';
+    const cups = r[item] * RECIPE.cupsFrom[item];
+    return `+${cups} ${cups === 1 ? 'cup' : 'cups'}`;
   }
 
   private live(sim: Lemonade): Record<string, string> {
@@ -286,9 +293,13 @@ export class RecipeWorkshop {
     const liked = heard.mean();
     const parts: Record<string, string> = {};
     for (const item of ITEMS) {
-      parts[`units-${item}`] = this.units(sim, r, item);
-      parts[`share-${item}`] = percent(t[item === 'lemons' ? 'sour' : item === 'sugar' ? 'sweet' : 'light']);
+      parts[`units-${item}`] = this.units(r, item);
+      parts[`amount-${item}`] = String(r[item]);
     }
+    const cups = cupsOf(r);
+    parts.cups = `${ICON_HTML.cup}${cups} cups per batch`;
+    const full = spaceOf(r) >= sim.jug.holds;
+    parts.jug = `${full ? 'Jug full' : 'Jug'}: ${spaceOf(r)} / ${sim.jug.holds} parts <span class="lw-ok">✓</span>`;
 
     parts.profile = FLAVOURS.map((f) => {
       const s = score(t, f);

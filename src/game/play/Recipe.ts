@@ -1,7 +1,7 @@
 import { type Rng, clamp } from '@engine';
-import { TASTE } from './balance';
+import { RECIPE, TASTE } from './balance';
 
-/** Ingredients for one small jug; the big jug takes twice as much of each. */
+/** What goes into the jug for one batch. */
 export interface Recipe {
   lemons: number;
   sugar: number;
@@ -121,4 +121,33 @@ export class TasteNotes {
     const best = clamp(mean * toScale, 0, 10);
     return { lo: clamp(best - half, 0, 10), best, hi: clamp(best + half, 0, 10) };
   }
+}
+
+/** Cups of lemonade one batch of `r` makes: lemons and water make the volume, sugar only sweetens. */
+export function cupsOf(r: Recipe): number {
+  return r.lemons * RECIPE.cupsFrom.lemons + r.sugar * RECIPE.cupsFrom.sugar + r.water * RECIPE.cupsFrom.water;
+}
+
+/** Parts of the jug a batch of `r` takes. */
+export function spaceOf(r: Recipe): number {
+  return r.lemons * RECIPE.space.lemons + r.sugar * RECIPE.space.sugar + r.water * RECIPE.space.water;
+}
+
+/** The most of `item` that fits in a jug of `holds` parts next to the rest of `r`. */
+export function mostOf(r: Recipe, item: keyof Recipe, holds: number): number {
+  const rest = spaceOf(r) - r[item] * RECIPE.space[item];
+  return Math.max(RECIPE.min[item], Math.floor((holds - rest) / RECIPE.space[item]));
+}
+
+/** `r` made to fit a jug of `holds` parts: whole numbers, at least the minimum, and taken down from the top if too much. */
+export function fitRecipe(r: Recipe, holds: number): Recipe {
+  const out: Recipe = { lemons: 0, sugar: 0, water: 0 };
+  for (const item of ['lemons', 'sugar', 'water'] as const) out[item] = Math.max(RECIPE.min[item], Math.round(r[item]));
+  // Too much: take away whatever there is most of, until it fits.
+  while (spaceOf(out) > holds) {
+    const item = (['water', 'sugar', 'lemons'] as const).reduce((a, b) => (out[a] - RECIPE.min[a] >= out[b] - RECIPE.min[b] ? a : b));
+    if (out[item] <= RECIPE.min[item]) break;
+    out[item]--;
+  }
+  return out;
 }

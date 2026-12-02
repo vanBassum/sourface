@@ -1,6 +1,6 @@
 import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
 import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager, stockTotal } from '../play/Lemonade';
-import { FLAVOURS, type Flavour, type Recipe, sameRecipe } from '../play/Recipe';
+import { FLAVOURS, type Flavour, type Recipe, cupsOf, sameRecipe } from '../play/Recipe';
 import type { Stored } from '../play/Storage';
 import { escapeHtml, formatMoney, percent } from './format';
 import { ICON_HTML, ITEM_ICON } from './icons';
@@ -114,9 +114,9 @@ function meter(fraction: number, kind: boolean | string = false): string {
   return `<span class="lh-meter${cls}"><i style="width:${p}%"></i></span>`;
 }
 
-/** A recipe in a few icons: lemons, sugar and water per small jug. */
+/** A recipe in a few icons: lemons, sugar and water per batch. */
 function recipeHtml(r: Recipe): string {
-  return `<span class="lh-recipe" title="${recipeText(r)} per small jug">${ITEMS.map((i) => `${ICON_HTML[ITEM_ICON[i]]}${r[i]}`).join('')}</span>`;
+  return `<span class="lh-recipe" title="${recipeText(r)} per batch">${ITEMS.map((i) => `${ICON_HTML[ITEM_ICON[i]]}${r[i]}`).join('')}</span>`;
 }
 
 
@@ -210,7 +210,7 @@ export class GameHud {
     this.win.addEventListener('input', (e) => {
       const s = e.target as HTMLInputElement;
       if (!s.dataset.r || !this.sim) return;
-      this.workshop.slide(this.sim, s.dataset.r as Item, Number(s.value));
+      s.value = String(this.workshop.slide(this.sim, s.dataset.r as Item, Number(s.value)));
       s.style.setProperty('--p', `${((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min))) * 100}%`);
       this.workshop.patch(this.win, this.sim);
     });
@@ -367,7 +367,6 @@ export class GameHud {
 
   private standHtml(sim: Lemonade): string {
     const size = sim.standSize;
-    const jug = sim.jug;
     const need = sim.jugNeeds;
     const t = sim.today;
     const rep = sim.reputation;
@@ -379,7 +378,7 @@ export class GameHud {
       row('Recipe', grow, `<b>${escapeHtml(sim.recipes[sim.brewing].name)}</b>`, recipeHtml(sim.recipe), btn('show:recipe', 'Change')),
       row('Opens at', grow, stepper('open', formatTime(sim.openAt))),
       row('Closes at', grow, stepper('close-at', formatTime(sim.closeAt))),
-      `<div class="lh-dim">One jug: ${recipeText(need)} → ${jug.cups} cups</div>`,
+      `<div class="lh-dim">One batch: ${recipeText(need)} → ${cupsOf(need)} cups</div>`,
       '<div class="lh-sep"></div>',
       `<h3>On the stand <span class="lh-dim">· ${sim.stand.used}/${sim.stand.cells} cells</span></h3>`,
       gridHtml(sim.stand),
@@ -548,7 +547,7 @@ export class GameHud {
         const action = sim.built[id] ? '<b style="color:#4f8a36">Built ✓</b>' : btn(`build:${id}`, `Build ${formatMoney(u.cost)}`, sim.canBuild(id));
         return `<div class="lh-card">${row(`<b>${u.name}</b>`, grow, action)}<div class="lh-dim">${u.text}</div></div>`;
       })
-      .join('') + `<div class="lh-dim">Now: a ${sim.stand.w}×${sim.stand.h} stand, ${sim.built.jug ? JUGS.big.cups : JUGS.small.cups} cups per jug.</div>`;
+      .join('') + `<div class="lh-dim">Now: a ${sim.stand.w}×${sim.stand.h} stand, a jug of ${sim.built.jug ? JUGS.big.holds : JUGS.small.holds} parts.</div>`;
   }
 
   private villagerHtml(sim: Lemonade, v: Villager): string {

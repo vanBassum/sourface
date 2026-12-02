@@ -5,7 +5,7 @@ import {
   MAX_VILLAGERS, MINUTES_PER_SECOND, MUM, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, SAPLING_MINUTES,
   RECIPE, SHED_GRID, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
 } from './balance';
-import { type Flavour, type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
+import { type Flavour, type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, cupsOf, fitRecipe, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, emptyStock, stockTotal } from './Storage';
 import type { Town } from './Town';
 
@@ -194,12 +194,6 @@ const NAMES = [
   'Quinn', 'Rosa', 'Sem', 'Tess', 'Ulla', 'Vince', 'Wim', 'Xena', 'Yara', 'Zep', 'Mr. Bakker', 'Mrs. Visser',
 ];
 
-/** A recipe within the limits of what fits in a jug. */
-function limitRecipe(r: Recipe): Recipe {
-  const at = (item: Item): number => clamp(Math.round(r[item]), RECIPE.min[item], RECIPE.max[item]);
-  return { lemons: at('lemons'), sugar: at('sugar'), water: at('water') };
-}
-
 const NAME_START = ['Lemon', 'Sun', 'Honey', 'Mill', 'Brook', 'Oak', 'Clover', 'Amber', 'Willow', 'Hazel', 'Harbour', 'Bramble'];
 const NAME_END = ['field', 'ford', 'haven', 'wick', 'stead', 'dale', 'by', 'ton', 'well', 'mere'];
 function villageName(rng: Rng): string {
@@ -381,8 +375,7 @@ export class Lemonade {
 
   /** Ingredients for one jug with the current recipe. */
   get jugNeeds(): Stock {
-    const { scale } = this.jug;
-    return { lemons: this.recipe.lemons * scale, sugar: this.recipe.sugar * scale, water: this.recipe.water * scale };
+    return { ...this.recipe };
   }
 
   /** A full jug's ingredients fit on the stand. */
@@ -416,13 +409,13 @@ export class Lemonade {
   /** Changes a saved recipe. The cups already poured keep the recipe they were made with. */
   saveRecipe(index: number, recipe: Recipe): void {
     const r = this.recipes[index];
-    if (r) r.recipe = limitRecipe(recipe);
+    if (r) r.recipe = fitRecipe(recipe, this.jug.holds);
   }
 
   /** Keeps a new recipe; returns where it is in the list, or -1 if the list is full. */
   addRecipe(name: string, recipe: Recipe): number {
     if (this.recipes.length >= RECIPE.maxSaved) return -1;
-    this.recipes.push({ name: name.trim() || 'Lemonade', recipe: limitRecipe(recipe) });
+    this.recipes.push({ name: name.trim() || 'Lemonade', recipe: fitRecipe(recipe, this.jug.holds) });
     return this.recipes.length - 1;
   }
 
@@ -493,8 +486,8 @@ export class Lemonade {
    * Free lemons from the trees and mum's free sugar make it cheaper in practice.
    */
   cupCost(recipe: Recipe = this.recipe): Stock {
-    const { scale, cups } = this.jug;
-    const per = (item: Item): number => (recipe[item] * scale * this.unitPrice(item)) / cups;
+    const cups = Math.max(1, cupsOf(recipe));
+    const per = (item: Item): number => (recipe[item] * this.unitPrice(item)) / cups;
     return { lemons: per('lemons'), sugar: per('sugar'), water: per('water') };
   }
 
@@ -670,7 +663,7 @@ export class Lemonade {
 
   private canBrew(): boolean {
     const need = this.jugNeeds;
-    return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.stand.canSwap(need, { cup: this.jug.cups });
+    return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.stand.canSwap(need, { cup: cupsOf(this.recipe) });
   }
 
   /** How many of `item` a store should hold: as many full jugs as fit in its grid. */
@@ -1039,7 +1032,7 @@ export class Lemonade {
     const need = this.jugNeeds;
     for (const i of ITEMS) for (let q = 0; q < need[i]; q++) this.stand.remove(i);
     const recipe = { ...this.recipe };
-    for (let q = 0; q < this.jug.cups; q++) this.stand.add('cup', recipe);
+    for (let q = 0; q < cupsOf(recipe); q++) this.stand.add('cup', recipe);
   }
 
   // --- villagers ---

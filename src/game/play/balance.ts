@@ -39,15 +39,20 @@ export const MARKET = { stock: { lemons: 24, sugar: 20 }, price: { lemons: 15, s
 // --- recipe and equipment ---
 export const PRICE_STEP = 10;
 export const MAX_PRICE = 500;
-/** The recipe is what goes into a small jug; the big jug takes `scale` times as much. */
+/** What fits in a jug, in parts (see `RECIPE.space`): a bigger jug takes more, so a recipe can be tuned finer. */
 export const JUGS = {
-  small: { scale: 1, cups: 4, minutes: 10 },
-  big: { scale: 2, cups: 8, minutes: 14 },
+  small: { holds: 8, minutes: 10 },
+  big: { holds: 16, minutes: 14 },
 } as const;
-/** Limits of the recipe (per small jug), and the recipes the player starts with (the first is brewed). */
+/**
+ * A recipe is what goes into the jug for one batch. A lemon or a bag of sugar takes one part of the jug, a bucket of
+ * water two. Every lemon gives a cup of lemonade and every bucket of water two; sugar only makes it sweeter.
+ * Also the recipes the player starts with (the first is brewed).
+ */
 export const RECIPE = {
-  min: { lemons: 1, sugar: 0, water: 1 },
-  max: { lemons: 6, sugar: 4, water: 3 },
+  min: { lemons: 1, sugar: 0, water: 0 },
+  space: { lemons: 1, sugar: 1, water: 2 },
+  cupsFrom: { lemons: 1, sugar: 0, water: 2 },
   starters: [
     { name: 'Lemonade', recipe: { lemons: 3, sugar: 1, water: 1 } },
     { name: 'Lemon Fresh', recipe: { lemons: 2, sugar: 1, water: 2 } },
@@ -105,7 +110,7 @@ export const DRINK_MINUTES = 25;
 
 export type UpgradeId = 'stand' | 'jug' | 'shed' | 'tree';
 export const UPGRADES: Record<UpgradeId, { name: string; cost: number; text: string }> = {
-  jug: { name: 'Big jug', cost: 800, text: '8 cups per batch instead of 4. Same work, twice the ingredients.' },
+  jug: { name: 'Big jug', cost: 800, text: `Takes ${JUGS.big.holds} parts instead of ${JUGS.small.holds}: bigger batches for the same work, and finer recipes.` },
   shed: { name: 'Storage crate', cost: 1000, text: `A ${SHED_GRID.w}×${SHED_GRID.h} grid for ingredients, right next to the stand.` },
   tree: { name: 'Second lemon tree', cost: 1200, text: 'A young tree for the back yard. Bears fruit after half a day.' },
   stand: { name: 'Bigger stand', cost: 1500, text: `A ${STANDS.big.grid.w}×${STANDS.big.grid.h} grid for ingredients and cups, serves faster and is seen from further away.` },
