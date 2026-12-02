@@ -1,0 +1,15 @@
+{
+  "tileSize": 16,
+  "variants": 4,
+  "types": [
+    "grass",
+    "forest",
+    "dry",
+    "sand",
+    "rock",
+    "snow",
+    "tundra",
+    "mud",
+    "water"
+  ]
+}

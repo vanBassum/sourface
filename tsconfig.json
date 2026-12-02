@@ -13,6 +13,8 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@engine": ["./src/engine/index.ts"],
       "@engine/*": ["./src/engine/*"],
@@ -20,5 +22,5 @@
       "@assets/*": ["./src/assets/*"]
     }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "scripts", "vite.config.ts"]
 }

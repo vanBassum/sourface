@@ -114,6 +114,7 @@ export function generateHydrology(world: World, cfg: WorldGenConfig): void {
     }
     receiver[i] = best;
   }
+  world.downstream.set(receiver);
 
   // --- 3. flow accumulation, highest tiles first ---
   land.sort((a, b) => filled[b] - filled[a]);

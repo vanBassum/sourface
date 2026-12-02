@@ -22,7 +22,21 @@ uniform vec2 uWorldSize;
 uniform vec3 uOutside;
 uniform float uGrid;
 uniform vec2 uHover;
+uniform float uSmooth;
 out vec4 outColor;
+
+// Manual bilinear filtering (the tile texture itself uses nearest).
+vec3 smoothTile(vec2 world) {
+  vec2 p = world - 0.5;
+  vec2 f = fract(p);
+  ivec2 i0 = ivec2(floor(p));
+  ivec2 hi = ivec2(uWorldSize) - 1;
+  vec3 a = texelFetch(uTiles, clamp(i0, ivec2(0), hi), 0).rgb;
+  vec3 b = texelFetch(uTiles, clamp(i0 + ivec2(1, 0), ivec2(0), hi), 0).rgb;
+  vec3 c = texelFetch(uTiles, clamp(i0 + ivec2(0, 1), ivec2(0), hi), 0).rgb;
+  vec3 d = texelFetch(uTiles, clamp(i0 + ivec2(1, 1), ivec2(0), hi), 0).rgb;
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 
 void main() {
   vec2 world = uCenter + (vScreen - uViewport * 0.5) / uZoom;
@@ -32,6 +46,8 @@ void main() {
   }
   ivec2 tile = ivec2(floor(world));
   vec3 c = texelFetch(uTiles, tile, 0).rgb;
+  // Zoomed in, the map softens so it blends into the local terrain instead of showing blocks.
+  if (uSmooth > 0.0) c = mix(c, smoothTile(world), uSmooth);
 
   // Tile grid, faded in when tiles are big enough on screen.
   vec2 f = fract(world);
@@ -64,7 +80,7 @@ export class WorldRenderer {
     this.program = createProgram(gl, VERT, FRAG);
     this.tri = new FullscreenTriangle(gl);
     this.tex = new Texture2D(gl, { filter: 'nearest' });
-    const names = ['uTiles', 'uViewport', 'uCenter', 'uZoom', 'uWorldSize', 'uOutside', 'uGrid', 'uHover'];
+    const names = ['uTiles', 'uViewport', 'uCenter', 'uZoom', 'uWorldSize', 'uOutside', 'uGrid', 'uHover', 'uSmooth'];
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
   }
 
@@ -75,7 +91,8 @@ export class WorldRenderer {
     this.tex.uploadRGBA8(width, height, rgba);
   }
 
-  render(camera: Camera2D, opts: { grid: boolean; hover: { x: number; y: number } | null; outside: RGB }): void {
+  /** `smooth` 0..1 blends from crisp tiles to bilinear filtering. */
+  render(camera: Camera2D, opts: { grid: boolean; hover: { x: number; y: number } | null; outside: RGB; smooth?: number }): void {
     const { gl, u } = this;
     gl.useProgram(this.program);
     this.tex.bind(0);
@@ -87,6 +104,7 @@ export class WorldRenderer {
     gl.uniform3f(u.uOutside, opts.outside[0] / 255, opts.outside[1] / 255, opts.outside[2] / 255);
     gl.uniform1f(u.uGrid, opts.grid ? 1 : 0);
     gl.uniform2f(u.uHover, opts.hover ? opts.hover.x : -1, opts.hover ? opts.hover.y : -1);
+    gl.uniform1f(u.uSmooth, opts.smooth ?? 0);
     this.tri.draw();
   }
 

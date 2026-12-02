@@ -1,6 +1,9 @@
 import { VIEW_MODE_NAMES, type ViewMode } from '../render/colorize';
 import { BIOME_NAMES } from '../world/Biome';
 import { WaterType, type World } from '../world/World';
+import type { LocalTile } from '../world/local/LocalTerrain';
+import { GROUND_NAMES } from '../world/local/ground';
+import { OBJECT_SPRITES } from '../world/local/vegetation';
 
 const WATER_NAMES = ['', 'ocean', 'lake', 'river'];
 
@@ -9,8 +12,12 @@ export class Hud {
   private readonly root: HTMLDivElement;
   private readonly header: HTMLDivElement;
   private readonly tile: HTMLDivElement;
+  private readonly local: HTMLDivElement;
+  private readonly detail: HTMLDivElement;
   private readonly help: HTMLDivElement;
   private lastTileKey = '';
+  private lastLocalKey = '';
+  private lastDetailKey = '';
 
   constructor(parent: HTMLElement = document.body) {
     this.root = document.createElement('div');
@@ -31,16 +38,19 @@ export class Hud {
     this.header = document.createElement('div');
     this.tile = document.createElement('div');
     this.tile.style.marginTop = '6px';
+    this.local = document.createElement('div');
+    this.detail = document.createElement('div');
+    this.detail.style.opacity = '0.75';
     this.help = document.createElement('div');
     Object.assign(this.help.style, { marginTop: '6px', opacity: '0.6' });
     this.help.textContent = [
       'WASD/arrows pan  (Shift = fast)',
-      'drag  pan      wheel / Q E  zoom',
+      'drag  pan      wheel / Q E  zoom (down to single trees)',
       '1-6   layer    G  grid',
       'R     new seed F  fit world',
       'H     hide this panel',
     ].join('\n');
-    this.root.append(this.header, this.tile, this.help);
+    this.root.append(this.header, this.detail, this.tile, this.local, this.help);
     parent.append(this.root);
   }
 
@@ -69,6 +79,29 @@ export class Hud {
       `flow ${world.flow[i].toFixed(0)}${w !== WaterType.None ? `  ${WATER_NAMES[w]} depth ${world.waterDepth[i].toFixed(3)}` : ''}`,
     ];
     this.tile.textContent = lines.join('\n');
+  }
+
+  /** Hovered local tile (when zoomed in far enough). */
+  setLocal(info: { x: number; y: number; tile: LocalTile } | null): void {
+    const key = info ? `${info.x},${info.y}` : '';
+    if (key === this.lastLocalKey) return;
+    this.lastLocalKey = key;
+    if (!info) {
+      this.local.textContent = '';
+      return;
+    }
+    const t = info.tile;
+    const object = t.object >= 0 ? `  ${OBJECT_SPRITES[t.object]}` : '';
+    this.local.textContent = `local ${info.x},${info.y}  ${BIOME_NAMES[t.biome]} · ${GROUND_NAMES[t.ground]}${object}`;
+  }
+
+  /** Zoom and local chunk status. */
+  setDetail(cssZoom: number, chunks: number, pending: number): void {
+    const z = cssZoom >= 10 ? cssZoom.toFixed(0) : cssZoom.toFixed(1);
+    const text = `zoom ${z} px/tile   chunks ${chunks}${pending > 0 ? `  (+${pending} pending)` : ''}`;
+    if (text === this.lastDetailKey) return;
+    this.lastDetailKey = text;
+    this.detail.textContent = text;
   }
 
   dispose(): void {

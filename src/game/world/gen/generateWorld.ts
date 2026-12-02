@@ -19,7 +19,7 @@ export interface GenerateResult {
  */
 export function generateWorld(seed: string, overrides: Partial<WorldGenConfig> = {}): GenerateResult {
   const cfg: WorldGenConfig = { ...DEFAULT_WORLD_GEN, ...overrides };
-  const world = new World(cfg.width, cfg.height, seed, cfg.seaLevel);
+  const world = new World(cfg.width, cfg.height, seed, cfg.seaLevel, cfg.riverThreshold);
   const rng = new Rng(seed);
   const timings: Record<string, number> = {};
   const step = (name: string, fn: () => void): void => {

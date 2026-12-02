@@ -50,11 +50,11 @@ export class CameraController {
 
     // Zoom: wheel around the cursor, Q/E around the screen centre.
     if (input.wheelDelta !== 0) {
-      cam.zoomAt(input.pointerX, input.pointerY, Math.exp(-input.wheelDelta * 0.0015));
+      cam.zoomAt(input.pointerX, input.pointerY, Math.exp(-input.wheelDelta * 0.002));
     }
     const zoomKeys = (input.isDown('KeyE') ? 1 : 0) - (input.isDown('KeyQ') ? 1 : 0);
     if (zoomKeys !== 0) {
-      cam.zoomAt(cam.viewportWidth / 2, cam.viewportHeight / 2, Math.exp(zoomKeys * 2.5 * dt));
+      cam.zoomAt(cam.viewportWidth / 2, cam.viewportHeight / 2, Math.exp(zoomKeys * 3 * dt));
     }
 
     if (input.isAnyPointerDown()) {
@@ -102,7 +102,8 @@ export class CameraController {
   private updateZoomLimits(): void {
     const cam = this.camera;
     cam.minZoom = this.fitZoom() * 0.5;
-    cam.maxZoom = Math.max(cam.minZoom * 2, 80 * (window.devicePixelRatio || 1));
+    // Deepest zoom: one art pixel of the local terrain = 4 CSS pixels.
+    cam.maxZoom = Math.max(cam.minZoom * 2, 1024 * (window.devicePixelRatio || 1));
   }
 }
 

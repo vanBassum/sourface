@@ -29,3 +29,11 @@ export function readIntParam(name: string, min: number, max: number): number | n
   const v = Number.parseInt(s, 10);
   return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : null;
 }
+
+/** Optional start view `?cam=x,y,zoom` (world tile coordinates, CSS pixels per world tile). */
+export function readCameraFromUrl(): { x: number; y: number; zoom: number } | null {
+  const s = new URLSearchParams(window.location.search).get('cam');
+  if (!s) return null;
+  const [x, y, zoom] = s.split(',').map(Number);
+  return [x, y, zoom].every(Number.isFinite) ? { x, y, zoom } : null;
+}

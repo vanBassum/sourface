@@ -17,6 +17,8 @@ export class World {
   readonly seed: string;
   /** Elevation 0..1. Tiles below `seaLevel` that connect to the map edge are ocean. */
   readonly seaLevel: number;
+  /** Flow above which a tile carries a river (the river's centre line). */
+  readonly riverThreshold: number;
 
   /** 0..1 */
   readonly elevation: Float32Array;
@@ -30,16 +32,19 @@ export class World {
   readonly waterDepth: Float32Array;
   /** Accumulated surface-water flow (how much rain drains through this tile). */
   readonly flow: Float32Array;
+  /** Tile index this tile drains into (-1 for none, e.g. ocean). */
+  readonly downstream: Int32Array;
   /** Biome id per tile, derived from the other layers. */
   readonly biome: Uint8Array;
   /** Tile distance to the nearest ocean tile (capped). */
   readonly coastDistance: Uint16Array;
 
-  constructor(width: number, height: number, seed: string, seaLevel: number) {
+  constructor(width: number, height: number, seed: string, seaLevel: number, riverThreshold: number) {
     this.width = width;
     this.height = height;
     this.seed = seed;
     this.seaLevel = seaLevel;
+    this.riverThreshold = riverThreshold;
     const n = width * height;
     this.elevation = new Float32Array(n);
     this.temperature = new Float32Array(n);
@@ -47,6 +52,7 @@ export class World {
     this.water = new Uint8Array(n);
     this.waterDepth = new Float32Array(n);
     this.flow = new Float32Array(n);
+    this.downstream = new Int32Array(n).fill(-1);
     this.biome = new Uint8Array(n);
     this.coastDistance = new Uint16Array(n);
   }

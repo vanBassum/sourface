@@ -215,8 +215,13 @@ function hillShade(e: Float32Array, W: number, H: number, x: number, y: number):
   const xr = x < W - 1 ? x + 1 : x;
   const yu = y > 0 ? y - 1 : y;
   const yd = y < H - 1 ? y + 1 : y;
-  const dzdx = ((e[y * W + xr] - e[y * W + xl]) / Math.max(1, xr - xl)) * HILL_EXAGGERATION;
-  const dzdy = ((e[yd * W + x] - e[yu * W + x]) / Math.max(1, yd - yu)) * HILL_EXAGGERATION;
+  return slopeShade((e[y * W + xr] - e[y * W + xl]) / Math.max(1, xr - xl), (e[yd * W + x] - e[yu * W + x]) / Math.max(1, yd - yu));
+}
+
+/** Hill shade for an elevation gradient given per world tile. Flat ground = 1. */
+export function slopeShade(gradX: number, gradY: number): number {
+  const dzdx = gradX * HILL_EXAGGERATION;
+  const dzdy = gradY * HILL_EXAGGERATION;
   const len = Math.hypot(dzdx, dzdy, 1);
   const dot = (-dzdx * LIGHT[0] - dzdy * LIGHT[1] + LIGHT[2]) / len;
   const flat = LIGHT[2];
