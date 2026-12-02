@@ -1,5 +1,6 @@
 import type { Lemonade, Place, Villager } from './play/Lemonade';
-import { type Item, slotContents } from './play/Lemonade';
+import { ITEM_SIZE } from './play/balance';
+import type { Item, Store } from './play/Storage';
 import type { GameAssets } from './render/assets';
 import type { Actor } from './render/SpriteRenderer';
 import { ART_PER_WORLD } from './world/local/scale';
@@ -9,8 +10,8 @@ const ART = 1 / ART_PER_WORLD;
 /** Where the ripe lemons hang in a tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const LAMP = objectKind('lamp');
-/** How one storage slot of each ingredient looks. */
-const CONTAINER: Record<Item, string> = { lemons: 'carry_basket', sugar: 'sugar_bag', water: 'water_bucket' };
+/** How one stored ingredient looks. */
+const LOOK: Record<Item, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket' };
 
 type RGB = readonly [number, number, number];
 /** Light over the day: [minute, colour]. */
@@ -110,11 +111,8 @@ export class GameView {
     const top = big ? 15 : 13;
     const front = sy + ART;
     const half = big ? 19 : 12;
-    // Every filled slot is a container standing behind the counter: basket, bag or bucket.
-    const standSlots = slotContents(sim.stand);
-    standSlots.forEach((c, k) => {
-      if (c) put(CONTAINER[c.item], sx + (k - (standSlots.length - 1) / 2) * 8 * ART, sy - 14 * ART);
-    });
+    // The stand's grid as laid out, on the shelf behind the counter.
+    this.storeActors(sim.stand, sx, sy - 14 * ART, top, 3, actors);
     const step = kid.steps[0];
     const brewing = !kid.walking && step?.kind === 'brew';
     if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', sx + (big ? 3 : 1) * ART, front, top);
@@ -134,17 +132,28 @@ export class GameView {
       const cx = wx(home.shed.x + 0.5);
       const cy = wy(home.shed.y + 0.8);
       put('storage_crate', cx, cy);
-      // Its slots in two rows of containers, the back row first.
-      slotContents(sim.shed).forEach((c, k) => {
-        const back = k < 4;
-        if (c) put(CONTAINER[c.item], cx + (-8 + (k % 4) * 5.5) * ART, cy + (back ? 0 : 0.5) * ART, back ? 11 : 8);
-      });
+      this.storeActors(sim.shed, cx, cy + 0.5 * ART, 9, 2, actors);
     }
 
     // --- lamplight at night ---
     const dark = sim.minutes >= 20 * 60 || sim.minutes < 6 * 60 + 30;
     if (dark) for (const l of this.lamps) put('glow', wx(l.x), wy(l.y + 0.3), 0, { overlay: true });
     return actors;
+  }
+
+  /**
+   * A storage grid drawn in the world: each thing where it lies in the grid, centred on x, the front row `lift`
+   * art pixels up, every row further back `rowPx` higher.
+   */
+  private storeActors(store: Store, x: number, y: number, lift: number, rowPx: number, out: Actor[]): void {
+    const cellPx = 3;
+    for (const p of store.items) {
+      const { w, h } = ITEM_SIZE[p.item];
+      const ax = x + (-(store.w * cellPx) / 2 + (p.x + w / 2) * cellPx) * ART;
+      const back = store.h - (p.y + h);
+      // Back rows a hair further back, so they are drawn first.
+      out.push({ sprite: this.assets.sprite(LOOK[p.item]), x: ax, y: y - back * 0.001, lift: lift + back * rowPx });
+    }
   }
 
   /** What is under the point (cx, cy), given in cells: people first, then the things of the business. */
