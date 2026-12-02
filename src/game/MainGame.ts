@@ -6,6 +6,7 @@ import { ViewMode, colorizeWorld } from './render/colorize';
 import { type DetailChunk, DetailRenderer } from './render/DetailRenderer';
 import { OCEAN_DEEP } from './render/palette';
 import { GameView, daylight } from './GameView';
+import { ambientActors } from './render/Ambience';
 import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
 import { UPGRADES, type UpgradeId } from './play/balance';
 import { Lemonade } from './play/Lemonade';
@@ -79,6 +80,8 @@ export class MainGame implements Game {
   private playing = false;
   private speed = 1;
   private actors: Actor[] = [];
+  /** Animals and other village life that needs no simulation. */
+  private ambient: Actor[] = [];
   private view: GameView | null = null;
   private canvas!: HTMLCanvasElement;
   /** Pointer press being tracked for a click: distance moved since, in device pixels. */
@@ -219,6 +222,7 @@ export class MainGame implements Game {
     else this.controller.update(dt, input);
     const zoom = this.cssZoom();
     this.updateChunks(zoom);
+    this.updateAmbience(zoom);
 
     this.hover = null;
     this.hoverLocal = null;
@@ -258,7 +262,7 @@ export class MainGame implements Game {
       time: this.time,
       tint,
     });
-    this.sprites.draw(this.visible, this.camera, spriteAlpha, this.actors, tint);
+    this.sprites.draw(this.visible, this.camera, spriteAlpha, this.ambient.length > 0 ? [...this.actors, ...this.ambient] : this.actors, tint);
   }
 
   resize(width: number, height: number): void {
@@ -273,6 +277,17 @@ export class MainGame implements Game {
     this.sprites.dispose();
     this.hud.dispose();
     this.gameHud.dispose();
+  }
+
+  /** Animals in the villages on screen, once sprites are showing. */
+  private updateAmbience(zoom: number): void {
+    this.ambient = [];
+    if (!this.showDetail(zoom) || zoom < SPRITE_FADE[0]) return;
+    const cam = this.camera;
+    const a = cam.screenToWorld(0, 0);
+    const b = cam.screenToWorld(cam.viewportWidth, cam.viewportHeight);
+    const villages = this.local.villagesWithin(Math.floor(a.x * LOCAL_SCALE), Math.floor(a.y * LOCAL_SCALE), Math.ceil(b.x * LOCAL_SCALE), Math.ceil(b.y * LOCAL_SCALE));
+    ambientActors(this.assets, villages, this.time, this.ambient);
   }
 
   /** Requests the chunks under the camera (plus a margin) and keeps the ready ones for drawing. */

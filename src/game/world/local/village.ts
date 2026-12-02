@@ -17,6 +17,10 @@ export const VillageCell = {
   Garden: 6,
   /** Lawn of the player's home plot: nothing grows there by itself. */
   Yard: 7,
+  /** Fenced grazing ground: grass kept short by the animals. */
+  Pasture: 8,
+  /** A village pond. */
+  Pond: 9,
 } as const;
 export type VillageCell = (typeof VillageCell)[keyof typeof VillageCell];
 
@@ -25,6 +29,18 @@ export interface VillageObject {
   kind: number;
   x: number;
   y: number;
+  /** Mirrored. */
+  flip?: boolean;
+}
+
+/** A fenced area where animals wander about. Cells inclusive. */
+export interface Pen {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  animal: 'chicken' | 'sheep';
+  count: number;
 }
 
 /** A cell of the village grid. */
@@ -82,6 +98,34 @@ const HEDGE_SIDE = objectKind('hedge_side');
 const YARD_FLOWERS = [objectKind('flowers_yellow'), objectKind('flowers_pink'), objectKind('flowers_white')];
 const QUEUE_LENGTH = 4;
 const YARD_TREES = [objectKind('oak_0'), objectKind('oak_1'), objectKind('bush_berry')];
+const FENCE = { both: objectKind('fence'), end: objectKind('fence_end'), post: objectKind('fence_post'), side: objectKind('fence_side') };
+const WALL = { both: objectKind('wall'), side: objectKind('wall_side') };
+const FIELD_CROPS = [objectKind('wheat'), objectKind('cabbage'), objectKind('sunflowers'), ...CROPS];
+const SHED = objectKind('shed');
+const COOP = objectKind('coop');
+const WOODPILE = objectKind('woodpile');
+const HAYSTACK = objectKind('haystack');
+const CART = objectKind('cart');
+const BANNERS = [objectKind('banner_red'), objectKind('banner_blue')];
+const SIGNPOST = objectKind('signpost');
+const PLANTERS = [objectKind('planter'), objectKind('planter_purple')];
+const FLOWER_POT = objectKind('flower_pot');
+const LILIES = objectKind('lilies');
+const REEDS = [objectKind('reeds_0'), objectKind('reeds_1')];
+const ROCKS = [objectKind('rock_0'), objectKind('rock_1')];
+const BUSHES = [objectKind('bush_0'), objectKind('bush_1'), objectKind('bush_berry')];
+const FLOWERS = [...YARD_FLOWERS, objectKind('flowers_purple')];
+const GRASS = [objectKind('grass_0'), objectKind('grass_1')];
+/** Trees planted in and around the village, with weights. */
+const VILLAGE_TREES: readonly [number, number][] = [
+  [objectKind('oak_0'), 20], [objectKind('oak_1'), 20], [objectKind('oak_2'), 10], [objectKind('young_tree'), 14],
+  [objectKind('apple_tree'), 14], [objectKind('pear_tree'), 8], [objectKind('blossom_tree'), 10], [objectKind('pine_0'), 4],
+];
+type FenceStyle = 'fence' | 'hedge' | 'wall';
+const FENCES: ReadonlySet<number> = new Set([...Object.values(FENCE), ...Object.values(WALL), HEDGE, HEDGE_SIDE]);
+/** Small things that don't keep a tree from growing next to them. */
+const GROUND_COVER: ReadonlySet<number> = new Set([...FLOWERS, ...GRASS, ...CROPS]);
+const NEIGHBOURS: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** One generated village: a grid of cells plus the objects standing on them. */
 export class VillageLayout {
@@ -101,6 +145,8 @@ export class VillageLayout {
   /** The well on the square, and the market stall that sells lemons and sugar. */
   well: Cell | null = null;
   market: Cell | null = null;
+  /** Where farm animals wander. */
+  readonly pens: Pen[] = [];
 
   constructor(site: VillageSite) {
     this.site = site;
@@ -143,9 +189,39 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!free(x, y)) return false;
     return true;
   };
-  const put = (x: number, y: number, kind: number, ox = 0, oy = 0): void => {
-    objects.set(at(x, y), { kind, x: ox, y: oy });
+  const put = (x: number, y: number, kind: number, ox = 0, oy = 0, flip = false): void => {
+    objects.set(at(x, y), flip ? { kind, x: ox, y: oy, flip } : { kind, x: ox, y: oy });
     reserved[at(x, y)] = 1;
+  };
+  /** Ground a fence may run over: plain, dry, nothing on it (it may belong to a plot). */
+  const fenceable = (x: number, y: number): boolean => inside(x, y, 1) && cells[at(x, y)] === VillageCell.None && !objects.has(at(x, y)) && !wet(x, y);
+  /** Puts fence pieces on `list`; each piece joins up with the pieces next to it. */
+  const buildFence = (list: Cell[], style: FenceStyle): void => {
+    const set = new Set(list.filter((p) => fenceable(p.x, p.y)).map((p) => at(p.x, p.y)));
+    for (const i of set) {
+      const x = i % SIZE;
+      const y = (i - x) / SIZE;
+      const west = set.has(i - 1);
+      const east = set.has(i + 1);
+      const north = set.has(i - SIZE);
+      if (style === 'fence') {
+        if (west && east) put(x, y, FENCE.both);
+        else if (east) put(x, y, FENCE.end);
+        else if (west) put(x, y, FENCE.end, 0, 0, true);
+        else put(x, y, north ? FENCE.side : FENCE.post);
+      } else if (style === 'wall') put(x, y, west || east || !north ? WALL.both : WALL.side);
+      else put(x, y, west || east || !north ? HEDGE : HEDGE_SIDE, 0, 0.2);
+    }
+  };
+  /** The border cells of a rectangle (inclusive), minus the gate cells. */
+  const ring = (x0: number, y0: number, x1: number, y1: number, gate: (x: number, y: number) => boolean = () => false): Cell[] => {
+    const out: Cell[] = [];
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if ((x === x0 || x === x1 || y === y0 || y === y1) && !gate(x, y)) out.push({ x, y });
+      }
+    }
+    return out;
   };
 
   // --- square ---
@@ -198,10 +274,13 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     [dirs[i], dirs[j]] = [dirs[j], dirs[i]];
   }
   const arms = rng.next() < 0.6 ? 4 : 3;
+  /** Last step of every main road. */
+  const roadEnds: Step[] = [];
   for (let a = 0; a < arms; a++) {
     const [dx, dy] = dirs[a];
     // Two tiles wide, starting just outside the square.
     const main = road(c + dx * (P + 1) - Math.abs(dy), c + dy * (P + 1) - Math.abs(dx), dx, dy, rng.int(22, 38), 2);
+    if (main.length > 0) roadEnds.push(main[main.length - 1]);
     if (main.length >= 16 && rng.next() < 0.75) {
       // A side lane.
       const from = main[rng.int(8, main.length - 5)];
@@ -219,6 +298,8 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     bottom: number;
     w: number;
     doorX: number;
+    /** Columns of the vegetable garden beside the house, if it has one. */
+    garden?: { x0: number; x1: number };
   }
   const houses: House[] = [];
   const tryHouse = (left: number, bottom: number, type: (typeof HOUSES)[number]): boolean => {
@@ -367,6 +448,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
             put(x, y, crop, 0, 0.25);
           }
         }
+        h.garden = { x0: gx0, x1: gx0 + gw - 1 };
         break;
       }
     }
@@ -382,6 +464,151 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
         put(bx, h.bottom + 1, rng.next() < 0.5 ? BARREL : CRATE, rng.range(-0.2, 0.2), -0.3);
       }
     }
+  }
+
+  // Everything below draws from its own random stream, so the houses and roads above stay as they were.
+  const deco = rng.fork('decor');
+
+  // --- plots: a fence, hedge or low wall around the sides and back of a house and its garden ---
+  for (const h of houses) {
+    const r = deco.next();
+    if (r < 0.2) continue;
+    const style: FenceStyle = r < 0.75 ? 'fence' : r < 0.92 ? 'hedge' : 'wall';
+    const top = h.bottom - HOUSE_DEPTH + 1;
+    let x0 = h.left - 1;
+    let x1 = h.left + h.w;
+    if (h.garden) {
+      x0 = Math.min(x0, h.garden.x0 - 1);
+      x1 = Math.max(x1, h.garden.x1 + 1);
+    }
+    let y0 = top - 2;
+    const y1 = h.bottom + 1;
+    // Sometimes a chicken run with a coop: on the side without the garden, or else behind the house.
+    if (style === 'fence' && deco.next() < 0.4) {
+      const east = !h.garden || h.garden.x0 < h.left;
+      const rx0 = east ? x1 + 1 : x0 - 4;
+      const count = 2 + deco.int(0, 3);
+      if (rectFree(rx0, y0, rx0 + 3, y1)) {
+        if (east) x1 += 4;
+        else x0 -= 4;
+        put(east ? x1 - 2 : x0 + 2, y0 + 1, COOP, 0, 0.3);
+        v.pens.push({ x0: east ? x1 - 3 : x0 + 1, y0: y0 + 2, x1: east ? x1 - 1 : x0 + 3, y1: y1 - 1, animal: 'chicken', count });
+      } else if (rectFree(x0, y0 - 3, x1, y0 - 1)) {
+        y0 -= 3;
+        put(x0 + 1, y0 + 1, COOP, 0, 0.3);
+        v.pens.push({ x0: x0 + 2, y0: y0 + 1, x1: x1 - 1, y1: y0 + 2, animal: 'chicken', count });
+      }
+    }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) reserved[at(x, y)] = 1;
+    // Open in front of the house itself.
+    buildFence(ring(x0, y0, x1, y1, (x, y) => y === y1 && x >= h.left && x < h.left + h.w), style);
+  }
+
+  // --- fields and a pasture at the edge of the village, each with a gate to the road ---
+  const outskirts = steps.filter((s) => Math.abs(s.x - c) + Math.abs(s.y - c) > 14);
+  let fields = 0;
+  let pastures = 0;
+  const wantFields = 2 + deco.int(0, 3);
+  for (let t = 0; t < 120 && outskirts.length > 0 && (fields < wantFields || pastures < 1); t++) {
+    const s = outskirts[deco.int(0, outskirts.length)];
+    const pasture = pastures === 0 && (fields >= 1 || deco.next() < 0.3);
+    if (!pasture && fields >= wantFields) continue;
+    const w = pasture ? deco.int(7, 10) : deco.int(5, 9);
+    const d = pasture ? deco.int(5, 7) : deco.int(4, 7);
+    const gap = deco.int(1, 3);
+    const side = deco.next() < 0.5 ? -1 : 1;
+    const ew = s.dy === 0;
+    // Beside an east-west road: north or south of it; beside a north-south road: west or east.
+    const fx0 = ew ? s.x - deco.int(1, w - 1) : side < 0 ? s.x - gap - w : s.x + s.width + gap;
+    const fy0 = ew ? (side < 0 ? s.y - gap - d : s.y + s.width + gap) : s.y - deco.int(1, d - 1);
+    const fx1 = fx0 + w - 1;
+    const fy1 = fy0 + d - 1;
+    if (!rectFree(fx0 - 2, fy0 - 2, fx1 + 2, fy1 + 2)) continue;
+    for (let y = fy0 - 1; y <= fy1 + 1; y++) for (let x = fx0 - 1; x <= fx1 + 1; x++) reserved[at(x, y)] = 1;
+    // Two gate cells in the side facing the road, level with the road step.
+    const gateRow = side < 0 ? fy1 + 1 : fy0 - 1;
+    const gateCol = side < 0 ? fx1 + 1 : fx0 - 1;
+    const gx = Math.max(fx0, Math.min(fx1 - 1, s.x));
+    const gy = Math.max(fy0, Math.min(fy1 - 1, s.y));
+    const gate = (x: number, y: number): boolean => (ew ? y === gateRow && (x === gx || x === gx + 1) : x === gateCol && (y === gy || y === gy + 1));
+    if (pasture) {
+      pastures++;
+      for (let y = fy0; y <= fy1; y++) for (let x = fx0; x <= fx1; x++) cells[at(x, y)] = VillageCell.Pasture;
+      const hx = deco.next() < 0.5 ? fx0 : fx1;
+      put(hx, fy0, HAYSTACK, 0, 0.2);
+      v.pens.push({ x0: fx0, y0: fy0 + 1, x1: fx1, y1: fy1, animal: 'sheep', count: 3 + deco.int(0, 4) });
+      buildFence(ring(fx0 - 1, fy0 - 1, fx1 + 1, fy1 + 1, gate), 'fence');
+    } else {
+      fields++;
+      // Rows of one or two crops.
+      const a = FIELD_CROPS[deco.int(0, FIELD_CROPS.length)];
+      const b = deco.next() < 0.5 ? a : FIELD_CROPS[deco.int(0, FIELD_CROPS.length)];
+      for (let y = fy0; y <= fy1; y++) {
+        for (let x = fx0; x <= fx1; x++) {
+          cells[at(x, y)] = VillageCell.Garden;
+          put(x, y, (y - fy0) % 2 === 0 ? a : b, 0, 0.25);
+        }
+      }
+      buildFence(ring(fx0 - 1, fy0 - 1, fx1 + 1, fy1 + 1, gate), deco.next() < 0.7 ? 'fence' : 'wall');
+    }
+    // A shed or a woodpile just outside a far corner.
+    const sx = side < 0 ? fx0 - 1 : fx1;
+    const sy = ew ? (side < 0 ? fy0 - 2 : fy1 + 3) : fy0 - 2;
+    if (rectFree(sx - 1, sy - 2, sx + 2, sy + 1)) {
+      const kind = deco.next() < 0.6 ? SHED : WOODPILE;
+      put(sx, sy, kind, kind === SHED ? 0.5 : 0, 0.3);
+      for (let y = sy - 2; y <= sy; y++) for (let x = sx; x <= sx + 1; x++) reserved[at(x, y)] = 1;
+    }
+  }
+
+  // --- a pond with lilies, reeds and stones, and a bench to look at it from ---
+  for (let t = 0; t < 80; t++) {
+    const px = deco.int(EDGE + 5, SIZE - EDGE - 5);
+    const py = deco.int(EDGE + 5, SIZE - EDGE - 5);
+    const far = Math.abs(px - c) + Math.abs(py - c);
+    if (far < 10 || far > 40) continue;
+    const rx = deco.range(2.2, 3.8);
+    const ry = deco.range(1.6, 2.8);
+    const X0 = Math.floor(px - rx) - 2;
+    const X1 = Math.ceil(px + rx) + 2;
+    const Y0 = Math.floor(py - ry) - 2;
+    const Y1 = Math.ceil(py + ry) + 2;
+    if (!rectFree(X0, Y0, X1, Y1)) continue;
+    const pond: number[] = [];
+    for (let y = Y0 + 1; y < Y1; y++) {
+      for (let x = X0 + 1; x < X1; x++) {
+        const wobble = hash01(v.x0 + x, v.y0 + y, 913) * 0.3;
+        if (Math.hypot((x + 0.5 - px) / rx, (y + 0.5 - py) / ry) <= 1.15 - wobble) pond.push(at(x, y));
+      }
+    }
+    if (pond.length < 8) continue;
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) reserved[at(x, y)] = 1;
+    for (const i of pond) cells[i] = VillageCell.Pond;
+    const nextToPond = (i: number): boolean => [i - 1, i + 1, i - SIZE, i + SIZE].some((n) => cells[n] === VillageCell.Pond);
+    let lilies = 0;
+    for (const i of pond) {
+      const rim = [i - 1, i + 1, i - SIZE, i + SIZE].some((n) => cells[n] !== VillageCell.Pond);
+      if (rim || lilies >= 3 || deco.next() > 0.35) continue;
+      put(i % SIZE, Math.floor(i / SIZE), LILIES, deco.range(-0.2, 0.2), 0);
+      lilies++;
+    }
+    let bench = false;
+    for (let y = Y0; y <= Y1; y++) {
+      for (let x = X0; x <= X1; x++) {
+        const i = at(x, y);
+        if (cells[i] !== VillageCell.None || objects.has(i) || !nextToPond(i)) continue;
+        if (!bench && y > py + 1 && cells[i - SIZE] === VillageCell.Pond && Math.abs(x - px) < 1.5) {
+          put(x, y, BENCH, 0, 0.2);
+          bench = true;
+          continue;
+        }
+        const r = deco.next();
+        if (r < 0.3) put(x, y, REEDS[deco.int(0, 2)], deco.range(-0.2, 0.2), 0);
+        else if (r < 0.4) put(x, y, ROCKS[deco.int(0, 2)], deco.range(-0.2, 0.2), 0);
+        else if (r < 0.5) put(x, y, FLOWERS[deco.int(0, FLOWERS.length)]);
+      }
+    }
+    break;
   }
 
   // --- square furniture ---
@@ -416,6 +643,53 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     if (free(x, y)) put(x, y, LAMP);
   });
 
+  // --- the square dressed up: banners where the roads come in, planters along the edge, a cart by the market ---
+  let banners = 0;
+  for (let y = c - P; y <= c + P; y++) {
+    for (let x = c - P; x <= c + P; x++) {
+      const i = at(x, y);
+      const ox = Math.abs(x - c) === P ? Math.sign(x - c) : 0;
+      const oy = Math.abs(y - c) === P ? Math.sign(y - c) : 0;
+      // Edge cells only, not the corners.
+      if ((ox === 0) === (oy === 0) || cells[i] !== VillageCell.Plaza || objects.has(i)) continue;
+      const opening = (cx: number, cy: number): boolean => cells[at(cx + ox, cy + oy)] === VillageCell.Road;
+      if (opening(x, y)) continue;
+      const flank = opening(x + oy, y + ox) || opening(x - oy, y - ox);
+      if (flank) put(x, y, BANNERS[banners++ % 2], 0, 0.2);
+      else if (deco.next() < 0.35) put(x, y, PLANTERS[deco.int(0, 2)], 0, 0.1);
+    }
+  }
+  if (v.market) {
+    const mx = v.market.x + Math.sign(v.market.x - c);
+    const my = v.market.y;
+    if (cells[at(mx, my)] === VillageCell.Plaza && !objects.has(at(mx, my))) put(mx, my, CART, 0, 0.2, mx < c);
+  }
+
+  // --- signposts where the main roads leave the village ---
+  for (const e of roadEnds) {
+    for (const side of [-1, e.width]) {
+      const x = e.x + Math.abs(e.dy) * side - e.dx;
+      const y = e.y + Math.abs(e.dx) * side - e.dy;
+      if (free(x, y)) {
+        put(x, y, SIGNPOST);
+        break;
+      }
+    }
+  }
+
+  // --- flower pots by the front doors, benches along the roads ---
+  for (const h of houses) {
+    for (const x of [h.doorX - 1, h.doorX + 1]) {
+      const i = at(x, h.bottom + 1);
+      if (cells[i] === VillageCell.None && !objects.has(i) && deco.next() < 0.4) put(x, h.bottom + 1, FLOWER_POT, 0, -0.3);
+    }
+  }
+  steps.forEach((s, k) => {
+    if (k % 13 !== 8 || s.dy !== 0) return;
+    const y = s.y + s.width;
+    if (free(s.x, y) && free(s.x, y + 1)) put(s.x, y, BENCH, 0, 0.1);
+  });
+
   // --- clearing: open ground a few tiles around everything, with a ragged edge ---
   const dist = new Uint8Array(SIZE * SIZE).fill(255);
   const queue: number[] = [];
@@ -446,6 +720,54 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     if (dist[i] <= 2 + Math.floor(hash01(v.x0 + x, v.y0 + y, 777) * 3)) cells[i] = VillageCell.Clearing;
   }
 
+  // --- greenery: trees between the plots, bushes and flowers along the fences, grass and stones ---
+  const open = (x: number, y: number): boolean => {
+    if (!inside(x, y, 1)) return false;
+    const i = at(x, y);
+    return (cells[i] === VillageCell.None || cells[i] === VillageCell.Clearing) && reserved[i] === 0 && !objects.has(i) && !wet(x, y);
+  };
+  /** Anything bigger than a flower within `r` tiles. */
+  const crowded = (x: number, y: number, r: number): boolean => {
+    for (let ny = y - r; ny <= y + r; ny++) {
+      for (let nx = x - r; nx <= x + r; nx++) {
+        const o = inside(nx, ny, 0) ? objects.get(at(nx, ny)) : undefined;
+        if (o && !GROUND_COVER.has(o.kind)) return true;
+      }
+    }
+    return false;
+  };
+  const treeTotal = VILLAGE_TREES.reduce((sum, [, w]) => sum + w, 0);
+  for (let y = EDGE; y < SIZE - EDGE; y++) {
+    for (let x = EDGE; x < SIZE - EDGE; x++) {
+      if (!open(x, y)) continue;
+      const i = at(x, y);
+      const h1 = hash01(v.x0 + x, v.y0 + y, 931);
+      const h2 = hash01(v.x0 + x, v.y0 + y, 932);
+      const h3 = hash01(v.x0 + x, v.y0 + y, 933);
+      // Trees keep clear of buildings, roads and each other.
+      if (dist[i] >= 2 && dist[i] <= REACH && h1 < 0.12 && open(x, y + 1) && !crowded(x, y, 2)) {
+        let pick = h2 * treeTotal;
+        for (const [kind, w] of VILLAGE_TREES) {
+          if (pick < w) {
+            put(x, y, kind, (h3 - 0.5) * 0.4, 0.2, h3 < 0.5);
+            break;
+          }
+          pick -= w;
+        }
+        continue;
+      }
+      if (dist[i] > 2) continue;
+      const byFence = NEIGHBOURS.some(([dx, dy]) => FENCES.has(objects.get(at(x + dx, y + dy))?.kind ?? -1));
+      const r = (h1 - 0.12) / 0.88;
+      const o = (h3 - 0.5) * 0.5;
+      if (byFence && r < 0.16) put(x, y, (r < 0.08 ? BUSHES : FLOWERS)[Math.floor(h2 * 3)], o, 0, h2 > 0.5);
+      else if (r < 0.03) put(x, y, FLOWERS[Math.floor(h2 * FLOWERS.length)], o, o);
+      else if (r < 0.06) put(x, y, GRASS[Math.floor(h2 * GRASS.length)], o, o, h2 > 0.5);
+      else if (r < 0.066) put(x, y, ROCKS[Math.floor(h2 * ROCKS.length)], o, o);
+      else if (r < 0.08 && !crowded(x, y, 1)) put(x, y, BUSHES[Math.floor(h2 * BUSHES.length)], o, 0, h2 > 0.5);
+    }
+  }
+
   return v;
 }
 
@@ -468,6 +790,19 @@ export class Villages {
       this.origins[i * 2] = Math.floor(s.x * LOCAL_SCALE) - SIZE / 2;
       this.origins[i * 2 + 1] = Math.floor(s.y * LOCAL_SCALE) - SIZE / 2;
     });
+  }
+
+  /** The villages whose area overlaps the local-tile rectangle (inclusive). */
+  within(lx0: number, ly0: number, lx1: number, ly1: number): VillageLayout[] {
+    const o = this.origins;
+    const out: VillageLayout[] = [];
+    for (let i = 0; i < this.layouts.length; i++) {
+      const x = o[i * 2];
+      const y = o[i * 2 + 1];
+      if (x > lx1 || y > ly1 || x + SIZE <= lx0 || y + SIZE <= ly0) continue;
+      out.push((this.layouts[i] ??= buildVillage(this.sites[i], this.seed, this.isWater)));
+    }
+    return out;
   }
 
   /** The village whose area contains local tile (lx, ly), if any. */

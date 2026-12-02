@@ -137,6 +137,11 @@ export class LocalTerrain {
     return this.villages.at(lx, ly);
   }
 
+  /** The villages whose area overlaps the local-tile rectangle (inclusive). */
+  villagesWithin(lx0: number, ly0: number, lx1: number, ly1: number): VillageLayout[] {
+    return this.villages.within(lx0, ly0, lx1, ly1);
+  }
+
   /** Water fields at a point in world units: warp, ocean/lake masks and signed river distance. */
   private waterFields(px: number, py: number): { wx: number; wy: number; ocean: number; lake: number; river: number } {
     const { width: W, height: H } = this.world;
@@ -226,6 +231,19 @@ export class LocalTerrain {
         out.object = placed.kind;
         out.objectX = placed.x;
         out.objectY = placed.y;
+        out.objectFlip = placed.flip ?? false;
+      }
+      if (cell === VillageCell.Pond) {
+        // Shallow water; the cells along the bank get a little surf.
+        const S = VILLAGE_SIZE;
+        const bank = [vi - 1, vi + 1, vi - S, vi + S].some((n) => village.cells[n] !== VillageCell.Pond);
+        out.water = WaterType.Lake;
+        out.depth = bank ? 0.006 : 0.02;
+        out.coast = bank ? 0.53 : 0.7;
+        out.biome = Biome.Lake;
+        out.ground = GroundType.Water;
+        out.cover = out.object;
+        return out;
       }
       out.cover = village.cover[vi] >= 0 ? village.cover[vi] : out.object;
       // Nothing grows on roads, under houses or in gardens.

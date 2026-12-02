@@ -27,6 +27,12 @@ export const OBJECT_SPRITES: readonly string[] = [
   'crop_0', 'crop_1', 'crop_2', 'lemon_tree',
   // The player's home plot.
   'lemon_tree_bare', 'lemonade_stand', 'hedge', 'hedge_side',
+  // Plots, fields, ponds and decoration (village.ts).
+  'fence', 'fence_end', 'fence_post', 'fence_side', 'wall', 'wall_side',
+  'apple_tree', 'pear_tree', 'young_tree', 'blossom_tree',
+  'wheat', 'cabbage', 'sunflowers',
+  'shed', 'coop', 'woodpile', 'haystack',
+  'cart', 'banner_red', 'banner_blue', 'signpost', 'planter', 'planter_purple', 'flower_pot', 'lilies',
 ];
 
 /** Kind of a sprite by name. */
@@ -38,7 +44,7 @@ export function objectKind(name: string): number {
 
 /** Objects nobody can walk through. */
 export const OBJECT_IS_SOLID: readonly boolean[] = OBJECT_SPRITES.map((n) =>
-  /^(oak|jungle|pine|palm|acacia|dead|cactus|boulder|rock|house|well|stall|lamp|barrel|crate|bench|lemon_tree|lemonade_stand|hedge)/.test(n),
+  /^(oak|jungle|pine|palm|acacia|dead|cactus|boulder|rock|house|well|stall|lamp|barrel|crate|bench|lemon_tree|lemonade_stand|hedge|fence|wall|apple_tree|pear_tree|young_tree|blossom_tree|shed|coop|woodpile|haystack|cart|banner|signpost|planter)/.test(n),
 );
 
 /** Big natural objects: cleared away in and around a village. */
@@ -74,7 +80,10 @@ const MUSHROOMS = kinds('mushrooms');
 /** How much of its tile an object covers when seen from far away (0..1); drives the overview colour. */
 export const OBJECT_COVER: readonly number[] = OBJECT_SPRITES.map((n) => {
   if (/^house/.test(n)) return 1;
-  if (/^(oak|jungle|pine|palm|acacia|lemon_tree|stall|lemonade_stand)/.test(n)) return 0.9;
+  if (/^(shed|coop)/.test(n)) return 1;
+  if (/^(oak|jungle|pine|palm|acacia|lemon_tree|apple_tree|pear_tree|young_tree|blossom_tree|stall|lemonade_stand)/.test(n)) return 0.9;
+  if (/^(wheat|cabbage|sunflowers|haystack|cart)/.test(n)) return 0.6;
+  if (/^(fence|wall)/.test(n)) return 0.3;
   if (/^(dead|cactus|boulder)/.test(n)) return 0.55;
   if (/^(bush|hedge|rock|well|crop)/.test(n)) return 0.5;
   if (/^(reeds|flowers)/.test(n)) return 0.35;

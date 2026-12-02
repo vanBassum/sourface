@@ -32,7 +32,7 @@ export class Town {
         const i = y * SIZE + x;
         local.sample(layout.x0 + x, layout.y0 + y, tile);
         const cell = tile.village;
-        if (tile.water !== WaterType.None || cell === VillageCell.Building || cell === VillageCell.Garden) continue;
+        if (tile.water !== WaterType.None || cell === VillageCell.Building || cell === VillageCell.Garden || cell === VillageCell.Pasture) continue;
         if (tile.object >= 0 && OBJECT_IS_SOLID[tile.object]) continue;
         const paved = cell === VillageCell.Road || cell === VillageCell.Plaza || cell === VillageCell.Path;
         // People keep to the roads, and off the player's lawn.
