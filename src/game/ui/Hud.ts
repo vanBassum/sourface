@@ -49,10 +49,15 @@ export class Hud {
       'drag  pan      wheel / Q E  zoom (down to single trees)',
       '1-6   layer    G  grid',
       'R     new seed F  fit world   V  next village',
+      'M     back to the lemonade stand',
       'H     hide this panel',
     ].join('\n');
     this.root.append(this.header, this.detail, this.tile, this.local, this.help);
     parent.append(this.root);
+  }
+
+  setVisible(visible: boolean): void {
+    this.root.style.display = visible ? '' : 'none';
   }
 
   toggle(): void {

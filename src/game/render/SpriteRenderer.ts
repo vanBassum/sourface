@@ -1,6 +1,6 @@
 import { type Camera2D, Texture2D, createProgram } from '@engine';
 import { ART_PER_WORLD } from '../world/local/scale';
-import type { GameAssets } from './assets';
+import type { GameAssets, SpriteRect } from './assets';
 import type { DetailChunk } from './DetailRenderer';
 import { CAMERA_GLSL } from './glsl';
 
@@ -28,14 +28,32 @@ void main() {
 }`;
 
 const FLOATS_PER_INSTANCE = 8;
+const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
-/** Draws the objects of visible chunks as instanced, y-sorted pixel-art sprites. */
+/** A sprite that moves (a person, a thought bubble): given anew every frame. */
+export interface Actor {
+  sprite: SpriteRect;
+  /** Ground contact point in world units; also the depth it is sorted on. */
+  x: number;
+  y: number;
+  flip?: boolean;
+  /** Art pixels the sprite is raised above its ground point. */
+  lift?: number;
+  /** Drawn on top of everything instead of depth-sorted. */
+  overlay?: boolean;
+}
+
+/** Draws the objects of visible chunks as instanced, y-sorted pixel-art sprites, with actors sorted in between. */
 export class SpriteRenderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
   private readonly vao: WebGLVertexArrayObject;
   private readonly corners: WebGLBuffer;
   private readonly instances: WebGLBuffer;
+  private readonly actorBuffer: WebGLBuffer;
+  private actorData = new Float32Array(64 * FLOATS_PER_INSTANCE);
+  /** Ground y of every static instance, in draw order (ascending). */
+  private ys = new Float64Array(0);
   private readonly atlas: Texture2D;
   private readonly assets: GameAssets;
   private readonly u: Record<string, WebGLUniformLocation | null>;
@@ -53,6 +71,7 @@ export class SpriteRenderer {
     this.vao = gl.createVertexArray();
     this.corners = gl.createBuffer();
     this.instances = gl.createBuffer();
+    this.actorBuffer = gl.createBuffer();
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -72,13 +91,13 @@ export class SpriteRenderer {
     this.u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(this.program, n)]));
   }
 
-  draw(chunks: readonly DetailChunk[], camera: Camera2D, alpha: number): void {
+  draw(chunks: readonly DetailChunk[], camera: Camera2D, alpha: number, actors: readonly Actor[] = []): void {
     if (alpha <= 0) return;
     if (!sameChunks(chunks, this.lastChunks)) {
       this.rebuild(chunks);
       this.lastChunks = chunks.slice();
     }
-    if (this.count === 0) return;
+    if (this.count === 0 && actors.length === 0) return;
 
     const { gl, u } = this;
     gl.useProgram(this.program);
@@ -91,9 +110,77 @@ export class SpriteRenderer {
     gl.uniform1i(u.uAtlas, 0);
     this.atlas.bind(0);
     gl.bindVertexArray(this.vao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+
+    // Depth-sorted actors first (back to front), overlays after them.
+    const sorted = actors.filter((a) => !a.overlay).sort((a, b) => a.y - b.y);
+    const depthCount = sorted.length;
+    for (const a of actors) if (a.overlay) sorted.push(a);
+    if (sorted.length * FLOATS_PER_INSTANCE > this.actorData.length) this.actorData = new Float32Array(sorted.length * 2 * FLOATS_PER_INSTANCE);
+    sorted.forEach((a, k) => {
+      const x = Math.round(a.x * ART_PER_WORLD) / ART_PER_WORLD;
+      const y = Math.round(a.y * ART_PER_WORLD) / ART_PER_WORLD;
+      this.writeInstance(this.actorData, k, a.sprite, x, y - (a.lift ?? 0) / ART_PER_WORLD, a.flip ?? false);
+    });
+    if (sorted.length > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.actorBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, this.actorData.subarray(0, sorted.length * FLOATS_PER_INSTANCE), gl.DYNAMIC_DRAW);
+    }
+
+    // Static sprites in runs, with the actors that stand between them.
+    let done = 0;
+    let a = 0;
+    while (a < depthCount) {
+      const split = this.firstInFront(sorted[a].y);
+      this.drawRun(this.instances, done, split - done);
+      done = Math.max(done, split);
+      let b = a + 1;
+      while (b < depthCount && this.firstInFront(sorted[b].y) === split) b++;
+      this.drawRun(this.actorBuffer, a, b - a);
+      a = b;
+    }
+    this.drawRun(this.instances, done, this.count - done);
+    this.drawRun(this.actorBuffer, depthCount, sorted.length - depthCount);
+
     gl.bindVertexArray(null);
     gl.disable(gl.BLEND);
+  }
+
+  /** Index of the first static instance standing in front of ground line `y`. */
+  private firstInFront(y: number): number {
+    let lo = 0;
+    let hi = this.count;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.ys[mid] <= y) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  private drawRun(buffer: WebGLBuffer, first: number, n: number): void {
+    if (n <= 0) return;
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, first * BYTES_PER_INSTANCE);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, first * BYTES_PER_INSTANCE + 16);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+
+  /** Writes instance `k`: the sprite with its anchor at world point (x, y). */
+  private writeInstance(data: Float32Array, k: number, frame: SpriteRect, x: number, y: number, flip: boolean): void {
+    const aw = this.assets.sprites.width;
+    const ah = this.assets.sprites.height;
+    const u0 = frame.x / aw;
+    const u1 = (frame.x + frame.w) / aw;
+    const o = k * FLOATS_PER_INSTANCE;
+    data[o] = x - (flip ? frame.w - frame.ax : frame.ax) / ART_PER_WORLD;
+    data[o + 1] = y - frame.ay / ART_PER_WORLD;
+    data[o + 2] = frame.w / ART_PER_WORLD;
+    data[o + 3] = frame.h / ART_PER_WORLD;
+    data[o + 4] = flip ? u1 : u0;
+    data[o + 5] = frame.y / ah;
+    data[o + 6] = flip ? u0 : u1;
+    data[o + 7] = (frame.y + frame.h) / ah;
   }
 
   /** Collects all objects of the given chunks, sorted back to front (by ground y). */
@@ -111,29 +198,16 @@ export class SpriteRenderer {
     }
     const order = Array.from({ length: total }, (_, i) => i).sort((a, b) => ys[a] - ys[b]);
 
-    const { frames, sprites } = this.assets;
-    const aw = sprites.width;
-    const ah = sprites.height;
+    const { frames } = this.assets;
     const data = new Float32Array(total * FLOATS_PER_INSTANCE);
+    this.ys = new Float64Array(total);
     let count = 0;
     for (const i of order) {
       const [objects, o] = refs[i];
       const frame = frames[objects[o + 2]];
       if (!frame) continue;
-      const flip = objects[o + 3] > 0;
-      const left = objects[o] - (flip ? frame.w - frame.ax : frame.ax) / ART_PER_WORLD;
-      const top = objects[o + 1] - frame.ay / ART_PER_WORLD;
-      const u0 = frame.x / aw;
-      const u1 = (frame.x + frame.w) / aw;
-      const k = count++ * FLOATS_PER_INSTANCE;
-      data[k] = left;
-      data[k + 1] = top;
-      data[k + 2] = frame.w / ART_PER_WORLD;
-      data[k + 3] = frame.h / ART_PER_WORLD;
-      data[k + 4] = flip ? u1 : u0;
-      data[k + 5] = frame.y / ah;
-      data[k + 6] = flip ? u0 : u1;
-      data[k + 7] = (frame.y + frame.h) / ah;
+      this.ys[count] = ys[i];
+      this.writeInstance(data, count++, frame, objects[o], objects[o + 1], objects[o + 3] > 0);
     }
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
@@ -145,6 +219,7 @@ export class SpriteRenderer {
     this.atlas.dispose();
     this.gl.deleteBuffer(this.corners);
     this.gl.deleteBuffer(this.instances);
+    this.gl.deleteBuffer(this.actorBuffer);
     this.gl.deleteVertexArray(this.vao);
     this.gl.deleteProgram(this.program);
   }

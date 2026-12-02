@@ -454,6 +454,7 @@ export function makeSprites(): Sprite[] {
   s.push(bush('bush_0', 900, LEAF_OAK, null), bush('bush_1', 901, LEAF_OAK, null));
   s.push(bush('bush_berry', 902, LEAF_OAK, hex('#d23c3c')));
   s.push(bush('bush_dry_0', 903, LEAF_DRY, null), bush('bush_dry_1', 904, LEAF_DRY, null));
+  s.push(bush('hedge', 905, LEAF_PINE, null));
   s.push(rock('rock_0', 1000, 1, false), rock('rock_1', 1001, 0.8, false));
   s.push(rock('boulder', 1002, 1.7, false), rock('rock_snow', 1003, 1.3, true));
   s.push(rock('rock_sand', 1004, 1, false, ramp('#3a2c24', '#5a4434', '#7c6048', '#9e7e5e', '#c0a07a')));

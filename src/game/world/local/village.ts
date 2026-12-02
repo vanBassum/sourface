@@ -15,6 +15,8 @@ export const VillageCell = {
   /** Under a building. */
   Building: 5,
   Garden: 6,
+  /** Lawn of the player's home plot: nothing grows there by itself. */
+  Yard: 7,
 } as const;
 export type VillageCell = (typeof VillageCell)[keyof typeof VillageCell];
 
@@ -23,6 +25,24 @@ export interface VillageObject {
   kind: number;
   x: number;
   y: number;
+}
+
+/** A cell of the village grid. */
+export interface Cell {
+  x: number;
+  y: number;
+}
+
+/** The player's home: a house with a front yard on the road and a hedged back yard. Cells are grid cells. */
+export interface HomePlot {
+  /** In front of the front door. */
+  door: Cell;
+  /** The lemon tree in the back yard. */
+  tree: Cell;
+  /** The lemonade stand in the front yard, facing the road. */
+  stand: Cell;
+  /** Where customers line up on the road: first in line first. */
+  queue: Cell[];
 }
 
 /** Side of the square area (in local tiles) a village is laid out in. */
@@ -50,6 +70,11 @@ const CRATE = objectKind('crate');
 const BENCH = objectKind('bench');
 const CROPS = [objectKind('crop_0'), objectKind('crop_1'), objectKind('crop_2')];
 const LEMON_TREE = objectKind('lemon_tree');
+const LEMON_TREE_BARE = objectKind('lemon_tree_bare');
+const LEMONADE_STAND = objectKind('lemonade_stand');
+const HEDGE = objectKind('hedge');
+const YARD_FLOWERS = [objectKind('flowers_yellow'), objectKind('flowers_pink'), objectKind('flowers_white')];
+const QUEUE_LENGTH = 4;
 const YARD_TREES = [objectKind('oak_0'), objectKind('oak_1'), objectKind('bush_berry')];
 
 /** One generated village: a grid of cells plus the objects standing on them. */
@@ -63,6 +88,10 @@ export class VillageLayout {
   readonly cover = new Int16Array(SIZE * SIZE).fill(-1);
   readonly objects = new Map<number, VillageObject>();
   houses = 0;
+  /** In front of every front door (the player's home excluded). */
+  readonly doors: Cell[] = [];
+  /** The player's home, if the village has room for one. */
+  home: HomePlot | null = null;
 
   constructor(site: VillageSite) {
     this.site = site;
@@ -203,6 +232,49 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     return true;
   };
 
+  // --- the player's home: on the north side of an east-west road, as close to the square as it fits ---
+  const HOME = HOUSES[0];
+  const homeSteps = steps.filter((s) => s.dy === 0 && s.width === 2 && Math.abs(s.x - c) >= 8).sort((a, b) => Math.abs(a.x - c) - Math.abs(b.x - c));
+  for (const s of homeSteps) {
+    // From the road northwards: 3 rows of front yard, the house, 4 rows of back yard, a hedge.
+    const left = s.x - HOME.door;
+    const bottom = s.y - 4;
+    const top = bottom - HOUSE_DEPTH + 1;
+    const L = left - 2;
+    const R = left + HOME.w + 1;
+    const T = top - 6;
+    const standX = left + HOME.door + 2;
+    let roadFront = true;
+    for (let x = L; x <= standX + QUEUE_LENGTH; x++) if (!inside(x, s.y) || cells[at(x, s.y)] !== VillageCell.Road) roadFront = false;
+    if (!roadFront || !rectFree(L, T, R, s.y - 1) || !tryHouse(left, bottom, HOME)) continue;
+    houses.pop();
+    for (let y = T; y <= s.y - 1; y++) {
+      for (let x = L; x <= R; x++) {
+        reserved[at(x, y)] = 1;
+        if (cells[at(x, y)] === VillageCell.None) cells[at(x, y)] = VillageCell.Yard;
+        const hedge = y < top - 1 && (y === T || x === L || x === R);
+        if (hedge) put(x, y, HEDGE, 0, 0.2);
+      }
+    }
+    const doorX = left + HOME.door;
+    for (let y = bottom + 1; y < s.y; y++) cells[at(doorX, y)] = VillageCell.Path;
+    const tree = { x: left + HOME.w - 1, y: top - 3 };
+    put(tree.x, tree.y, LEMON_TREE_BARE, 0, 0.3);
+    const stand = { x: standX, y: s.y - 1 };
+    put(stand.x, stand.y, LEMONADE_STAND, 0, 0.3);
+    put(left - 1, s.y - 1, YARD_FLOWERS[0]);
+    put(left - 1, s.y - 2, YARD_FLOWERS[1]);
+    put(R, s.y - 2, YARD_FLOWERS[2]);
+    put(left + 1, top - 4, YARD_FLOWERS[1]);
+    v.home = {
+      door: { x: doorX, y: bottom + 1 },
+      tree,
+      stand,
+      queue: Array.from({ length: QUEUE_LENGTH }, (_, k) => ({ x: stand.x + k, y: s.y })),
+    };
+    break;
+  }
+
   // Walk each road; on each side keep trying until a house fits, then skip past it.
   const nextTry = new Map<string, number>();
   let roadId = 0;
@@ -230,11 +302,13 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       if (placed) nextTry.set(key, along + (s.dy === 0 ? type.w + 2 : HOUSE_DEPTH + 3) + rng.int(0, 4));
     }
   }
-  v.houses = houses.length;
+  v.houses = houses.length + (v.home ? 1 : 0);
+  for (const h of houses) v.doors.push({ x: h.doorX, y: h.bottom + 1 });
 
   // --- footpaths: from each front door to the nearest road ---
   const parent = new Int32Array(SIZE * SIZE);
-  const walkable = (i: number): boolean => cells[i] !== VillageCell.Building && cells[i] !== VillageCell.Garden && wetMemo[i] <= 0;
+  const walkable = (i: number): boolean =>
+    cells[i] !== VillageCell.Building && cells[i] !== VillageCell.Garden && cells[i] !== VillageCell.Yard && wetMemo[i] <= 0;
   const isRoad = (i: number): boolean => cells[i] === VillageCell.Road || cells[i] === VillageCell.Plaza || cells[i] === VillageCell.Path;
   for (const h of houses) {
     const start = at(h.doorX, h.bottom + 1);

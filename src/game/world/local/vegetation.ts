@@ -25,6 +25,8 @@ export const OBJECT_SPRITES: readonly string[] = [
   'house_0', 'house_1', 'house_2', 'house_3', 'house_4', 'house_5',
   'well', 'stall_0', 'stall_1', 'lamp', 'barrel', 'crate', 'bench',
   'crop_0', 'crop_1', 'crop_2', 'lemon_tree',
+  // The player's home plot.
+  'lemon_tree_bare', 'lemonade_stand', 'hedge',
 ];
 
 /** Kind of a sprite by name. */
@@ -33,6 +35,11 @@ export function objectKind(name: string): number {
   if (k < 0) throw new Error(`Unknown object sprite ${name}`);
   return k;
 }
+
+/** Objects nobody can walk through. */
+export const OBJECT_IS_SOLID: readonly boolean[] = OBJECT_SPRITES.map((n) =>
+  /^(oak|jungle|pine|palm|acacia|dead|cactus|boulder|rock|house|well|stall|lamp|barrel|crate|bench|lemon_tree|lemonade_stand|hedge)/.test(n),
+);
 
 /** Big natural objects: cleared away in and around a village. */
 export const OBJECT_IS_LARGE: readonly boolean[] = OBJECT_SPRITES.map((n) => /^(oak|jungle|pine|palm|acacia|dead|cactus|boulder)/.test(n));
@@ -67,9 +74,9 @@ const MUSHROOMS = kinds('mushrooms');
 /** How much of its tile an object covers when seen from far away (0..1); drives the overview colour. */
 export const OBJECT_COVER: readonly number[] = OBJECT_SPRITES.map((n) => {
   if (/^house/.test(n)) return 1;
-  if (/^(oak|jungle|pine|palm|acacia|lemon_tree|stall)/.test(n)) return 0.9;
+  if (/^(oak|jungle|pine|palm|acacia|lemon_tree|stall|lemonade_stand)/.test(n)) return 0.9;
   if (/^(dead|cactus|boulder)/.test(n)) return 0.55;
-  if (/^(bush|rock|well|crop)/.test(n)) return 0.5;
+  if (/^(bush|hedge|rock|well|crop)/.test(n)) return 0.5;
   if (/^(reeds|flowers)/.test(n)) return 0.35;
   return 0.18;
 });

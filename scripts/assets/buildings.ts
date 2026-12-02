@@ -314,6 +314,24 @@ function lemonTree(name: string, seed: number): Sprite {
   return s;
 }
 
+/** The player's lemonade stand: a table with a banner on the front. The table top sits 12px above the base. */
+function lemonadeStand(name: string): Sprite {
+  const L = new Img(28, 16);
+  const cream = hex('#f6f0e0');
+  rect(L, 1, 4, 26, 13, (x, y) => (x % 5 === 4 ? WALL_WOOD[1] : WALL_WOOD[y > 11 ? 1 : 2]));
+  rect(L, 0, 2, 27, 3, (_x, y) => WALL_WOOD[y === 2 ? 3 : 2]);
+  // Banner with a lemon between two lines of "writing".
+  rect(L, 4, 5, 23, 11, (x, y) => (x === 4 || x === 23 || y === 5 || y === 11 ? hex('#b8862c') : cream));
+  for (let y = 6; y <= 10; y++) {
+    for (let x = 10; x <= 17; x++) {
+      const d = Math.hypot((x + 0.5 - 14) / 3.4, (y + 0.5 - 8.5) / 2.3);
+      if (d <= 1) L.set(x, y, hex(d > 0.7 && x + y > 23 ? '#c8a82c' : x + y < 20 ? '#fbee7a' : '#f4dc4a'));
+    }
+  }
+  for (const [x0, x1, y] of [[6, 8, 7], [6, 7, 9], [19, 21, 7], [20, 21, 9]]) rect(L, x0, y, x1, y, hex('#b8862c'));
+  return finish(name, L, 14, 13);
+}
+
 /** All village sprites. Names are the contract with the game (see vegetation.ts and village.ts). */
 export function makeBuildings(): Sprite[] {
   const base = { roofKind: 'tile', wallKind: 'plaster', door: DOOR_BROWN, chimney: true } as const;
@@ -335,5 +353,8 @@ export function makeBuildings(): Sprite[] {
     crop('crop_1', 2301, 1, null),
     crop('crop_2', 2302, 1, hex('#f08a2c')),
     lemonTree('lemon_tree', 2400),
+    // The player's tree: ripe lemons are drawn on top by the game.
+    broadleaf('lemon_tree_bare', 2400, LEAF_OAK, 0.9),
+    lemonadeStand('lemonade_stand'),
   ];
 }

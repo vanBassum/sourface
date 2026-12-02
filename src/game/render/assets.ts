@@ -6,7 +6,8 @@ import { GROUND_NAMES } from '../world/local/ground';
 import { OBJECT_SPRITES } from '../world/local/vegetation';
 import type { RGB } from './palette';
 
-export interface SpriteFrame {
+/** Where a sprite sits in the atlas. */
+export interface SpriteRect {
   /** Rectangle in the atlas (pixels). */
   x: number;
   y: number;
@@ -15,6 +16,9 @@ export interface SpriteFrame {
   /** Ground contact point inside the rectangle. */
   ax: number;
   ay: number;
+}
+
+export interface SpriteFrame extends SpriteRect {
   /** Average colour of the opaque pixels. */
   avg: RGB;
 }
@@ -29,6 +33,8 @@ export interface GameAssets {
   sprites: HTMLImageElement;
   /** Frame per object kind (index into OBJECT_SPRITES); null if the atlas lacks it. */
   frames: (SpriteFrame | null)[];
+  /** Any sprite of the atlas by name (for things that move: people, bubbles). */
+  sprite(name: string): SpriteRect;
 }
 
 export async function loadAssets(): Promise<GameAssets> {
@@ -43,7 +49,7 @@ export async function loadAssets(): Promise<GameAssets> {
   const groundAverage = GROUND_NAMES.map((_, row) => average(terrainPixels, terrain.width, 0, row * tileSize, tileSize * variants, tileSize));
 
   const spritePixels = pixels(sprites);
-  const meta: Record<string, Omit<SpriteFrame, 'avg'>> = spritesMeta.sprites;
+  const meta: Record<string, SpriteRect> = spritesMeta.sprites;
   const frames = OBJECT_SPRITES.map((name) => {
     const f = meta[name];
     if (!f) {
@@ -53,7 +59,12 @@ export async function loadAssets(): Promise<GameAssets> {
     return { ...f, avg: average(spritePixels, sprites.width, f.x, f.y, f.w, f.h) };
   });
 
-  return { terrain, tileSize, variants, groundAverage, sprites, frames };
+  const sprite = (name: string): SpriteRect => {
+    const f = meta[name];
+    if (!f) throw new Error(`Sprite "${name}" missing from sprites.json`);
+    return f;
+  };
+  return { terrain, tileSize, variants, groundAverage, sprites, frames, sprite };
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {

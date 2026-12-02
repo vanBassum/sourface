@@ -7,6 +7,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeBuildings } from './assets/buildings.ts';
+import { makePeople } from './assets/people.ts';
 import { encodePng } from './assets/png.ts';
 import { Img } from './assets/raster.ts';
 import { makeSprites } from './assets/sprites.ts';
@@ -28,7 +29,7 @@ writeImage('terrain.png', terrain);
 writeFileSync(out('terrain.json'), JSON.stringify({ tileSize: TILE, variants: VARIANTS, types: GROUND_TYPES }, null, 2) + '\n');
 
 // --- sprites: simple shelf packing ---
-const sprites = [...makeSprites(), ...makeBuildings()].sort((a, b) => b.img.h - a.img.h || a.name.localeCompare(b.name));
+const sprites = [...makeSprites(), ...makeBuildings(), ...makePeople()].sort((a, b) => b.img.h - a.img.h || a.name.localeCompare(b.name));
 const roundUp = (v: number): number => Math.ceil(v / CELL) * CELL;
 const placed: { x: number; y: number }[] = [];
 let x = 0;
