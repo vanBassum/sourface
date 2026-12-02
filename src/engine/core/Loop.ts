@@ -1,10 +1,10 @@
 /**
  * Fixed-timestep game loop. `update` runs at a fixed rate (deterministic logic),
- * `render` runs once per animation frame with an interpolation factor.
+ * `frame` runs once per animation frame with the real elapsed time and an interpolation factor.
  */
 export interface LoopCallbacks {
   update(dt: number): void;
-  render(alpha: number): void;
+  frame(dt: number, alpha: number): void;
 }
 
 export class Loop {
@@ -44,7 +44,7 @@ export class Loop {
       this.cb.update(this.stepSeconds);
       this.acc -= this.stepSeconds;
     }
-    this.cb.render(this.acc / this.stepSeconds);
+    this.cb.frame(frame, this.acc / this.stepSeconds);
     this.rafId = requestAnimationFrame(this.tick);
   };
 }

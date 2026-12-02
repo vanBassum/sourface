@@ -11,7 +11,10 @@ export interface EngineContext {
 /** Contract a game implements. The engine knows nothing about game specifics. */
 export interface Game {
   init?(ctx: EngineContext): void | Promise<void>;
+  /** Fixed-rate simulation step. Read key edges (`wasPressed`) here. */
   update(dt: number, ctx: EngineContext): void;
+  /** Once per animation frame, before render. Real elapsed time; good for camera and visuals. */
+  frame?(dt: number, ctx: EngineContext): void;
   render(alpha: number, ctx: EngineContext): void;
   resize?(width: number, height: number, ctx: EngineContext): void;
   dispose?(ctx: EngineContext): void;
@@ -30,14 +33,18 @@ export class Engine implements EngineContext {
 
   constructor(canvas: HTMLCanvasElement, opts: EngineOptions = {}) {
     this.renderer = new Renderer(canvas);
-    this.input = new Input(window);
+    this.input = new Input(window, canvas);
     this.loop = new Loop(
       {
         update: (dt) => {
           this.game?.update(dt, this);
+          this.input.endUpdate();
+        },
+        frame: (dt, alpha) => {
+          this.game?.frame?.(dt, this);
+          this.game?.render(alpha, this);
           this.input.endFrame();
         },
-        render: (alpha) => this.game?.render(alpha, this),
       },
       1 / (opts.tickRate ?? 60),
     );

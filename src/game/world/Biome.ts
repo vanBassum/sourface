@@ -1,0 +1,38 @@
+export const Biome = {
+  DeepOcean: 0,
+  Ocean: 1,
+  Lake: 2,
+  River: 3,
+  Beach: 4,
+  Desert: 5,
+  Savanna: 6,
+  Grassland: 7,
+  Shrubland: 8,
+  TemperateForest: 9,
+  Rainforest: 10,
+  Taiga: 11,
+  Tundra: 12,
+  Snow: 13,
+  Swamp: 14,
+  Rock: 15,
+} as const;
+export type Biome = (typeof Biome)[keyof typeof Biome];
+
+export const BIOME_NAMES: readonly string[] = [
+  'Deep ocean',
+  'Ocean',
+  'Lake',
+  'River',
+  'Beach',
+  'Desert',
+  'Savanna',
+  'Grassland',
+  'Shrubland',
+  'Temperate forest',
+  'Rainforest',
+  'Taiga',
+  'Tundra',
+  'Snow',
+  'Swamp',
+  'Rock',
+];
