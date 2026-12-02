@@ -27,18 +27,91 @@ export interface GameHudView {
 
 const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
 
+/** Pixel-art icons: one string per row, one character per pixel, '.' is transparent. */
+const ICON_COLORS: Record<string, string> = {
+  k: '#3a2a1c', y: '#f4cf3a', Y: '#fff2a0', o: '#d49a1c', g: '#4f9a3a',
+  w: '#f6ecda', W: '#ffffff', s: '#d6c3a4', b: '#4a9be0', B: '#b2ddff', d: '#2f6fb0',
+};
+const ICONS: Record<string, readonly string[]> = {
+  lemon: [
+    '.......gg.',
+    '....kkkgk.',
+    '..kkYyyyk.',
+    '.kYYyyyyyk',
+    'kYyyyyyyok',
+    'kyyyyyyyok',
+    '.kyyyyyook',
+    '.kkyyoook.',
+    '...kkkkk..',
+  ],
+  sugar: [
+    '..kkkk..',
+    '.koooook',
+    '..kkkk..',
+    '.kWWWWk.',
+    'kWWWWWsk',
+    'kWWWWWsk',
+    'kWWWWWsk',
+    'kWWWWssk',
+    '.kssssk.',
+    '..kkkk..',
+  ],
+  water: [
+    '...kk...',
+    '...kbk..',
+    '..kbbk..',
+    '..kBbbk.',
+    '.kBbbbk.',
+    '.kBbbbdk',
+    'kBbbbbdk',
+    'kbbbbddk',
+    '.kbdddk.',
+    '..kkkk..',
+  ],
+  cup: [
+    'kkkkkkkk',
+    'kWwwwwWk',
+    'kyyyyyyk',
+    'kYyyyyok',
+    'kYyyyyok',
+    'kyyyyyok',
+    '.kyyyok.',
+    '.kyyyok.',
+    '.kooook.',
+    '.kkkkkk.',
+  ],
+};
+
+function icon(name: string, scale = 2): string {
+  const rows = ICONS[name];
+  const w = Math.max(...rows.map((r) => r.length));
+  let rects = '';
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const c = ICON_COLORS[row[x]];
+      if (c) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
+    }
+  });
+  return `<svg class="lh-icon" width="${w * scale}" height="${rows.length * scale}" viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges">${rects}</svg>`;
+}
+
 const CSS = `
-.lh { position: fixed; color: #3a2a1c; font: 14px/1.5 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
-.lh-panel { top: 12px; left: 12px; padding: 10px 14px; min-width: 230px; background: #fbf3d8; border: 3px solid #6a462c; border-radius: 10px; box-shadow: 0 3px 0 #4a2f1e; }
-.lh-row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.lh-row + .lh-row { margin-top: 3px; }
+.lh { position: fixed; color: #3a2a1c; font: 600 16px/1.5 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
+.lh-panel { top: 14px; left: 14px; padding: 12px 18px 12px; min-width: 300px; background: #fbefd2; border: 4px solid #4a2f1e; border-radius: 12px; box-shadow: inset 0 0 0 3px #f6dfae, 0 4px 0 #2e1d12; }
+.lh-row { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.lh-row + .lh-row { margin-top: 4px; }
 .lh-grow { flex: 1; }
-.lh-money { font-size: 22px; font-weight: 700; }
-.lh-dim { opacity: 0.65; font-size: 12px; }
-.lh button { font: inherit; font-weight: 700; min-width: 26px; padding: 0 6px; color: inherit; background: #f4dc4a; border: 2px solid #6a462c; border-radius: 6px; cursor: pointer; }
-.lh button:hover { background: #fbee7a; }
-.lh button.on { background: #6a462c; color: #fbf3d8; }
-.lh-value { display: inline-block; min-width: 96px; text-align: center; font-weight: 700; }
+.lh-money { font-size: 28px; font-weight: 800; margin: 2px 0 4px; }
+.lh-item { font-size: 18px; }
+.lh-icon { width: 26px; flex: none; display: block; }
+.lh-count { font-weight: 800; min-width: 32px; text-align: right; }
+.lh-sep { height: 0; margin: 8px 0 6px; border-top: 2px solid #d9bf8c; }
+.lh-dim { opacity: 0.7; font-size: 13px; }
+.lh button { font: inherit; font-weight: 800; min-width: 30px; height: 28px; padding: 0 7px; color: inherit; background: #f6c94a; border: 3px solid #4a2f1e; border-radius: 7px; box-shadow: inset 0 -3px 0 #d79e24; cursor: pointer; }
+.lh button:hover { background: #fbdc72; }
+.lh button:active { box-shadow: inset 0 3px 0 #d79e24; }
+.lh button.on { background: #6a462c; color: #fbefd2; box-shadow: inset 0 -3px 0 #4a2f1e; }
+.lh-value { display: inline-block; min-width: 72px; text-align: center; font-weight: 800; }
 .lh-bottom { left: 50%; bottom: 28px; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .lh-prompt, .lh-toast { display: inline-block; padding: 5px 14px; background: #fbf3d8; border: 3px solid #6a462c; border-radius: 10px; }
 .lh-toast { margin-bottom: 8px; background: #fff; transition: opacity 0.4s; }
@@ -80,10 +153,19 @@ export class GameHud {
     this.panel.innerHTML = `
       <div class="lh-row"><b data-f="clock"></b><span class="lh-grow"></span><span data-f="speeds"></span></div>
       <div class="lh-row lh-money" data-f="money"></div>
-      <div class="lh-row" data-f="stock"></div>
-      <div class="lh-row" data-f="cups"></div>
-      <div class="lh-row">Prijs<span class="lh-grow"></span><button data-a="price-">−</button><span class="lh-value" data-f="price"></span><button data-a="price+">+</button></div>
-      <div class="lh-row">Suiker<span class="lh-grow"></span><button data-a="recipe-">−</button><span class="lh-value" data-f="recipe"></span><button data-a="recipe+">+</button></div>
+      ${(
+        [
+          ['lemon', 'Citroenen', 'lemons'],
+          ['sugar', 'Suiker', 'sugar'],
+          ['water', 'Water', 'water'],
+          ['cup', 'Limonade', 'cups'],
+        ] as const
+      )
+        .map(([ic, label, f]) => `<div class="lh-row lh-item">${icon(ic)}${label}<span class="lh-grow"></span><span class="lh-count" data-f="${f}"></span></div>`)
+        .join('')}
+      <div class="lh-sep"></div>
+      <div class="lh-row">Prijs per glas<span class="lh-grow"></span><button data-a="price-">−</button><span class="lh-value" data-f="price"></span><button data-a="price+">+</button></div>
+      <div class="lh-row">Suiker per kan<span class="lh-grow"></span><button data-a="recipe-">−</button><span class="lh-value" data-f="recipe"></span><button data-a="recipe+">+</button></div>
       <div class="lh-row lh-dim" data-f="today"></div>`;
     this.bottom = document.createElement('div');
     this.bottom.className = 'lh lh-bottom';
@@ -139,10 +221,12 @@ export class GameHud {
   update(v: GameHudView, seconds: number): void {
     this.set('clock', `Dag ${v.day} · ${formatTime(v.minutes)}`);
     this.set('money', formatMoney(v.money));
-    this.set('stock', `🍋 ${v.lemons}   🧂 suiker ${v.sugar}   💧 water ${v.water}`);
-    this.set('cups', `🥤 Limonade: ${v.cups} ${v.cups === 1 ? 'beker' : 'bekers'}`);
+    this.set('lemons', String(v.lemons));
+    this.set('sugar', String(v.sugar));
+    this.set('water', String(v.water));
+    this.set('cups', String(v.cups));
     this.set('price', formatMoney(v.price));
-    this.set('recipe', `${v.recipeSugar} per kan`);
+    this.set('recipe', String(v.recipeSugar));
     this.set('today', `Vandaag: ${v.sold} verkocht · ${formatMoney(v.revenue)}`);
     this.set('prompt', v.prompt);
     const prompt = this.fields.get('prompt');

@@ -26,7 +26,7 @@ export const OBJECT_SPRITES: readonly string[] = [
   'well', 'stall_0', 'stall_1', 'lamp', 'barrel', 'crate', 'bench',
   'crop_0', 'crop_1', 'crop_2', 'lemon_tree',
   // The player's home plot.
-  'lemon_tree_bare', 'lemonade_stand', 'hedge',
+  'lemon_tree_bare', 'lemonade_stand', 'hedge', 'hedge_side',
 ];
 
 /** Kind of a sprite by name. */

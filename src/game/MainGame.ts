@@ -37,8 +37,8 @@ const CHUNK_CAPACITY = 700;
 const VILLAGE_VIEW_SPAN = 4.5;
 
 /** Play view zoom in CSS pixels per world tile: default, and how far the wheel goes. */
-const PLAY_ZOOM = 768;
-const PLAY_ZOOM_RANGE: readonly [number, number] = [320, 1024];
+const PLAY_ZOOM = 1024;
+const PLAY_ZOOM_RANGE: readonly [number, number] = [320, 1536];
 /** Where the ripe lemons hang in the tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const PROMPTS = { tree: 'Citroenen plukken', door: 'Suiker en water halen', stand: 'Limonade maken' };

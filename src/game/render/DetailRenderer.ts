@@ -44,26 +44,55 @@ uniform vec2 uHover;
 out vec4 outColor;
 ${HASH_GLSL}
 
+/** Smooth value noise on an integer lattice, 0..1. */
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash01(i), hash01(i + vec2(1.0, 0.0)), f.x), mix(hash01(i + vec2(0.0, 1.0)), hash01(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+/** Ground texel under local point L, read through a smooth wobble so tile borders become soft curves. */
+vec4 groundAt(vec2 L) {
+  vec2 p = L * 2.3;
+  vec2 wobble = vec2(vnoise(p), vnoise(p + vec2(913.0, 71.0))) - 0.5;
+  vec2 Lj = L + wobble * uJitter * 0.7;
+  ivec2 texel = clamp(ivec2(floor(Lj - uOrigin)) + ${CHUNK_APRON}, ivec2(0), textureSize(uGround, 0) - 1);
+  return texelFetch(uGround, texel, 0);
+}
+
+int typeOf(vec4 g) {
+  return int(g.a * 255.0 + 0.5) / 16;
+}
+
 void main() {
   vec2 L = vLocal;
-  // Ragged, pixel-art borders between tiles: look up the tile through a per-art-pixel jitter.
-  vec2 art = floor(L * uArt * 0.5);
-  vec2 jitter = vec2(hash01(art), hash01(art + vec2(913.0, 71.0))) - 0.5;
-  vec2 Lj = L + jitter * uJitter;
-  ivec2 texel = clamp(ivec2(floor(Lj - uOrigin)) + ${CHUNK_APRON}, ivec2(0), textureSize(uGround, 0) - 1);
-  vec4 g = texelFetch(uGround, texel, 0);
-  int type = int(g.a * 255.0 + 0.5) / 16;
+  // Borders follow whole art pixels, so they stay crisp pixel art.
+  vec2 artCentre = (floor(L * uArt) + 0.5) / uArt;
+  vec4 g = groundAt(artCentre);
+  int type = typeOf(g);
 
   // Terrain texture, tinted so its average equals the tile colour. Mipmaps fade it out when far away.
   // Sample texel centres: lookups exactly on a tile edge could otherwise round into the next atlas row.
   vec2 inTile = floor(fract(L) * uTileSize);
   if (type == ${GroundType.Water}) inTile.x = mod(inTile.x + floor(uTime * 2.0), uTileSize);
   inTile = clamp(inTile, 0.0, uTileSize - 1.0) + 0.5;
-  float variant = floor(hash01(floor(Lj) + vec2(57.0, 11.0)) * uVariants);
+  float variant = floor(hash01(floor(L) + vec2(57.0, 11.0)) * uVariants);
   vec2 uv = (vec2(variant, float(type)) * uTileSize + inTile) / uTerrainSize;
   vec2 grad = L * uTileSize / uTerrainSize;
   vec3 pattern = textureGrad(uTerrain, uv, dFdx(grad), dFdy(grad)).rgb;
   vec3 c = pattern * g.rgb / max(uAverage[type], vec3(0.02));
+
+  // Natural ground bordering a man-made one (road, square, garden) gets a darker rim, like a trodden edge.
+  if (type < ${GroundType.Path} && type != ${GroundType.Water} && uJitter > 0.0) {
+    float a = 1.0 / uArt;
+    float rim = 0.0;
+    if (typeOf(groundAt(artCentre + vec2(a, 0.0))) >= ${GroundType.Path}) rim = 1.0;
+    if (typeOf(groundAt(artCentre - vec2(a, 0.0))) >= ${GroundType.Path}) rim = 1.0;
+    if (typeOf(groundAt(artCentre + vec2(0.0, a))) >= ${GroundType.Path}) rim = 1.0;
+    if (typeOf(groundAt(artCentre - vec2(0.0, a))) >= ${GroundType.Path}) rim = 1.0;
+    c *= 1.0 - 0.18 * rim * uJitter;
+  }
 
   // Far away, objects show as their average colour on the tile.
   vec4 cover = texelFetch(uCover, ivec2(floor(L - uOrigin)) + ${CHUNK_APRON}, 0);

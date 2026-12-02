@@ -73,6 +73,7 @@ const LEMON_TREE = objectKind('lemon_tree');
 const LEMON_TREE_BARE = objectKind('lemon_tree_bare');
 const LEMONADE_STAND = objectKind('lemonade_stand');
 const HEDGE = objectKind('hedge');
+const HEDGE_SIDE = objectKind('hedge_side');
 const YARD_FLOWERS = [objectKind('flowers_yellow'), objectKind('flowers_pink'), objectKind('flowers_white')];
 const QUEUE_LENGTH = 4;
 const YARD_TREES = [objectKind('oak_0'), objectKind('oak_1'), objectKind('bush_berry')];
@@ -253,7 +254,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
         reserved[at(x, y)] = 1;
         if (cells[at(x, y)] === VillageCell.None) cells[at(x, y)] = VillageCell.Yard;
         const hedge = y < top - 1 && (y === T || x === L || x === R);
-        if (hedge) put(x, y, HEDGE, 0, 0.2);
+        if (hedge) put(x, y, y === T ? HEDGE : HEDGE_SIDE, 0, 0.2);
       }
     }
     const doorX = left + HOME.door;

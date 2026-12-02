@@ -30,6 +30,17 @@ function blades(img: Img, rng: Rng, n: number, dark: RGBA, light: RGBA): void {
   }
 }
 
+/** A small V-shaped grass tuft (3 blades) with its base at (x, y). */
+function tuft(img: Img, x: number, y: number, dark: RGBA, light: RGBA): void {
+  img.setWrap(x, y, dark);
+  img.setWrap(x, y - 1, dark);
+  img.setWrap(x - 1, y - 1, dark);
+  img.setWrap(x + 1, y - 1, dark);
+  img.setWrap(x - 1, y - 2, light);
+  img.setWrap(x + 1, y - 2, light);
+  img.setWrap(x, y - 2, light);
+}
+
 /** Soft irregular blob, wrapped. */
 function patch(img: Img, rng: Rng, c: RGBA, r: number): void {
   const cx = rng.range(0, TILE);
@@ -48,11 +59,12 @@ function dash(img: Img, x: number, y: number, len: number, c: RGBA): void {
 
 const PAINTERS: Record<(typeof GROUND_TYPES)[number], Painter> = {
   grass(img, rng) {
+    // Mostly flat lawn with a few small tufts: calm enough that houses and people read clearly.
     img.fill(hex('#5e9b3f'));
-    speckle(img, rng, 0.1, hex('#56913a'));
-    speckle(img, rng, 0.06, hex('#66a646'));
-    blades(img, rng, 9, hex('#4a8034'), hex('#78b24e'));
-    if (rng.next() < 0.5) img.setWrap(rng.int(0, 16), rng.int(0, 16), hex('#9ccc62'));
+    speckle(img, rng, 0.025, hex('#58933b'));
+    speckle(img, rng, 0.02, hex('#64a244'));
+    const tufts = rng.int(1, 3);
+    for (let i = 0; i < tufts; i++) tuft(img, rng.int(0, 16), rng.int(0, 16), hex('#4f8a36'), hex('#6dab4a'));
   },
   forest(img, rng) {
     img.fill(hex('#4b7a3a'));
@@ -122,11 +134,17 @@ const PAINTERS: Record<(typeof GROUND_TYPES)[number], Painter> = {
     }
   },
   path(img, rng) {
+    // Packed sand: flat, a light grain and the odd pebble.
     img.fill(hex('#b89a6a'));
-    speckle(img, rng, 0.12, hex('#aa8c5e'));
-    speckle(img, rng, 0.06, hex('#c8ac7c'));
-    for (let i = 0; i < 2; i++) dash(img, rng.int(0, 16), rng.int(0, 16), rng.int(2, 5), hex('#a08256'));
-    speckle(img, rng, 0.015, hex('#8a7654'));
+    speckle(img, rng, 0.04, hex('#ae9062'));
+    speckle(img, rng, 0.03, hex('#c4a878'));
+    if (rng.next() < 0.6) {
+      const x = rng.int(0, 16);
+      const y = rng.int(0, 16);
+      img.setWrap(x, y, hex('#9a7e56'));
+      img.setWrap(x + 1, y, hex('#a68a5e'));
+      img.setWrap(x, y - 1, hex('#ccb284'));
+    }
   },
   cobble(img, rng) {
     img.fill(hex('#77726a'));
