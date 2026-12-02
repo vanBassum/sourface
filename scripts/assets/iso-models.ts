@@ -9,7 +9,7 @@
  */
 import { Rng } from '../../src/engine/math/Rng.ts';
 import { type RGBA, type Ramp, clamp, hex, ramp, shadeRamp } from './raster.ts';
-import { type FaceShader, IsoCanvas, type V3, groundRect, lit } from './iso.ts';
+import { type FaceShader, IsoCanvas, LIGHT, type V3, faceLight, groundRect, lit, normalOf, turned } from './iso.ts';
 import type { Sprite } from './sprites.ts';
 import { STONE } from './sprites.ts';
 
@@ -45,9 +45,16 @@ const LEMON_DARK = hex('#c8a82c');
 const BANNER_EDGE = hex('#b8862c');
 
 /** Light on each kind of face. */
-const SOUTH = 1;
-const EAST = 0.76;
-const TOP = 1.08;
+const SOUTH = LIGHT.south;
+const EAST = LIGHT.east;
+const TOP = LIGHT.top;
+const NORTH = LIGHT.north;
+const WEST = LIGHT.west;
+
+/** Light on a slope spanned by a and b (see faceLight). */
+function slopeLight(a: V3, b: V3): number {
+  return faceLight(normalOf(a, b));
+}
 
 type Shade = FaceShader | RGBA;
 
@@ -62,7 +69,7 @@ function under(s: Shade, light: number): Shade {
 
 /** A box lit the usual way: `side` on the south and east faces, `top` on top. */
 function box(c: IsoCanvas, p: V3, w: number, d: number, h: number, side: Shade, top: Shade = side): void {
-  c.box(p, w, d, h, { top: under(top, TOP), south: under(side, SOUTH), east: under(side, EAST) });
+  c.box(p, w, d, h, { top: under(top, TOP), south: under(side, SOUTH), east: under(side, EAST), north: under(side, NORTH), west: under(side, WEST) });
 }
 
 /** Offset brick/stone pattern on a wall, from face pixels. */
@@ -147,11 +154,14 @@ function hull(pts: [number, number][]): [number, number][] {
   return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
 
-/** The shadow a box `h` high standing on the ground rectangle casts: the rectangle swept north-east. */
-function castShadow(x0: number, y0: number, x1: number, y1: number, h: number): V3[] {
+/** The shadow a box `h` high standing on the ground rectangle (model coordinates of `c`) casts: swept north-east. */
+function castShadow(c: IsoCanvas, x0: number, y0: number, x1: number, y1: number, h: number): V3[] {
   const s = h * SHADOW_K;
   const pts: [number, number][] = [];
-  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const) pts.push([x, y], [x + s, y - s]);
+  for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const) {
+    const [tx, ty] = turned([x, y, 0], c.turn);
+    pts.push([tx, ty], [tx + s, ty - s]);
+  }
   return hull(pts).map(([x, y]) => [x, y, 0]);
 }
 
@@ -270,9 +280,10 @@ function plainBox(c: IsoCanvas, p: V3, w: number, d: number, h: number, side: RG
   box(c, p, w, d, h, side, top);
 }
 
-function house(name: string, seed: number, st: HouseStyle): Sprite {
+/** A house; `turn` quarter turns bring its front from the south round to the east, north or west. */
+function house(name: string, seed: number, st: HouseStyle, turn = 0): Sprite {
   const rng = new Rng(seed);
-  const c = new IsoCanvas();
+  const c = new IsoCanvas(turn);
   const W = st.tiles * T;
   const D = st.depth * T;
   const H = st.wallH;
@@ -294,6 +305,10 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
   const lowWin = Array.from({ length: cells }, (_, k) => k !== st.doorCell && rng.next() < 0.82);
   const upWin = Array.from({ length: cells }, () => rng.next() < 0.85);
   const box3d = Array.from({ length: cells }, () => rng.next() < st.boxes);
+  // The back and the west end (they show when the house is turned).
+  const backLow = Array.from({ length: cells }, () => rng.next() < 0.6);
+  const backUp = Array.from({ length: cells }, () => rng.next() < 0.7);
+  const westLow = rng.next() < 0.6;
   const bay = st.workshop ? { u0: st.doorCell * T + 1, u1: Math.min(Wm, (st.doorCell + 2) * T) - 1, top: Math.min(split, H) - 5 } : null;
 
   /** Wall pixel at (u, z) of a wall `U` long, with its windows from `win(u, z)`. */
@@ -357,11 +372,29 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
   };
   c.quad([xm, -D, H], [0, D, 0], [0, 0, -H], (u, v) => wall(u, H - 1 - v, D, eastWin, (low, k) => (low ? !eastLow : false) || k !== Math.floor(eastWinU / T), EAST));
 
-  // The floor between the storeys juts out a little.
-  if (twoStorey) {
-    box(c, [x0, 0, split - 1], Wm, 1.5, 2, BEAM[1], BEAM[2]);
-    box(c, [xm, -D, split - 1], 1.5, D + 1.5, 2, BEAM[1], BEAM[2]);
-  }
+  // Back wall and west end: windows only.
+  const backWin = (u: number, z: number): RGBA | null => {
+    const cell = Math.floor(u / T);
+    const wu = u - (cell * T + 4);
+    if (backLow[cell]) {
+      const w = windowPx(wu, z - winLow, st);
+      if (w) return w;
+    }
+    return twoStorey && backUp[cell] ? windowPx(wu, z - winUp, st) : null;
+  };
+  c.quad([x0, -D, H], [Wm, 0, 0], [0, 0, -H], (u, v) => wall(u, H - 1 - v, Wm, backWin, (low, k) => (low ? !backLow[k] : !backUp[k]), NORTH));
+  const westWin = (u: number, z: number): RGBA | null => {
+    const wu = u - eastWinU;
+    if (westLow) {
+      const w = windowPx(wu, z - winLow, st);
+      if (w) return w;
+    }
+    return twoStorey ? windowPx(wu, z - winUp, st) : null;
+  };
+  c.quad([x0, -D, H], [0, D, 0], [0, 0, -H], (u, v) => wall(u, H - 1 - v, D, westWin, (low, k) => (low ? !westLow : false) || k !== Math.floor(eastWinU / T), WEST));
+
+  // The floor between the storeys juts out a little all round.
+  if (twoStorey) box(c, [x0 - 1.5, -D - 1.5, split - 1], Wm + 3, D + 3, 2, BEAM[1], BEAM[2]);
 
   // Roof.
   const o = 5;
@@ -372,16 +405,20 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
     const left = (p: V3): number => p[0] - (x0 - o + ((p[2] - eaveZ) / st.rise) * run);
     const right = (p: V3): number => xm + o - ((p[2] - eaveZ) / st.rise) * run - p[0];
     const inside = (p: V3): number => Math.min(left(p), right(p));
-    c.quad([x0 - o, o, eaveZ], [Wm + 2 * o, 0, 0], [0, -run, st.rise], roofTex(st, 1, eaveZ, st.rise, run, 0, rng, inside));
-    c.quad([x0 - o, -D - o, eaveZ], [Wm + 2 * o, 0, 0], [0, run, st.rise], roofTex(st, 0.72, eaveZ, st.rise, run, 0, rng, inside));
-    c.quad([xm + o, o, eaveZ], [0, -(D + 2 * o), 0], [-run, -run, st.rise], roofTex(st, 0.84, eaveZ, st.rise, run, 1, rng), true);
-    c.quad([x0 - o, o, eaveZ], [0, -(D + 2 * o), 0], [run, -run, st.rise], roofTex(st, 0.92, eaveZ, st.rise, run, 1, rng), true);
+    const slope = (o3: V3, a: V3, b: V3, along: 0 | 1, clip?: (p: V3) => number, tri = false): void =>
+      c.quad(o3, a, b, roofTex(st, slopeLight(a, b), eaveZ, st.rise, run, along, rng, clip), tri);
+    slope([x0 - o, o, eaveZ], [Wm + 2 * o, 0, 0], [0, -run, st.rise], 0, inside);
+    slope([x0 - o, -D - o, eaveZ], [Wm + 2 * o, 0, 0], [0, run, st.rise], 0, inside);
+    slope([xm + o, o, eaveZ], [0, -(D + 2 * o), 0], [-run, -run, st.rise], 1, undefined, true);
+    slope([x0 - o, o, eaveZ], [0, -(D + 2 * o), 0], [run, -run, st.rise], 1, undefined, true);
     c.quad([x0 - o, o, eaveZ], [Wm + 2 * o, 0, 0], [0, 0, -2], BEAM[1]);
+    c.quad([x0 - o, -D - o, eaveZ], [Wm + 2 * o, 0, 0], [0, 0, -2], lit(BEAM[1], NORTH));
     c.quad([xm + o, o, eaveZ], [0, -(D + 2 * o), 0], [0, 0, -2], lit(BEAM[1], EAST));
+    c.quad([x0 - o, o, eaveZ], [0, -(D + 2 * o), 0], [0, 0, -2], lit(BEAM[1], WEST));
   } else {
     const ox = 3;
-    // Gable end: the upper wall material, with an attic vent.
-    c.quad([xm, -D, H], [0, D, 0], [0, D / 2, st.rise + 3], (_u, _v, _U, _V, p) => {
+    // Gable ends: the upper wall material, with an attic vent.
+    for (const [gx, light] of [[xm, EAST], [x0, WEST]] as const) c.quad([gx, -D, H], [0, D, 0], [0, D / 2, st.rise + 3], (_u, _v, _U, _V, p) => {
       const z = Math.floor(p[2]);
       const along = Math.floor(p[1] + D);
       const mid = Math.abs(p[1] + D / 2);
@@ -389,24 +426,32 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
       if (mid < 2.5 && z >= H + st.rise * 0.25 && z < H + st.rise * 0.25 + 4) col = mid < 1 ? BEAM[0] : hex('#2a2224');
       else if (upper === 'timber') col = mid < 1 || z === Math.floor(H + st.rise * 0.55) ? BEAM[1] : st.plaster[2];
       else col = wallPx(st, upper, along, z, D, H, H + st.rise, () => false, rng);
-      return lit(col, EAST * 0.94);
+      return lit(col, light * 0.94);
     }, true);
-    c.quad([x0 - ox, o, eaveZ], [Wm + 2 * ox, 0, 0], [0, -run, st.rise], roofTex(st, 1, eaveZ, st.rise, run, 0, rng));
-    c.quad([x0 - ox, -D - o, eaveZ], [Wm + 2 * ox, 0, 0], [0, run, st.rise], roofTex(st, 0.72, eaveZ, st.rise, run, 0, rng));
-    c.quad([x0 - ox, o, eaveZ], [Wm + 2 * ox, 0, 0], [0, 0, -2], BEAM[1]);
-    c.quad([xm + ox, o, eaveZ], [0, -run, st.rise], [0, 0, -2], lit(BEAM[2], EAST));
-    c.quad([xm + ox, -D / 2, ridgeZ], [0, -run, -st.rise], [0, 0, -2], lit(BEAM[2], EAST));
+    const along: V3 = [Wm + 2 * ox, 0, 0];
+    const up: V3 = [0, -run, st.rise];
+    const down: V3 = [0, run, st.rise];
+    c.quad([x0 - ox, o, eaveZ], along, up, roofTex(st, slopeLight(along, up), eaveZ, st.rise, run, 0, rng));
+    c.quad([x0 - ox, -D - o, eaveZ], along, down, roofTex(st, slopeLight(along, down), eaveZ, st.rise, run, 0, rng));
+    c.quad([x0 - ox, o, eaveZ], along, [0, 0, -2], BEAM[1]);
+    c.quad([x0 - ox, -D - o, eaveZ], along, [0, 0, -2], lit(BEAM[1], NORTH));
+    for (const [bx, light] of [[xm + ox, EAST], [x0 - ox, WEST]] as const) {
+      c.quad([bx, o, eaveZ], [0, -run, st.rise], [0, 0, -2], lit(BEAM[2], light));
+      c.quad([bx, -D / 2, ridgeZ], [0, -run, -st.rise], [0, 0, -2], lit(BEAM[2], light));
+    }
   }
 
   // A dormer in the front slope over a window cell.
   if (st.dormer) {
+    // Over the cell next to the door; on a hipped roof in the middle, clear of the hips.
     const cell = st.doorCell + 1 < cells ? st.doorCell + 1 : Math.max(0, st.doorCell - 1);
-    const xd = x0 + cell * T + T / 2;
+    const xd = st.hip ? (x0 + xm) / 2 : x0 + cell * T + T / 2;
     const yF = -3;
     const zRoof = eaveZ + ((o - yF) / run) * st.rise;
     const zTop = Math.round(zRoof + 8);
     const zBase = zRoof - 6;
-    const back = -D / 2;
+    // Back to where its ridge runs into the main roof.
+    const back = o - ((zTop + 6 - eaveZ) / st.rise) * run - 1;
     c.quad([xd - 6, yF, zTop], [12, 0, 0], [0, 0, -(zTop - zBase)], (u, v) => {
       const z = zTop - 1 - v;
       const du = u - 3;
@@ -419,10 +464,11 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
       return upper === 'timber' || upper === 'plaster' ? st.plaster[2] : wallPx(st, upper, u, z, 12, 0, zTop, () => false, rng);
     });
     c.quad([xd + 6, back, zTop], [0, yF - back, 0], [0, 0, -(zTop - zBase)], lit(st.plaster[1], EAST));
+    c.quad([xd - 6, back, zTop], [0, yF - back, 0], [0, 0, -(zTop - zBase)], lit(st.plaster[1], WEST));
     c.quad([xd - 6, yF, zTop], [12, 0, 0], [6, 0, 6], (upper === 'timber' || upper === 'plaster' ? st.plaster[2] : PLANK[2]), true);
-    const dr = (light: number): FaceShader => roofTex(st, light, zTop - 1, 7, 7, 1, rng);
-    c.quad([xd - 7.5, yF + 2, zTop - 1], [0, back - yF - 2, 0], [7.5, 0, 7], dr(1));
-    c.quad([xd + 7.5, yF + 2, zTop - 1], [0, back - yF - 2, 0], [-7.5, 0, 7], dr(0.8));
+    const dr = (o3: V3, a: V3, b: V3): void => c.quad(o3, a, b, roofTex(st, slopeLight(a, b), zTop - 1, 7, 7, 1, rng));
+    dr([xd - 7.5, yF + 2, zTop - 1], [0, back - yF - 2, 0], [7.5, 0, 7]);
+    dr([xd + 7.5, yF + 2, zTop - 1], [0, back - yF - 2, 0], [-7.5, 0, 7]);
     c.quad([xd - 7.5, yF + 2, zTop - 1], [7.5, 0, 7], [0, 0, -1.5], BEAM[1]);
     c.quad([xd, yF + 2, zTop + 6], [7.5, 0, -7], [0, 0, -1.5], BEAM[1]);
   }
@@ -451,7 +497,9 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
       return plank(SOUTH)(u, v, U, V, p);
     });
     c.quad([x1, yb, Ha], [0, ya - yb, 0], [0, 0, -Ha], plank(EAST));
-    const rr = roofTex({ ...st, roofKind: st.roofKind === 'thatch' ? 'thatch' : 'shingle', roof: st.roofKind === 'thatch' ? st.roof : ROOF_BROWN }, 0.9, Ha - 1, 9, annexW + 2, 1, rng);
+    c.quad([xm, yb, Ha], [annexW, 0, 0], [0, 0, -Ha], plank(NORTH));
+    const annexRoof = { ...st, roofKind: st.roofKind === 'thatch' ? 'thatch' : 'shingle', roof: st.roofKind === 'thatch' ? st.roof : ROOF_BROWN } as const;
+    const rr = roofTex(annexRoof, slopeLight([0, -1, 0], [-(annexW + 2), 0, 9]), Ha - 1, 9, annexW + 2, 1, rng);
     // Rows along the eave (north-south): sample the shader with the slope turned so height still drives the rows.
     c.quad([x1 + 2, ya + 3, Ha - 1], [0, yb - ya - 5, 0], [-(annexW + 2), 0, 9], rr);
     c.quad([x1 + 2, ya + 3, Ha - 1], [-(annexW + 2), 0, 9], [0, 0, -1.5], BEAM[1]);
@@ -464,6 +512,7 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
     const dark = (light: number): FaceShader => (u) => lit(PLANK[u % 4 === 3 ? 0 : 1], light);
     c.quad([bx0, -D + 2, H], [bw, 0, 0], [0, 0, -H], dark(0.62));
     c.quad([bx0, -D + 2, H], [0, D - 2, 0], [0, 0, -H], dark(0.45));
+    c.quad([bx0 + bw, -D + 2, H], [0, D - 2, 0], [0, 0, -H], dark(0.5));
     c.quad([bx0, -D + 2, 0.05], [bw, 0, 0], [0, D - 2, 0], (u, v) => lit(hex((u * 3 + v * 5) % 7 === 0 ? '#5a4632' : '#3e2f22'), 0.9));
     // Goods: crates, a barrel, sacks.
     const crateFace: FaceShader = (u, v, U, V) => (u === 0 || v === 0 || u === U - 1 || v === V - 1 || u === v ? WALL_WOOD[1] : WALL_WOOD[3]);
@@ -510,12 +559,12 @@ function house(name: string, seed: number, st: HouseStyle): Sprite {
   if (st.porch && twoStorey && !bay) {
     const pc = x0 + doorU + 5;
     const pz = doorH + 4;
-    c.quad([pc - 8, 5, pz - 1], [16, 0, 0], [0, -5, 4], roofTex(st, 1, pz - 1, 4, 5, 0, rng));
+    c.quad([pc - 8, 5, pz - 1], [16, 0, 0], [0, -5, 4], roofTex(st, slopeLight([16, 0, 0], [0, -5, 4]), pz - 1, 4, 5, 0, rng));
     c.quad([pc - 8, 5, pz - 1], [16, 0, 0], [0, 0, -1.5], BEAM[1]);
     for (const bx of [pc - 7, pc + 6]) box(c, [bx, 0, pz - 4], 1, 4, 1, BEAM[1]);
   }
 
-  return finish(c, name, [0, 0, 0], [castShadow(x0 - 1, -D - 1, x1 + 1, 1, H + st.rise * 0.6)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, x0 - 1, -D - 1, x1 + 1, 1, H + st.rise * 0.6)]);
 }
 
 // --- small buildings ---
@@ -550,7 +599,7 @@ function shed(name: string, seed: number): Sprite {
   c.quad([-W / 2 - 2, -D - 3, H - 2], [W + 4, 0, 0], [0, D / 2 + 3, 11], roof(0.72));
   c.quad([W / 2 + 2, 3, H - 2], [0, -(D / 2 + 3), 11], [0, 0, -2], lit(BEAM[2], EAST));
   c.quad([W / 2 + 2, -D / 2, H + 9], [0, -(D / 2 + 3), -11], [0, 0, -2], lit(BEAM[2], EAST));
-  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, H + 9)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, -W / 2, -D, W / 2, 1, H + 9)]);
 }
 
 /** A chicken coop: a little red-roofed hut on legs with a ramp. */
@@ -568,7 +617,7 @@ function coop(name: string): Sprite {
   c.quad([-W / 2 - 2, 2, 14], [W + 4, 0, 0], [0, -(D / 2 + 2), 8], roof(1));
   c.quad([-W / 2 - 2, -D - 2, 14], [W + 4, 0, 0], [0, D / 2 + 2, 8], roof(0.72));
   c.quad([W / 2, -D, 15], [0, D, 0], [0, D / 2, 7], lit(WOOD[3], EAST), true);
-  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, 18)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, -W / 2, -D, W / 2, 1, 18)]);
 }
 
 // --- stalls and stands ---
@@ -663,7 +712,7 @@ function lemonadeStand(name: string): Sprite {
   lemonSign(c, 0, -D + 3.2, H + 19, 4);
   pennants(c, -W / 2 + 1, W / 2 - 1, -D + 3, H + 13, 3, [hex('#f2cf4a'), CREAM, hex('#e8803a')]);
   chalkboard(c, -W / 2 - 8, 3);
-  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, H + 6)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, -W / 2, -D, W / 2, 1, H + 6)]);
 }
 
 /** The big stand: a counter 40 wide and 12 deep (top 14 up) under a striped awning on two back posts, a lemon on top. */
@@ -680,7 +729,7 @@ function bigStand(name: string): Sprite {
   awning(c, -W / 2 - 2, W / 2 + 2, -D - 2, 3, 34, 27, hex('#f2cf4a'));
   lemonSign(c, 0, -D - 2, 40, 6);
   chalkboard(c, -W / 2 + 1, 7);
-  return finish(c, name, [0, 0, 0], [castShadow(-W / 2 - 2, -D - 2, W / 2 + 2, 3, 30)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, -W / 2 - 2, -D - 2, W / 2 + 2, 3, 30)]);
 }
 
 /** A market stall: a counter with a pitcher and lemons on it under a striped awning. */
@@ -700,7 +749,7 @@ function stall(name: string, seed: number, stripe: RGBA): Sprite {
     box(c, [x, -D / 2 + rng.int(-2, 1), H], 2, 2, 2, LEMON, LEMON_LIGHT);
   }
   awning(c, -W / 2 - 2, W / 2 + 2, -D - 2, 2, 31, 26, stripe);
-  return finish(c, name, [0, 0, 0], [castShadow(-W / 2 - 2, -D - 2, W / 2 + 2, 2, 26)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, -W / 2 - 2, -D - 2, W / 2 + 2, 2, 26)]);
 }
 
 // --- props ---
@@ -715,7 +764,7 @@ function storageCrate(name: string): Sprite {
   c.quad([-W / 2, 0, H], [W, 0, 0], [0, 0, -H], side);
   c.quad([W / 2, -D, H], [0, D, 0], [0, 0, -H], under(side, EAST));
   c.quad([-W / 2, -D, H], [W, 0, 0], [0, D, 0], (u, v, U, V) => (u === 0 || v === 0 || u === U - 1 || v === V - 1 ? WALL_WOOD[3] : WALL_WOOD[0]));
-  return finish(c, name, [0, 0, 0], [castShadow(-W / 2, -D, W / 2, 1, H)]);
+  return finish(c, name, [0, 0, 0], [castShadow(c, -W / 2, -D, W / 2, 1, H)]);
 }
 
 /** A wooden crate with braces. */
@@ -728,7 +777,7 @@ function crate(name: string): Sprite {
     return WALL_WOOD[v % 3 === 0 ? 2 : 3];
   };
   box(c, [-S / 2, -S, 0], S, S, S, face, face);
-  return finish(c, name, [0, -S / 2, 0], [castShadow(-S / 2, -S, S / 2, 0.5, S)]);
+  return finish(c, name, [0, -S / 2, 0], [castShadow(c, -S / 2, -S, S / 2, 0.5, S)]);
 }
 
 /** A bench along the tile, seat facing south. */
@@ -761,7 +810,7 @@ function planter(name: string, seed: number, petals: RGBA[], W = 14, D = 6, H = 
     box(c, [x, y, H], 1, 1, h, hex('#3a7a30'), hex('#5aa03c'));
     box(c, [x, y, H + h], 2, 2, 1, petals[rng.int(0, petals.length - 1)]);
   }
-  return finish(c, name, [0, -D / 2, 0], [castShadow(-W / 2, -D, W / 2, 0.5, H)]);
+  return finish(c, name, [0, -D / 2, 0], [castShadow(c, -W / 2, -D, W / 2, 0.5, H)]);
 }
 
 /** Three crates stacked against each other, lemons in the open one. */
@@ -776,7 +825,7 @@ function crateStack(name: string): Sprite {
   box(c, [1, -8, 0], 8, 8, 8, face, face);
   box(c, [-7, -8, 9], 8, 8, 7, face, face);
   for (const [x, y] of [[2, -7], [5, -6], [3, -4], [6, -3]] as const) box(c, [x, y, 8], 2, 2, 1.5, LEMON, LEMON_LIGHT);
-  return finish(c, name, [0, -4, 0], [castShadow(-9, -9, 9, 0.5, 14)]);
+  return finish(c, name, [0, -4, 0], [castShadow(c, -9, -9, 9, 0.5, 14)]);
 }
 
 /** A notice board on two posts under a little roof, with notes pinned on it. */
@@ -802,7 +851,7 @@ function noticeboard(name: string, seed: number): Sprite {
   const roof = (light: number): FaceShader => (u, v) => lit(ROOF_SHINGLE[v === 0 ? 0 : (u + v * 2) % 4 === 0 ? 2 : 3], light);
   c.quad([-W / 2 - 2, 3, 21], [W + 4, 0, 0], [0, -4, 4], roof(1));
   c.quad([-W / 2 - 2, -5, 21], [W + 4, 0, 0], [0, 4, 4], roof(0.72));
-  return finish(c, name, [0, -1, 0], [castShadow(-W / 2, -2, W / 2, 0, 14)]);
+  return finish(c, name, [0, -1, 0], [castShadow(c, -W / 2, -2, W / 2, 0, 14)]);
 }
 
 /** Bunting: two poles three tiles apart with pennants on a sagging string; along X (east) or along Y (south). */
@@ -894,6 +943,14 @@ function hedge(mask: number): Sprite {
   return finish(c, `hedge_${mask}`, [0, 0, 0], [groundRect(-half, -half, half + 2, half + 1)]);
 }
 
+/** Suffix of a house sprite per facing (quarter turns from the south); must match FACINGS in village.ts. */
+const FACING_SUFFIX = ['', '_e', '_n', '_w'];
+
+/** A house facing each of the four ways. */
+function facings(name: string, seed: number, st: HouseStyle): Sprite[] {
+  return FACING_SUFFIX.map((suffix, turn) => house(name + suffix, seed, st, turn));
+}
+
 /** All isometric models. Names are the contract with the game (see vegetation.ts and village.ts). */
 export function makeIso(): Sprite[] {
   const masks = Array.from({ length: 16 }, (_, m) => m);
@@ -902,25 +959,25 @@ export function makeIso(): Sprite[] {
   const low = { wallH: 18, rise: 17, boxes: 0.5 } as const;
   return [
     // The player's home (and a common village house): half-timbered under red tiles.
-    house('house_0', 2000, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.15 }),
+    ...facings('house_0', 2000, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.15 }),
     // A thatched cottage with a hipped roof and a dormer.
-    house('house_1', 2001, { ...one, wallH: 20, rise: 26, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: PLASTER_OCHRE, roof: ROOF_THATCH, roofKind: 'thatch', hip: true, dormer: true, door: DOOR_GREEN, shutters: null, chimney: null, boxes: 0.4 }),
+    ...facings('house_1', 2001, { ...one, wallH: 20, rise: 26, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: PLASTER_OCHRE, roof: ROOF_THATCH, roofKind: 'thatch', hip: true, dormer: true, door: DOOR_GREEN, shutters: null, chimney: null, boxes: 0.4 }),
     // Stone under slate.
-    house('house_2', 2002, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_SLATE, roofKind: 'slate', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: 0.85, boxes: 0.4 }),
+    ...facings('house_2', 2002, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_SLATE, roofKind: 'slate', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: 0.85, boxes: 0.4 }),
     // Two storeys: stone below, timber above, a porch and a lantern.
-    house('house_3', 2003, { ...two, tiles: 5, depth: 3, doorCell: 2, lower: 'stone', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_BROWN, roofKind: 'tile', door: DOOR_GREEN, shutters: SHUTTER_RED, chimney: 0.1, porch: true, lantern: true }),
+    ...facings('house_3', 2003, { ...two, tiles: 5, depth: 3, doorCell: 2, lower: 'stone', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_BROWN, roofKind: 'tile', door: DOOR_GREEN, shutters: SHUTTER_RED, chimney: 0.1, porch: true, lantern: true }),
     // A wooden house with a woodshed against its east end.
-    house('house_4', 2004, { ...one, rise: 22, tiles: 5, depth: 3, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.25, annex: { tiles: 1, open: true }, boxes: 0.4 }),
+    ...facings('house_4', 2004, { ...one, rise: 22, tiles: 5, depth: 3, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.25, annex: { tiles: 1, open: true }, boxes: 0.4 }),
     // Narrow and tall: plaster below, timber above.
-    house('house_5', 2005, { ...two, rise: 24, tiles: 3, depth: 3, doorCell: 1, lower: 'plaster', upper: 'timber', plaster: WALL_ROSE, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_GREEN, chimney: 0.7, lantern: true }),
+    ...facings('house_5', 2005, { ...two, rise: 24, tiles: 3, depth: 3, doorCell: 1, lower: 'plaster', upper: 'timber', plaster: WALL_ROSE, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_GREEN, chimney: 0.7, lantern: true }),
     // The big house: two storeys of timber under a hipped roof.
-    house('house_6', 2006, { ...two, rise: 28, tiles: 5, depth: 4, doorCell: 2, lower: 'timber', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', hip: true, door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.75, porch: true, lantern: true }),
+    ...facings('house_6', 2006, { ...two, rise: 28, tiles: 5, depth: 4, doorCell: 2, lower: 'timber', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', hip: true, door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.75, porch: true, lantern: true }),
     // Small cottages.
-    house('cottage_0', 2007, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_GREEN, shutters: null, chimney: 0.85 }),
-    house('cottage_1', 2008, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_THATCH, roofKind: 'thatch', door: DOOR_BROWN, shutters: SHUTTER_RED, chimney: 0.1 }),
-    house('cottage_2', 2009, { ...low, wallH: 20, tiles: 3, depth: 2, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: null, boxes: 0.8 }),
+    ...facings('cottage_0', 2007, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_GREEN, shutters: null, chimney: 0.85 }),
+    ...facings('cottage_1', 2008, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_THATCH, roofKind: 'thatch', door: DOOR_BROWN, shutters: SHUTTER_RED, chimney: 0.1 }),
+    ...facings('cottage_2', 2009, { ...low, wallH: 20, tiles: 3, depth: 2, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: null, boxes: 0.8 }),
     // A workshop open at the front, goods inside.
-    house('workshop', 2010, { ...one, rise: 22, tiles: 4, depth: 3, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: null, workshop: true, boxes: 0 }),
+    ...facings('workshop', 2010, { ...one, rise: 22, tiles: 4, depth: 3, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: null, workshop: true, boxes: 0 }),
     shed('shed', 3300),
     coop('coop'),
     stall('stall_0', 2200, hex('#f2cf4a')),

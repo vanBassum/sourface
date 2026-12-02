@@ -22,6 +22,39 @@ export type FaceShader = (u: number, v: number, U: number, V: number, p: V3) => 
 const MARGIN = 160;
 const SIZE = 2 * MARGIN;
 
+/**
+ * How bright each way a face can face is lit (sun from the south-west, high up). Models bake these into their
+ * colours; a turned model is relit by the ratio between where a face looks after the turn and before it.
+ */
+export const LIGHT = { top: 1.08, south: 1, east: 0.76, north: 0.58, west: 0.9 } as const;
+
+/** Light on a face with (unit) normal n. */
+export function faceLight(n: V3): number {
+  return n[2] * n[2] * LIGHT.top + n[0] * n[0] * (n[0] > 0 ? LIGHT.east : LIGHT.west) + n[1] * n[1] * (n[1] > 0 ? LIGHT.south : LIGHT.north);
+}
+
+/** Unit normal of the face spanned by a and b, on the side facing up (or towards the viewer for upright faces). */
+export function normalOf(a: V3, b: V3): V3 {
+  const n: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const l = Math.hypot(n[0], n[1], n[2]) || 1;
+  const k = n[2] < -1e-6 || (Math.abs(n[2]) <= 1e-6 && n[0] + n[1] < 0) ? -l : l;
+  return [n[0] / k, n[1] / k, n[2] / k];
+}
+
+/** A model point turned a quarter `turn` times about the vertical: turn 1 brings the front (south) round to the east. */
+export function turned(p: V3, turn: number): V3 {
+  switch (turn & 3) {
+    case 1:
+      return [p[1], -p[0], p[2]];
+    case 2:
+      return [-p[0], -p[1], p[2]];
+    case 3:
+      return [-p[1], p[0], p[2]];
+    default:
+      return p;
+  }
+}
+
 export class IsoCanvas {
   readonly img = new Img(SIZE, SIZE);
   /** Depth (X + Y + Z) per pixel; -Infinity where nothing was drawn. */
@@ -29,6 +62,12 @@ export class IsoCanvas {
   /** Which face each pixel shows (for outlines between faces). */
   readonly face = new Int32Array(SIZE * SIZE).fill(-1);
   private faces = 0;
+  /** Quarter turns the whole model is drawn with (see `turned`). */
+  readonly turn: number;
+
+  constructor(turn = 0) {
+    this.turn = turn & 3;
+  }
 
   /** Screen position of a model point (the model origin lands on the canvas centre). */
   static screen(p: V3): [number, number] {
@@ -41,11 +80,27 @@ export class IsoCanvas {
    */
   quad(o: V3, a: V3, b: V3, shader: FaceShader | RGBA, tri = false): void {
     const id = this.faces++;
-    const [ox, oy] = IsoCanvas.screen(o);
-    const ax = a[0] - a[1];
-    const ay = (a[0] + a[1]) / 2 - a[2];
-    const bx = b[0] - b[1];
-    const by = (b[0] + b[1]) / 2 - b[2];
+    // Shaders see the model as it was made; the face is drawn (and relit) where the turn puts it.
+    const to = turned(o, this.turn);
+    const ta = turned(a, this.turn);
+    const tb = turned(b, this.turn);
+    let relight = 1;
+    if (this.turn !== 0) {
+      const n = normalOf(a, b);
+      if (Math.abs(n[2]) > 1e-6) {
+        relight = faceLight(turned(n, this.turn)) / faceLight(n);
+      } else {
+        // An upright face that shows after the turn is seen from outside: its outward side faces the viewer now.
+        let tn = turned(n, this.turn);
+        if (tn[0] + tn[1] < 0) tn = [-tn[0], -tn[1], 0];
+        relight = faceLight(tn) / faceLight(turned(tn, 4 - this.turn));
+      }
+    }
+    const [ox, oy] = IsoCanvas.screen(to);
+    const ax = ta[0] - ta[1];
+    const ay = (ta[0] + ta[1]) / 2 - ta[2];
+    const bx = tb[0] - tb[1];
+    const by = (tb[0] + tb[1]) / 2 - tb[2];
     const det = ax * by - ay * bx;
     if (Math.abs(det) < 1e-6) return;
     const xs = [ox, ox + ax, ox + bx, ox + ax + bx];
@@ -65,7 +120,7 @@ export class IsoCanvas {
         const t = (ax * py - ay * px) / det;
         if (s < -eps || t < -eps || s > 1 + eps || t > 1 + eps) continue;
         if (tri && s + t > 1 + eps) continue;
-        const d = o[0] + o[1] + o[2] + s * (a[0] + a[1] + a[2]) + t * (b[0] + b[1] + b[2]);
+        const d = to[0] + to[1] + to[2] + s * (ta[0] + ta[1] + ta[2]) + t * (tb[0] + tb[1] + tb[2]);
         const k = y * SIZE + x;
         if (d < this.depth[k] - 1e-3) continue;
         const c =
@@ -73,16 +128,29 @@ export class IsoCanvas {
             ? shader(Math.min(U - 1, Math.floor(s * U)), Math.min(V - 1, Math.floor(t * V)), U, V, [o[0] + s * a[0] + t * b[0], o[1] + s * a[1] + t * b[1], o[2] + s * a[2] + t * b[2]])
             : shader;
         if (!c || c[3] === 0) continue;
-        this.img.set(x, y, c);
+        this.img.set(x, y, relight === 1 ? c : lit(c, relight));
         this.depth[k] = d;
         this.face[k] = id;
       }
     }
   }
 
-  /** An axis-aligned box from corner `p` (its north-west bottom corner) with size (w, d, h); top, south and east faces. */
-  box(p: V3, w: number, d: number, h: number, shade: { top: FaceShader | RGBA; south: FaceShader | RGBA; east: FaceShader | RGBA }): void {
+  /**
+   * An axis-aligned box from corner `p` (its north-west bottom corner) with size (w, d, h): top and four sides
+   * (north and west only show on a turned model; without their own shaders they are the south and east ones, darker).
+   */
+  box(
+    p: V3,
+    w: number,
+    d: number,
+    h: number,
+    shade: { top: FaceShader | RGBA; south: FaceShader | RGBA; east: FaceShader | RGBA; north?: FaceShader | RGBA; west?: FaceShader | RGBA },
+  ): void {
     const [x, y, z] = p;
+    if (this.turn !== 0) {
+      this.quad([x, y, z + h], [w, 0, 0], [0, 0, -h], shade.north ?? dim(shade.south, LIGHT.north / LIGHT.south));
+      this.quad([x, y, z + h], [0, d, 0], [0, 0, -h], shade.west ?? dim(shade.east, LIGHT.west / LIGHT.east));
+    }
     // South face: u along X (west to east), v down from the top.
     this.quad([x, y + d, z + h], [w, 0, 0], [0, 0, -h], shade.south);
     // East face: u along Y (north to south), v down from the top.
@@ -113,7 +181,7 @@ export class IsoCanvas {
 
   /**
    * Crops to what was drawn and anchors the sprite at model point `anchor` (default the origin).
-   * `shadow` darkens the ground under the model: a list of ground polygons (Z = 0), drawn behind everything.
+   * `shadow` darkens the ground under the model: a list of ground polygons (Z = 0, already turned), drawn behind everything.
    */
   sprite(name: string, anchor: V3 = [0, 0, 0], shadow: V3[][] = []): Sprite {
     const { img, depth } = this;
@@ -137,8 +205,9 @@ export class IsoCanvas {
     const h = maxY - minY + 1;
     const out = new Img(w, h);
     const dep = new Float32Array(w * h).fill(Number.NaN);
-    const [axs, ays] = IsoCanvas.screen(anchor);
-    const anchorDepth = anchor[0] + anchor[1] + anchor[2];
+    const ta = turned(anchor, this.turn);
+    const [axs, ays] = IsoCanvas.screen(ta);
+    const anchorDepth = ta[0] + ta[1] + ta[2];
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const k = (y + minY) * SIZE + x + minX;
@@ -173,6 +242,15 @@ function markPolygon(pts: [number, number][], out: Uint8Array): void {
       if (inside) out[y * SIZE + x] = 1;
     }
   }
+}
+
+/** The same shader (or colour) under another light. */
+function dim(s: FaceShader | RGBA, k: number): FaceShader | RGBA {
+  if (typeof s !== 'function') return lit(s, k);
+  return (u, v, U, V, p) => {
+    const c = s(u, v, U, V, p);
+    return c ? lit(c, k) : null;
+  };
 }
 
 /** Ground rectangle (Z = 0) as a shadow polygon. */

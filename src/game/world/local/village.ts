@@ -72,8 +72,14 @@ export const VILLAGE_SIZE = 96;
 const SIZE = VILLAGE_SIZE;
 const EDGE = 5;
 
+/** Which way a house faces: its front (with the door) to the south, east, north or west. */
+const Face = { South: 0, East: 1, North: 2, West: 3 } as const;
+type Face = (typeof Face)[keyof typeof Face];
+/** Sprite name suffix per facing (see scripts/assets/iso-models.ts). */
+const FACINGS = ['', '_e', '_n', '_w'];
+
 /**
- * House sprites: footprint width and depth in tiles and the tile column of the front door (must match the art,
+ * House sprites (facing south): footprint width and depth in tiles and the tile column of the front door (must match the art,
  * scripts/assets/iso-models.ts), how often they are built, and the urbanity they belong to (0 farmland .. 1 town centre).
  */
 const HOUSES = [
@@ -88,7 +94,7 @@ const HOUSES = [
   { sprite: 'cottage_1', w: 3, d: 2, door: 1, weight: 6, urban: 0.1 },
   { sprite: 'cottage_2', w: 3, d: 2, door: 1, weight: 6, urban: 0.25 },
   { sprite: 'workshop', w: 4, d: 3, door: 1, weight: 4, urban: 0.6 },
-].map((h) => ({ ...h, kind: objectKind(h.sprite) }));
+].map((h) => ({ ...h, kinds: FACINGS.map((f) => objectKind(h.sprite + f)) }));
 type HouseType = (typeof HOUSES)[number];
 
 /** A house type for a plot of the given urbanity: weighted towards the ones that belong there. */
@@ -334,34 +340,56 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
 
   // --- houses ---
   interface House {
+    /** Footprint as laid out: west column, bottom row (cells), width and depth in cells. */
     left: number;
     bottom: number;
     w: number;
     d: number;
-    doorX: number;
+    face: Face;
+    /** In front of the front door. */
+    door: Cell;
+    /** The cells along the outside of the front wall, the door's among them. */
+    front: Cell[];
+    doorIdx: number;
     /** Urbanity where it stands. */
     urban: number;
     /** Columns of the vegetable garden beside the house, if it has one. */
     garden?: { x0: number; x1: number };
   }
   const houses: House[] = [];
-  const tryHouse = (left: number, bottom: number, type: HouseType): boolean => {
-    const top = bottom - type.d + 1;
+  /** Builds a house of `type` facing `face` with the north-west cell of its footprint at (fx0, fy0), if there is room. */
+  const tryHouse = (type: HouseType, face: Face, fx0: number, fy0: number): boolean => {
+    const side = face === Face.East || face === Face.West;
+    const fw = side ? type.d : type.w;
+    const fd = side ? type.w : type.d;
     // The plot: footprint, a row for the roof behind it, and a tile of breathing space all around.
-    if (!rectFree(left - 1, top - 2, left + type.w, bottom + 1)) return false;
-    for (let y = top - 2; y <= bottom + 1; y++) {
-      for (let x = left - 1; x <= left + type.w; x++) reserved[at(x, y)] = 1;
+    if (!rectFree(fx0 - 1, fy0 - 2, fx0 + fw, fy0 + fd)) return false;
+    for (let y = fy0 - 2; y <= fy0 + fd; y++) {
+      for (let x = fx0 - 1; x <= fx0 + fw; x++) reserved[at(x, y)] = 1;
     }
-    for (let y = top - 1; y <= bottom; y++) {
-      for (let x = left; x < left + type.w; x++) {
-        if (y >= top) cells[at(x, y)] = VillageCell.Building;
-        cover[at(x, y)] = type.kind;
+    const kind = type.kinds[face];
+    for (let y = fy0 - 1; y < fy0 + fd; y++) {
+      for (let x = fx0; x < fx0 + fw; x++) {
+        if (y >= fy0) cells[at(x, y)] = VillageCell.Building;
+        cover[at(x, y)] = kind;
       }
     }
-    // Sprite anchor: the middle of the front wall's base.
-    const ax = left + Math.floor(type.w / 2);
-    objects.set(at(ax, bottom), { kind: type.kind, x: left + type.w / 2 - (ax + 0.5), y: 0.5 });
-    houses.push({ left, bottom, w: type.w, d: type.d, doorX: left + type.door, urban: urban(left + type.w / 2, bottom) });
+    // Sprite anchor: the middle of the front wall's base; the object goes on the footprint cell under it.
+    const ax = face === Face.East ? fx0 + fw : face === Face.West ? fx0 : fx0 + fw / 2;
+    const ay = face === Face.South ? fy0 + fd : face === Face.North ? fy0 : fy0 + fd / 2;
+    const cx = Math.min(fx0 + fw - 1, Math.max(fx0, Math.floor(ax - 0.01)));
+    const cy = Math.min(fy0 + fd - 1, Math.max(fy0, Math.floor(ay - 0.01)));
+    objects.set(at(cx, cy), { kind, x: ax - (cx + 0.5), y: ay - (cy + 0.5) });
+    // The front wall's outside, west to east or north to south, and the door in it.
+    const front: Cell[] = [];
+    for (let k = 0; k < (side ? fd : fw); k++) {
+      if (face === Face.South) front.push({ x: fx0 + k, y: fy0 + fd });
+      else if (face === Face.North) front.push({ x: fx0 + k, y: fy0 - 1 });
+      else if (face === Face.East) front.push({ x: fx0 + fw, y: fy0 + k });
+      else front.push({ x: fx0 - 1, y: fy0 + k });
+    }
+    const doorIdx = face === Face.South || face === Face.West ? type.door : type.w - 1 - type.door;
+    houses.push({ left: fx0, bottom: fy0 + fd - 1, w: fw, d: fd, face, door: front[doorIdx], front, doorIdx, urban: urban(fx0 + fw / 2, fy0 + fd / 2) });
     return true;
   };
 
@@ -379,7 +407,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     const standX = left + HOME.door + 2;
     let roadFront = true;
     for (let x = L; x <= standX + QUEUE_LENGTH; x++) if (!inside(x, s.y) || cells[at(x, s.y)] !== VillageCell.Road) roadFront = false;
-    if (!roadFront || !rectFree(L, T, R, s.y - 1) || !tryHouse(left, bottom, HOME)) continue;
+    if (!roadFront || !rectFree(L, T, R, s.y - 1) || !tryHouse(HOME, Face.South, left, top)) continue;
     houses.pop();
     for (let y = T; y <= s.y - 1; y++) {
       for (let x = L; x <= R; x++) {
@@ -422,25 +450,33 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     }
     prev = s;
     along++;
-    // Houses face south: along an east-west road they only stand on the north side.
-    const sides = s.dy === 0 ? [-1] : [-1, 1];
-    for (const side of sides) {
+    // Houses stand on both sides and mostly face the road; now and then one stands side-on.
+    for (const side of [-1, 1]) {
       const key = `${roadId}:${side}`;
       if (along < (nextTry.get(key) ?? 2)) continue;
       const u = urban(s.x, s.y);
       const type = pickHouse(u, rng.next());
+      const ew = s.dy === 0;
+      const toRoad: Face = ew ? (side < 0 ? Face.South : Face.North) : side < 0 ? Face.East : Face.West;
+      const sideOn: Face = ew ? (rng.next() < 0.5 ? Face.East : Face.West) : Face.South;
+      const face = rng.next() < 0.8 ? toRoad : sideOn;
+      const turned = face === Face.East || face === Face.West;
+      const fw = turned ? type.d : type.w;
+      const fd = turned ? type.w : type.d;
+      /** Along the road: the door level with this step when it faces the road, else the middle. */
+      const doorAt = face === Face.South || face === Face.West ? type.door : type.w - 1 - type.door;
+      const offset = face === toRoad ? doorAt : Math.floor((ew ? fw : fd) / 2);
       let placed = false;
       // In town houses stand right at the road; further out they get a front garden.
       for (let gap = u > 0.55 ? 1 : 2; gap <= 3 && !placed; gap++) {
-        if (s.dy === 0) placed = tryHouse(s.x - type.door, s.y - 1 - gap, type);
-        else if (side < 0) placed = tryHouse(s.x - 1 - gap - type.w, s.y + 1, type);
-        else placed = tryHouse(s.x + s.width + 1 + gap, s.y + 1, type);
+        if (ew) placed = tryHouse(type, face, s.x - offset, side < 0 ? s.y - gap - fd : s.y + s.width + gap);
+        else placed = tryHouse(type, face, side < 0 ? s.x - gap - fw : s.x + s.width + gap, s.y - offset);
       }
-      if (placed) nextTry.set(key, along + (s.dy === 0 ? type.w + 2 : type.d + 3) + rng.int(0, u > 0.6 ? 2 : 5));
+      if (placed) nextTry.set(key, along + (ew ? fw : fd) + 2 + rng.int(0, u > 0.6 ? 2 : 5));
     }
   }
   v.houses = houses.length + (v.home ? 1 : 0);
-  for (const h of houses) v.doors.push({ x: h.doorX, y: h.bottom + 1 });
+  for (const h of houses) v.doors.push(h.door);
 
   // --- footpaths: from each front door to the nearest road ---
   const parent = new Int32Array(SIZE * SIZE);
@@ -448,7 +484,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     cells[i] !== VillageCell.Building && cells[i] !== VillageCell.Garden && cells[i] !== VillageCell.Yard && wetMemo[i] <= 0;
   const isRoad = (i: number): boolean => cells[i] === VillageCell.Road || cells[i] === VillageCell.Plaza || cells[i] === VillageCell.Path;
   for (const h of houses) {
-    const start = at(h.doorX, h.bottom + 1);
+    const start = at(h.door.x, h.door.y);
     parent.fill(-1);
     parent[start] = start;
     const queue = [start];
@@ -485,6 +521,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       const gw = rng.int(2, 5);
       const gd = rng.int(2, 4);
       for (const side of [gardenSide, -gardenSide]) {
+        if ((h.face === Face.East && side > 0) || (h.face === Face.West && side < 0)) continue;
         const gx0 = side < 0 ? h.left - 1 - gw : h.left + h.w + 1;
         if (!rectFree(gx0, h.bottom - gd + 1, gx0 + gw - 1, h.bottom)) continue;
         const crop = CROPS[rng.int(0, CROPS.length)];
@@ -510,12 +547,16 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     // Against the front wall, in the corner furthest from the door: barrels and crates, a woodpile out of town,
     // a flower bed in town.
     if (rng.next() < 0.6) {
-      const bx = h.doorX - h.left < h.w / 2 ? h.left + h.w - 1 : h.left;
+      const spot = h.front[h.doorIdx < h.front.length / 2 ? h.front.length - 1 : 0];
       const town = rng.next() < h.urban;
       const r = rng.next();
       const kind = town ? (r < 0.35 ? CRATE_STACK : r < 0.65 ? BARREL : FLOWERBEDS[rng.int(0, 2)]) : r < 0.35 ? WOODPILE : r < 0.7 ? BARREL : CRATE;
-      if (cells[at(bx, h.bottom + 1)] === VillageCell.None && !objects.has(at(bx, h.bottom + 1))) {
-        put(bx, h.bottom + 1, kind, rng.range(-0.15, 0.15), kind === WOODPILE || FLOWERBEDS.includes(kind) ? 0 : -0.3);
+      if (cells[at(spot.x, spot.y)] === VillageCell.None && !objects.has(at(spot.x, spot.y))) {
+        // Pushed up against the wall.
+        const lean = kind === WOODPILE || FLOWERBEDS.includes(kind) ? 0 : 0.3;
+        const [wx, wy] = [[0, -lean], [-lean, 0], [0, lean], [lean, 0]][h.face];
+        const jitter = rng.range(-0.15, 0.15);
+        put(spot.x, spot.y, kind, wx + (h.face % 2 === 0 ? jitter : 0), wy + (h.face % 2 === 1 ? jitter : 0));
       }
     }
   }
@@ -543,7 +584,8 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     // (a run only) behind the house.
     if (style === 'fence' && deco.next() < 0.5) {
       const shed = deco.next() < 0.45;
-      const east = !h.garden || h.garden.x0 < h.left;
+      // Never in front of a side-on house.
+      const east = h.face === Face.West || (h.face !== Face.East && (!h.garden || h.garden.x0 < h.left));
       const rx0 = east ? x1 + 1 : x0 - 4;
       const count = 2 + deco.int(0, 3);
       if (rectFree(rx0, y0, rx0 + 3, y1)) {
@@ -556,7 +598,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
           put(east ? x1 - 2 : x0 + 2, y0 + 1, COOP, 0, 0.3);
           v.pens.push({ x0: east ? x1 - 3 : x0 + 1, y0: y0 + 2, x1: east ? x1 - 1 : x0 + 3, y1: y1 - 1, animal: 'chicken', count });
         }
-      } else if (!shed && rectFree(x0, y0 - 3, x1, y0 - 1)) {
+      } else if (!shed && h.face !== Face.North && rectFree(x0, y0 - 3, x1, y0 - 1)) {
         y0 -= 3;
         put(x0 + 1, y0 + 1, COOP, 0, 0.3);
         v.pens.push({ x0: x0 + 2, y0: y0 + 1, x1: x1 - 1, y1: y0 + 2, animal: 'chicken', count });
@@ -566,7 +608,13 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     // Open in front of the house itself; the back sometimes a hedge, its corners sometimes a bush.
     const back: FenceStyle = style === 'fence' && deco.next() < 0.2 ? 'hedge' : style;
     const round = deco.next() < 0.45;
-    for (const p of ring(x0, y0, x1, y1, (x, y) => y === y1 && x >= h.left && x < h.left + h.w)) {
+    const open = (x: number, y: number): boolean => {
+      if (h.face === Face.South) return y === y1 && x >= h.left && x < h.left + h.w;
+      if (h.face === Face.North) return y === y0 && x >= h.left && x < h.left + h.w;
+      const inRows = y > h.bottom - h.d && y <= h.bottom;
+      return inRows && (h.face === Face.East ? x === x1 : x === x0);
+    };
+    for (const p of ring(x0, y0, x1, y1, open)) {
       if (!fenceable(p.x, p.y)) continue;
       if (round && p.y === y0 && (p.x === x0 || p.x === x1)) {
         if (deco.next() < 0.6) put(p.x, p.y, BUSHES[deco.int(0, BUSHES.length)], 0, 0, deco.next() < 0.5);
@@ -776,9 +824,12 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
 
   // --- flower pots by the front doors, benches along the roads ---
   for (const h of houses) {
-    for (const x of [h.doorX - 1, h.doorX + 1]) {
-      const i = at(x, h.bottom + 1);
-      if (cells[i] === VillageCell.None && !objects.has(i) && deco.next() < 0.4) put(x, h.bottom + 1, FLOWER_POT, 0, -0.3);
+    for (const k of [h.doorIdx - 1, h.doorIdx + 1]) {
+      const p = h.front[k];
+      if (!p) continue;
+      const i = at(p.x, p.y);
+      const [wx, wy] = [[0, -0.3], [-0.3, 0], [0, 0.3], [0.3, 0]][h.face];
+      if (cells[i] === VillageCell.None && !objects.has(i) && deco.next() < 0.4) put(p.x, p.y, FLOWER_POT, wx, wy);
     }
   }
   steps.forEach((s, k) => {

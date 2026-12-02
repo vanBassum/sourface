@@ -38,6 +38,8 @@ export const OBJECT_SPRITES: readonly string[] = [
   'crate_stack', 'flowerbed_0', 'flowerbed_1', 'noticeboard', 'bunting_x', 'bunting_y',
   // Fence, wall and hedge pieces by the neighbours they join up with (see JOIN_SIDES).
   ...joinNames('fence'), ...joinNames('wall'), ...joinNames('hedge'),
+  // The houses turned to face east, north and west.
+  ...['house_0', 'house_1', 'house_2', 'house_3', 'house_4', 'house_5', 'house_6', 'cottage_0', 'cottage_1', 'cottage_2', 'workshop'].flatMap((h) => [`${h}_e`, `${h}_n`, `${h}_w`]),
 ];
 
 /** Bits of a join mask: which neighbouring tiles a fence, wall or hedge piece runs to. */

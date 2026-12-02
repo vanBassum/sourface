@@ -20,7 +20,7 @@ const out = (name: string): string => fileURLToPath(new URL(`../src/assets/${nam
 
 /** Sprites sit on an 8px grid with ≥ 8px spacing so mipmaps up to level 3 never bleed. */
 const CELL = 8;
-const ATLAS_W = 256;
+const ATLAS_W = 1024;
 
 function writeImage(name: string, img: Img): void {
   writeFileSync(out(name), encodePng(img.w, img.h, img.data));
