@@ -280,8 +280,17 @@ function plainBox(c: IsoCanvas, p: V3, w: number, d: number, h: number, side: RG
   box(c, p, w, d, h, side, top);
 }
 
+/** How far the roof juts out over the front and back walls, in art pixels. */
+const EAVE = 5;
+/**
+ * Least roof pitch (rise over run). In a 2:1 projection a roof of about 45° shows its far slope edge-on, in line with
+ * the ridge, so a gable reads as a lean-to; a steeper roof gives the gable a clear peak from every side.
+ */
+const MIN_PITCH = 1.35;
+
 /** A house; `turn` quarter turns bring its front from the south round to the east, north or west. */
-function house(name: string, seed: number, st: HouseStyle, turn = 0): Sprite {
+function house(name: string, seed: number, style: HouseStyle, turn = 0): Sprite {
+  const st: HouseStyle = { ...style, rise: Math.round(Math.max(style.rise, ((style.depth * T) / 2 + EAVE) * MIN_PITCH)) };
   const rng = new Rng(seed);
   const c = new IsoCanvas(turn);
   const W = st.tiles * T;
@@ -397,7 +406,7 @@ function house(name: string, seed: number, st: HouseStyle, turn = 0): Sprite {
   if (twoStorey) box(c, [x0 - 1.5, -D - 1.5, split - 1], Wm + 3, D + 3, 2, BEAM[1], BEAM[2]);
 
   // Roof.
-  const o = 5;
+  const o = EAVE;
   const run = D / 2 + o;
   const eaveZ = H - 3;
   const ridgeZ = eaveZ + st.rise;
@@ -441,8 +450,9 @@ function house(name: string, seed: number, st: HouseStyle, turn = 0): Sprite {
     }
   }
 
-  // A dormer in the front slope over a window cell.
-  if (st.dormer) {
+  // A dormer in the front slope over a window cell; left out when that slope is turned away from the viewer (north
+  // or west), where only its back would poke up over the ridge.
+  if (st.dormer && turn < 2) {
     // Over the cell next to the door; on a hipped roof in the middle, clear of the hips.
     const cell = st.doorCell + 1 < cells ? st.doorCell + 1 : Math.max(0, st.doorCell - 1);
     const xd = st.hip ? (x0 + xm) / 2 : x0 + cell * T + T / 2;

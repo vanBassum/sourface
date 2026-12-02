@@ -249,10 +249,6 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
   };
   /** Ground a fence may run over: plain, dry, nothing on it (it may belong to a plot). */
   const fenceable = (x: number, y: number): boolean => inside(x, y, 1) && cells[at(x, y)] === VillageCell.None && !objects.has(at(x, y)) && !wet(x, y);
-  /** Puts fence pieces on `list`; at the end every piece is joined up with the pieces next to it (joinFences). */
-  const buildFence = (list: Cell[], style: FenceStyle): void => {
-    for (const p of list) if (fenceable(p.x, p.y)) put(p.x, p.y, JOINS[style][0]);
-  };
   /** The border cells of a rectangle (inclusive), minus the gate cells. */
   const ring = (x0: number, y0: number, x1: number, y1: number, gate: (x: number, y: number) => boolean = () => false): Cell[] => {
     const out: Cell[] = [];
@@ -262,6 +258,60 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       }
     }
     return out;
+  };
+  const fenceAt = (x: number, y: number): boolean => FENCES.has(objects.get(at(x, y))?.kind ?? -1);
+  /**
+   * The border of a rectangle to fence in, minus the gate cells and minus the stretches along which a neighbour's
+   * fence already runs right beside it or one free tile off: two plots share that fence instead of standing two side
+   * by side. The pieces at the ends of a shared stretch stay, and `bridge` joins a piece up with a fence one tile off.
+   */
+  const fenceRing = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate?: (x: number, y: number) => boolean,
+  ): { border: Cell[]; bridge: (p: Cell, kind: number) => void } => {
+    const all = ring(x0, y0, x1, y1, gate);
+    const onBorder = new Set(all.map((p) => at(p.x, p.y)));
+    const outside = (x: number, y: number): boolean => x < x0 || x > x1 || y < y0 || y > y1;
+    /** The way out from a cell on one of the sides; null at a corner. */
+    const outward = (p: Cell): readonly [number, number] | null => {
+      const dirs = NEIGHBOURS.filter(([dx, dy]) => outside(p.x + dx, p.y + dy));
+      return dirs.length === 1 ? dirs[0] : null;
+    };
+    /** A neighbour's fence that way: 1 or 2 tiles out, else 0. */
+    const neighbourFence = (p: Cell, d: readonly [number, number]): number => {
+      if (fenceAt(p.x + d[0], p.y + d[1])) return 1;
+      return fenceable(p.x + d[0], p.y + d[1]) && fenceAt(p.x + 2 * d[0], p.y + 2 * d[1]) ? 2 : 0;
+    };
+    const besideFence = (p: Cell): boolean => {
+      const d = outward(p);
+      return d !== null && neighbourFence(p, d) > 0;
+    };
+    const shared = new Set(all.filter(besideFence).map((p) => at(p.x, p.y)));
+    const border = all.filter((p) => {
+      if (!shared.has(at(p.x, p.y))) return true;
+      // The end of a shared stretch, next to a stretch of its own: it stays to join the two.
+      const [dx, dy] = outward(p)!;
+      return [1, -1].some((s) => {
+        const q = { x: p.x + s * dy, y: p.y + s * dx };
+        return onBorder.has(at(q.x, q.y)) && outward(q) !== null && !shared.has(at(q.x, q.y));
+      });
+    });
+    const bridge = (p: Cell, kind: number): void => {
+      for (const d of NEIGHBOURS) if (outside(p.x + d[0], p.y + d[1]) && neighbourFence(p, d) === 2) put(p.x + d[0], p.y + d[1], kind);
+    };
+    return { border, bridge };
+  };
+  /** Fences a rectangle in (see fenceRing); at the end every piece is joined up with the pieces next to it (joinFences). */
+  const buildFence = (x0: number, y0: number, x1: number, y1: number, gate: (x: number, y: number) => boolean, style: FenceStyle): void => {
+    const { border, bridge } = fenceRing(x0, y0, x1, y1, gate);
+    for (const p of border) {
+      if (!fenceable(p.x, p.y)) continue;
+      put(p.x, p.y, JOINS[style][0]);
+      bridge(p, JOINS[style][0]);
+    }
   };
 
   // --- square ---
@@ -614,14 +664,17 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       const inRows = y > h.bottom - h.d && y <= h.bottom;
       return inRows && (h.face === Face.East ? x === x1 : x === x0);
     };
-    for (const p of ring(x0, y0, x1, y1, open)) {
+    const { border, bridge } = fenceRing(x0, y0, x1, y1, open);
+    for (const p of border) {
       if (!fenceable(p.x, p.y)) continue;
       if (round && p.y === y0 && (p.x === x0 || p.x === x1)) {
         if (deco.next() < 0.6) put(p.x, p.y, BUSHES[deco.int(0, BUSHES.length)], 0, 0, deco.next() < 0.5);
         continue;
       }
       if (p.y !== y0 && p.y !== y1 && deco.next() < 0.06) continue;
-      put(p.x, p.y, JOINS[p.y === y0 ? back : style][0]);
+      const kind = JOINS[p.y === y0 ? back : style][0];
+      put(p.x, p.y, kind);
+      bridge(p, kind);
     }
   }
 
@@ -658,7 +711,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       const hx = deco.next() < 0.5 ? fx0 : fx1;
       put(hx, fy0, HAYSTACK, 0, 0.2);
       v.pens.push({ x0: fx0, y0: fy0 + 1, x1: fx1, y1: fy1, animal: 'sheep', count: 3 + deco.int(0, 4) });
-      buildFence(ring(fx0 - 1, fy0 - 1, fx1 + 1, fy1 + 1, gate), 'fence');
+      buildFence(fx0 - 1, fy0 - 1, fx1 + 1, fy1 + 1, gate, 'fence');
     } else {
       fields++;
       // Rows of one or two crops.
@@ -670,7 +723,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
           put(x, y, (y - fy0) % 2 === 0 ? a : b, 0, 0.25);
         }
       }
-      buildFence(ring(fx0 - 1, fy0 - 1, fx1 + 1, fy1 + 1, gate), deco.next() < 0.7 ? 'fence' : 'wall');
+      buildFence(fx0 - 1, fy0 - 1, fx1 + 1, fy1 + 1, gate, deco.next() < 0.7 ? 'fence' : 'wall');
     }
     // A shed or a woodpile just outside a far corner.
     const sx = side < 0 ? fx0 - 1 : fx1;
