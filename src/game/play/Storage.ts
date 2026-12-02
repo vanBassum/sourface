@@ -1,4 +1,5 @@
 import { ITEM_SIZE } from './balance';
+import type { Recipe } from './Recipe';
 
 export type Item = 'lemons' | 'sugar' | 'water';
 export const ITEMS: readonly Item[] = ['lemons', 'sugar', 'water'];
@@ -12,12 +13,19 @@ export const STORED: readonly Stored[] = [...ITEMS, 'cup'];
 export type Contents = Record<Stored, number>;
 const emptyContents = (): Contents => ({ lemons: 0, sugar: 0, water: 0, cup: 0 });
 
-/** One thing lying in a storage grid; (x, y) is its top-left cell. */
-export interface Placed {
+/** Something to put in a grid: cups remember the recipe they were made with. */
+export interface Thing {
   item: Stored;
+  recipe?: Recipe;
+}
+
+/** One thing lying in a storage grid; (x, y) is its top-left cell. */
+export interface Placed extends Thing {
   x: number;
   y: number;
 }
+
+const things = (stock: Partial<Contents>): Thing[] => STORED.flatMap((item) => Array.from({ length: stock[item] ?? 0 }, () => ({ item })));
 
 /** Biggest first: the order things are packed in when the grid is tidied up. */
 const PACK_ORDER: readonly Stored[] = [...STORED].sort((a, b) => ITEM_SIZE[b].w * ITEM_SIZE[b].h - ITEM_SIZE[a].w * ITEM_SIZE[a].h);
@@ -58,11 +66,11 @@ export class Store {
     this.tidy();
   }
 
-  /** Puts one `item` in; false if it doesn't fit even after tidying up (with it). */
-  add(item: Stored): boolean {
-    if (this.place(item)) return true;
-    const want = { ...this.stock, [item]: this.stock[item] + 1 };
-    const trial = Store.packed(this.w, this.h, want);
+  /** Puts one `item` in (a cup with the `recipe` it was made with); false if it doesn't fit even after tidying up (with it). */
+  add(item: Stored, recipe?: Recipe): boolean {
+    const thing: Thing = recipe ? { item, recipe } : { item };
+    if (this.place(thing)) return true;
+    const trial = Store.packed(this.w, this.h, [...this.items, thing]);
     if (!trial) return false;
     this.items.splice(0, this.items.length, ...trial.items);
     this.grid = trial.grid;
@@ -70,24 +78,27 @@ export class Store {
     return true;
   }
 
-  /** `stock` packed into an empty grid, biggest things first; null if it doesn't all fit. */
-  private static packed(w: number, h: number, stock: Partial<Contents>): Store | null {
+  /** `list` packed into an empty grid, biggest things first (otherwise in the same order); null if it doesn't all fit. */
+  private static packed(w: number, h: number, list: readonly Thing[]): Store | null {
     const s = new Store(w, h);
-    for (const item of PACK_ORDER) for (let k = 0; k < (stock[item] ?? 0); k++) if (!s.place(item)) return null;
+    for (const item of PACK_ORDER) for (const t of list) if (t.item === item && !s.place(t)) return null;
     return s;
   }
 
   /** Takes one `item` out (the one put in last); false if there is none. */
   remove(item: Stored): boolean {
-    for (let k = this.items.length - 1; k >= 0; k--) {
-      const p = this.items[k];
-      if (p.item !== item) continue;
-      this.mark(p, 0);
-      this.items.splice(k, 1);
-      this.stock[item]--;
-      return true;
-    }
+    for (let k = this.items.length - 1; k >= 0; k--) if (this.items[k].item === item) return this.take(this.items[k]);
     return false;
+  }
+
+  /** Takes out this very thing; false if it is not in the grid. */
+  take(p: Placed): boolean {
+    const k = this.items.indexOf(p);
+    if (k < 0) return false;
+    this.mark(p, 0);
+    this.items.splice(k, 1);
+    this.stock[p.item]--;
+    return true;
   }
 
   /** How many more of `item` would fit, tidying allowed. */
@@ -100,14 +111,14 @@ export class Store {
 
   /** Whether all of `stock` fits in an empty grid of this size. */
   holds(stock: Partial<Contents>): boolean {
-    return Store.packed(this.w, this.h, stock) !== null;
+    return Store.packed(this.w, this.h, things(stock)) !== null;
   }
 
   /** Whether, after taking `out` away, `into` fits as well (tidying allowed). */
   canSwap(out: Partial<Contents>, into: Partial<Contents>): boolean {
     const after = { ...this.stock };
     for (const i of STORED) after[i] += (into[i] ?? 0) - (out[i] ?? 0);
-    return STORED.every((i) => after[i] >= 0) && Store.packed(this.w, this.h, after) !== null;
+    return STORED.every((i) => after[i] >= 0) && Store.packed(this.w, this.h, things(after)) !== null;
   }
 
   private clone(): Store {
@@ -121,12 +132,13 @@ export class Store {
   }
 
   /** First-fit placement without moving anything. */
-  private place(item: Stored): boolean {
+  private place(thing: Thing): boolean {
+    const { item } = thing;
     const { w, h } = ITEM_SIZE[item];
     for (let y = 0; y + h <= this.h; y++) {
       for (let x = 0; x + w <= this.w; x++) {
         if (!this.free(x, y, w, h)) continue;
-        const p = { item, x, y };
+        const p: Placed = { ...thing, x, y };
         this.items.push(p);
         this.mark(p, 1);
         this.stock[item]++;
@@ -138,7 +150,7 @@ export class Store {
 
   /** Packs everything again, biggest first (the grid only ever grows, so it all fits). */
   private tidy(): void {
-    const trial = Store.packed(this.w, this.h, this.stock);
+    const trial = Store.packed(this.w, this.h, this.items);
     if (!trial) return;
     this.items.splice(0, this.items.length, ...trial.items);
     this.grid = trial.grid;

@@ -37,13 +37,41 @@ export const MUM = { free: 4, forSale: 6, price: 40 };
 export const MARKET = { stock: { lemons: 24, sugar: 20 }, price: { lemons: 15, sugar: 15 } };
 
 // --- recipe and equipment ---
-export const MAX_RECIPE_SUGAR = 3;
 export const PRICE_STEP = 10;
 export const MAX_PRICE = 500;
-/** Per jug; sugar per jug is the recipe (doubled for the big jug). */
+/** The recipe is what goes into a small jug; the big jug takes `scale` times as much. */
 export const JUGS = {
-  small: { lemons: 3, water: 1, sugarFactor: 1, cups: 4, minutes: 10 },
-  big: { lemons: 6, water: 2, sugarFactor: 2, cups: 8, minutes: 14 },
+  small: { scale: 1, cups: 4, minutes: 10 },
+  big: { scale: 2, cups: 8, minutes: 14 },
+} as const;
+/** Limits of the recipe (per small jug), what it starts as, and the quick choices. */
+export const RECIPE = {
+  min: { lemons: 1, sugar: 0, water: 1 },
+  max: { lemons: 6, sugar: 4, water: 3 },
+  start: { lemons: 3, sugar: 1, water: 1 },
+  presets: {
+    balanced: { lemons: 3, sugar: 2, water: 1 },
+    sourer: { lemons: 4, sugar: 1, water: 1 },
+    sweeter: { lemons: 2, sugar: 3, water: 1 },
+    lighter: { lemons: 2, sugar: 1, water: 2 },
+  },
+} as const;
+/** How lemonade tastes, and how picky people are about it. */
+export const TASTE = {
+  /** What one unit of each adds to the taste (a bucket of water is a lot of water). */
+  weight: { lemons: 1, sugar: 1, water: 2 },
+  /** How far off a cup may be (half the summed share differences) before it is no good at all. */
+  tolerance: 0.3,
+  /** Too much of something by more than this share is noticed. */
+  noticed: 0.05,
+  /** Range of a village's average taste: share of sour and of sweet (the rest is water). */
+  village: { sour: [0.3, 0.55], sweet: [0.12, 0.36] },
+  /** How far one villager's taste strays from the village's, per share. */
+  personal: 0.07,
+  /** A cup at least this much to someone's taste earns a tip... */
+  tipFrom: 0.6,
+  /** ...of up to this part of the price, for a perfect cup and an average spender. */
+  tipMax: 0.5,
 } as const;
 /** Storage is a grid; nothing stacks. Cells taken by one lemon, one bag of sugar, one bucket (a jugful) of water and one cup of lemonade. */
 export const ITEM_SIZE = { lemons: { w: 1, h: 1 }, sugar: { w: 1, h: 2 }, water: { w: 2, h: 2 }, cup: { w: 1, h: 1 } } as const;

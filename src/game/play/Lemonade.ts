@@ -1,11 +1,12 @@
 import { Rng, clamp } from '@engine';
 import type { Cell } from '../world/local/village';
 import {
-  BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, EVENING, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE, MAX_RECIPE_SUGAR,
+  BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, EVENING, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE,
   MAX_VILLAGERS, MINUTES_PER_SECOND, MUM, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, SAPLING_MINUTES,
-  SHED_GRID, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
+  RECIPE, SHED_GRID, SQUARE_WELL, STANDS, SUN_DOWN, SUN_UP, TASTE, TREE_CAPACITY, UPGRADES, type UpgradeId, VILLAGER_SPEED, WAKE, WORK, YARD_WELL,
 } from './balance';
-import { ITEMS, type Item, type Stock, Store, emptyStock, stockTotal } from './Storage';
+import { type Flavour, type PresetId, type Recipe, type Taste, complaint, match, personalTaste, tasteOf, villageTaste } from './Recipe';
+import { ITEMS, type Item, type Placed, type Stock, Store, emptyStock, stockTotal } from './Storage';
 import type { Town } from './Town';
 
 const HOUR = 60;
@@ -74,8 +75,10 @@ export interface Villager {
   /** 0 (not at all) .. 1 (parched). */
   thirst: number;
   thirstRate: number;
-  /** Sugar per jug they like best. */
-  sweetTooth: number;
+  /** How they like their lemonade. */
+  taste: Taste;
+  /** How much the last cup they bought was to their taste (0..1), null if they never bought one. */
+  lastMatch: number | null;
   /** How easily they part with money. */
   generosity: number;
   /** What they think of the stand: -1 .. 1. */
@@ -114,8 +117,16 @@ export interface Ledger {
   pricey: number;
   /** Customers who left the line angry. */
   angry: number;
+  /** Tips on top of the price, cents. */
+  tips: number;
+  /** Summed match (0..1) of the cups sold: divided by `sold`, how much to people's taste they were. */
+  liked: number;
+  /** Customers who found their cup too sour, too sweet or too watery. */
+  complaints: Record<Flavour, number>;
 }
-const newLedger = (day: number): Ledger => ({ day, sold: 0, revenue: 0, supplies: 0, building: 0, missed: 0, pricey: 0, angry: 0 });
+const newLedger = (day: number): Ledger => ({
+  day, sold: 0, revenue: 0, supplies: 0, building: 0, missed: 0, pricey: 0, angry: 0, tips: 0, liked: 0, complaints: { sour: 0, sweet: 0, light: 0 },
+});
 
 /**
  * One piece of a job: walk to `place`, then work there.
@@ -202,16 +213,16 @@ export class Lemonade {
   money = 500;
   /** Cents per cup. */
   price = 50;
-  /** Sugar per (small) jug. */
-  recipeSugar = 1;
+  /** What goes into a small jug; cups remember the recipe they were made with. */
+  recipe: Recipe = { ...RECIPE.start };
+  /** What this village likes on average: hidden, the player finds out by selling. */
+  readonly villageTaste: Taste;
   openAt = OPEN_AT;
   closeAt = CLOSE_AT;
   readonly built: Record<UpgradeId, boolean> = { stand: false, jug: false, shed: false, tree: false };
 
   readonly stand = new Store(STANDS.small.grid.w, STANDS.small.grid.h);
   readonly shed = new Store(SHED_GRID.w, SHED_GRID.h);
-  /** Sugar per small jug of what is in the cups now. */
-  cupSweetness = 0;
   readonly trees: LemonTree[] = [];
   readonly yardWell: Well;
   readonly squareWell: Well | null;
@@ -244,6 +255,7 @@ export class Lemonade {
   constructor(town: Town, seed: string) {
     this.town = town;
     this.rng = new Rng(seed).fork('lemonade');
+    this.villageTaste = villageTaste(this.rng.fork('taste'));
     const { home, layout } = town;
     const near = (c: Cell, offsets: readonly [number, number][] = [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1]]): number => {
       for (const [dx, dy] of offsets) if (town.walkable(c.x + dx + 0.5, c.y + dy + 0.5)) return town.index({ x: c.x + dx, y: c.y + dy });
@@ -315,7 +327,8 @@ export class Lemonade {
         money: rng.int(2, 12) * 100,
         thirst: rng.range(0.1, 0.7),
         thirstRate: rng.range(0.6, 1.6),
-        sweetTooth: 0.8 + rng.range(0, 1) + rng.range(0, 1),
+        taste: personalTaste(this.villageTaste, rng),
+        lastMatch: null,
         generosity: rng.range(0.6, 1.6),
         liking: 0,
         decided: false,
@@ -351,8 +364,8 @@ export class Lemonade {
 
   /** Ingredients for one jug with the current recipe. */
   get jugNeeds(): Stock {
-    const j = this.jug;
-    return { lemons: j.lemons, sugar: this.recipeSugar * j.sugarFactor, water: j.water };
+    const { scale } = this.jug;
+    return { lemons: this.recipe.lemons * scale, sugar: this.recipe.sugar * scale, water: this.recipe.water * scale };
   }
 
   /** A full jug's ingredients fit on the stand. */
@@ -378,8 +391,13 @@ export class Lemonade {
     this.price = clamp(this.price + steps * PRICE_STEP, PRICE_STEP, MAX_PRICE);
   }
 
-  changeRecipe(steps: number): void {
-    this.recipeSugar = clamp(this.recipeSugar + steps, 0, MAX_RECIPE_SUGAR);
+  /** More or less of one ingredient per jug. The cups already poured keep their own recipe. */
+  changeRecipe(item: Item, steps: number): void {
+    this.recipe = { ...this.recipe, [item]: clamp(this.recipe[item] + steps, RECIPE.min[item], RECIPE.max[item]) };
+  }
+
+  useRecipe(preset: PresetId): void {
+    this.recipe = { ...RECIPE.presets[preset] };
   }
 
   /** Moves the opening (`open`) or closing time by whole hours; the stand stays open at least an hour. */
@@ -954,9 +972,8 @@ export class Lemonade {
   private brew(): void {
     const need = this.jugNeeds;
     for (const i of ITEMS) for (let q = 0; q < need[i]; q++) this.stand.remove(i);
-    const cups = this.jug.cups;
-    this.cupSweetness = (this.cupSweetness * this.cups + this.recipeSugar * cups) / (this.cups + cups);
-    for (let q = 0; q < cups; q++) this.stand.add('cup');
+    const recipe = { ...this.recipe };
+    for (let q = 0; q < this.jug.cups; q++) this.stand.add('cup', recipe);
   }
 
   // --- villagers ---
@@ -1148,10 +1165,31 @@ export class Lemonade {
     for (const v of this.queue.slice()) this.leaveQueue(v);
   }
 
+  /** The cups on the stand, each with the recipe it was made with. */
+  get cupsOnStand(): Placed[] {
+    return this.stand.items.filter((p) => p.item === 'cup');
+  }
+
+  /** The cup on the stand that suits `v` best: the kid asks how they like it. */
+  private bestCup(v: Villager): Placed | null {
+    let best: Placed | null = null;
+    let bestMatch = -1;
+    for (const p of this.cupsOnStand) {
+      const m = match(tasteOf(p.recipe ?? this.recipe), v.taste);
+      if (m > bestMatch) {
+        bestMatch = m;
+        best = p;
+      }
+    }
+    return best;
+  }
+
   /** The kid hands the first in line a cup. */
   private sell(v: Villager): void {
     const worth = this.worth(v);
-    this.stand.remove('cup');
+    const cup = this.bestCup(v);
+    if (!cup) return;
+    this.stand.take(cup);
     this.money += this.price;
     v.money -= this.price;
     v.thirst = 0;
@@ -1161,8 +1199,22 @@ export class Lemonade {
     this.today.revenue += this.price;
 
     // How it tasted, and whether it felt like a good deal.
-    const off = Math.abs(this.cupSweetness - v.sweetTooth);
-    let score = off < 0.5 ? 1 : off < 1.25 ? 0.3 : -0.8;
+    const taste = tasteOf(cup.recipe ?? this.recipe);
+    const m = match(taste, v.taste);
+    v.lastMatch = m;
+    this.today.liked += m;
+    const wrong = complaint(taste, v.taste);
+    if (wrong) this.today.complaints[wrong]++;
+    // A cup to their taste earns a tip, from those who can spare it.
+    if (m > TASTE.tipFrom) {
+      const tip = Math.min(v.money, Math.round((this.price * TASTE.tipMax * v.generosity * (m - TASTE.tipFrom)) / (1 - TASTE.tipFrom) / 5) * 5);
+      if (tip > 0) {
+        v.money -= tip;
+        this.money += tip;
+        this.today.tips += tip;
+      }
+    }
+    let score = m > 0.8 ? 1 : m > 0.5 ? 0.3 : -0.8;
     if (this.price < worth * 0.6) score += 0.3;
     this.think(v, score > 0.8 ? 'love' : score > 0 ? 'happy' : 'yuck');
     v.liking = clamp(v.liking + score * 0.3, -1, 1);

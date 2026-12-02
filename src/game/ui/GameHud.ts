@@ -1,12 +1,14 @@
-import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, UPGRADES, type UpgradeId } from '../play/balance';
+import { ITEM_SIZE, JUGS, LEMON_MINUTES, MUM, RECIPE, UPGRADES, type UpgradeId } from '../play/balance';
 import { BOUGHT, type Bought, ITEMS, type Item, type Lemonade, type Ledger, type Place, type Store, type Villager } from '../play/Lemonade';
+import { FLAVOURS, type Flavour, type PresetId, type Recipe, sameRecipe, tasteOf } from '../play/Recipe';
 import type { Stored } from '../play/Storage';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
-export type WindowId = 'stand' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
+export type WindowId = 'stand' | 'recipe' | 'people' | 'stock' | 'market' | 'finances' | 'build' | 'villager';
 
 const MENUS: readonly [WindowId, string, string][] = [
   ['stand', 'Stand', 'stand'],
+  ['recipe', 'Recipe', 'cup'],
   ['people', 'People', 'person'],
   ['stock', 'Stock', 'crate'],
   ['market', 'Market', 'basket'],
@@ -51,6 +53,16 @@ const ICON_HTML = Object.fromEntries(Object.keys(ICONS).map((k) => [k, icon(k)])
 const ITEM_ICON: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar', water: 'water', cup: 'cup' };
 const ITEM_LABEL: Record<Stored, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water', cup: 'Cups' };
 const ITEM_ONE: Record<Stored, string> = { lemons: 'A lemon', sugar: 'A bag of sugar', water: 'A bucket of water', cup: 'A cup of lemonade' };
+/** The flavour each ingredient brings. */
+const FLAVOUR_OF: Record<Item, Flavour> = { lemons: 'sour', sugar: 'sweet', water: 'light' };
+const TOO_MUCH: Record<Flavour, string> = { sour: 'Too sour', sweet: 'Too sweet', light: 'Too watery' };
+const PRESETS: readonly [PresetId, string, string][] = [
+  ['balanced', 'Balanced', 'cup'],
+  ['sourer', 'Sourer', 'lemon'],
+  ['sweeter', 'Sweeter', 'sugar'],
+  ['lighter', 'Lighter', 'water'],
+];
+const recipeText = (r: Recipe): string => `${r.lemons} lemons, ${r.sugar} sugar, ${r.water} water`;
 
 const CSS = `
 .lh { position: fixed; color: #3a2a1c; font: 600 15px/1.45 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
@@ -97,6 +109,14 @@ const CSS = `
 .lh-meter { flex: 1; height: 9px; min-width: 80px; background: #e3cf9e; border-radius: 4px; overflow: hidden; }
 .lh-meter > i { display: block; height: 100%; background: #6fae3e; }
 .lh-meter.bad > i { background: #d0703c; }
+.lh-meter.sour > i { background: #e8c228; }
+.lh-meter.sweet > i { background: #cfc4ae; }
+.lh-meter.light > i { background: #4a9be0; }
+.lh-recipe { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
+.lh-recipe .lh-icon { width: 14px; margin-left: 4px; }
+.lh-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0; }
+.lh-presets button { height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.lh-presets .lh-icon { width: 16px; }
 .lh-card { padding: 6px 8px; margin: 6px 0; background: #fff6df; border: 2px solid #d9bf8c; border-radius: 8px; }
 .lh-bottom { left: 50%; bottom: 96px; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .lh-toast { display: inline-block; padding: 5px 14px; background: #fff; border: 3px solid #6a462c; border-radius: 10px; transition: opacity 0.4s; }
@@ -125,15 +145,25 @@ function gridHtml(store: Store): string {
   const items = store.items.map((p) => {
     const { w, h } = ITEM_SIZE[p.item];
     const box = `left:${p.x * CELL}px;top:${p.y * CELL}px;width:${w * CELL + 1}px;height:${h * CELL + 1}px`;
-    return `<span class="lh-it ${p.item}" style="${box}" title="${ITEM_ONE[p.item]}">${ICON_HTML[ITEM_ICON[p.item]]}</span>`;
+    const what = p.recipe ? `${ITEM_ONE[p.item]}: ${recipeText(p.recipe)}` : ITEM_ONE[p.item];
+    return `<span class="lh-it ${p.item}" style="${box}" title="${what}">${ICON_HTML[ITEM_ICON[p.item]]}</span>`;
   });
   return `<div class="lh-grid" style="width:${store.w * CELL + 1}px;height:${store.h * CELL + 1}px">${items.join('')}</div>`;
 }
 
-function meter(fraction: number, bad = false): string {
+/** A bar; `kind` true colours it as bad, a string is a CSS class for its colour. */
+function meter(fraction: number, kind: boolean | string = false): string {
   const p = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
-  return `<span class="lh-meter${bad ? ' bad' : ''}"><i style="width:${p}%"></i></span>`;
+  const cls = kind === true ? ' bad' : typeof kind === 'string' ? ` ${kind}` : '';
+  return `<span class="lh-meter${cls}"><i style="width:${p}%"></i></span>`;
 }
+
+/** A recipe in a few icons: lemons, sugar and water per small jug. */
+function recipeHtml(r: Recipe): string {
+  return `<span class="lh-recipe" title="${recipeText(r)} per small jug">${ITEMS.map((i) => `${ICON_HTML[ITEM_ICON[i]]}${r[i]}`).join('')}</span>`;
+}
+
+const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`;
 
 function stars(n: number): string {
   return '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -271,8 +301,14 @@ export class GameHud {
         sim.changePrice(n);
         break;
       case 'recipe':
-        sim.changeRecipe(n);
+        sim.changeRecipe(arg as Item, n);
         break;
+      case 'preset':
+        sim.useRecipe(arg as PresetId);
+        break;
+      case 'show':
+        this.show(arg as WindowId);
+        return;
       case 'open':
       case 'close-at':
         sim.changeHours(name === 'open' ? 'open' : 'close', n);
@@ -341,6 +377,8 @@ export class GameHud {
     switch (id) {
       case 'stand':
         return title('stand', 'Lemonade stand') + this.standHtml(sim);
+      case 'recipe':
+        return title('cup', 'Recipe') + this.recipeHtml(sim);
       case 'people':
         return title('person', 'People') + this.peopleHtml(sim);
       case 'stock':
@@ -366,10 +404,10 @@ export class GameHud {
       row(`<span class="lh-badge${sim.open ? ' on' : ''}">${sim.open ? 'Open' : 'Closed'}</span>`, grow, `<span class="lh-dim">${sim.built.stand ? 'Big stand' : 'Small stand'} · ${sim.built.jug ? 'big jug' : 'small jug'}</span>`),
       '<div class="lh-sep"></div>',
       row('Price per cup', grow, stepper('price', formatMoney(sim.price))),
-      row('Sugar per jug', grow, stepper('recipe', String(need.sugar))),
+      row('Recipe', grow, recipeHtml(sim.recipe), btn('show:recipe', 'Change')),
       row('Opens at', grow, stepper('open', formatTime(sim.openAt))),
       row('Closes at', grow, stepper('close-at', formatTime(sim.closeAt))),
-      `<div class="lh-dim">One jug: ${need.lemons} lemons, ${need.water} water, ${need.sugar} sugar → ${jug.cups} cups</div>`,
+      `<div class="lh-dim">One jug: ${recipeText(need)} → ${jug.cups} cups</div>`,
       '<div class="lh-sep"></div>',
       `<h3>On the stand <span class="lh-dim">· ${sim.stand.used}/${sim.stand.cells} cells</span></h3>`,
       gridHtml(sim.stand),
@@ -382,6 +420,58 @@ export class GameHud {
       row('Left the line angry', grow, `<b${t.angry > 0 ? ' class="lh-warn"' : ''}>${t.angry}</b>`),
       row('Reputation', meter((rep + 1) / 2, rep < 0)),
       `<div class="lh-dim">Seen from ${size.sight} steps away · serving takes ${size.serveMinutes} min</div>`,
+    ].join('');
+  }
+
+  private recipeHtml(sim: Lemonade): string {
+    const r = sim.recipe;
+    const taste = tasteOf(r);
+    const ingredient = (item: Item): string => {
+      const f = FLAVOUR_OF[item];
+      return row(
+        ICON_HTML[ITEM_ICON[item]],
+        `<span style="min-width:52px">${ITEM_LABEL[item]}</span>`,
+        meter(taste[f], f),
+        `<b style="min-width:38px;text-align:right">${percent(taste[f])}</b>`,
+        stepper(`recipe:${item}`, String(r[item])),
+      );
+    };
+    const presets = PRESETS.map(([id, label, ic]) => {
+      const on = sameRecipe(r, RECIPE.presets[id]);
+      return `<button data-a="preset:${id}"${on ? ' class="on"' : ''}>${ICON_HTML[ic]}${label}</button>`;
+    }).join('');
+
+    // What is on the stand now, by recipe.
+    const groups: { recipe: Recipe; cups: number }[] = [];
+    for (const p of sim.cupsOnStand) {
+      const rec = p.recipe ?? r;
+      const g = groups.find((x) => sameRecipe(x.recipe, rec));
+      if (g) g.cups++;
+      else groups.push({ recipe: rec, cups: 1 });
+    }
+    const poured = groups.length > 0
+      ? groups.map((g) => row(recipeHtml(g.recipe), grow, `<b>${g.cups}</b>&nbsp;${g.cups === 1 ? 'cup' : 'cups'}`))
+      : ['<div class="lh-dim">No cups poured.</div>'];
+
+    const t = sim.today;
+    const complaints = FLAVOURS.map((f) => row(TOO_MUCH[f], grow, `<b${t.complaints[f] > 0 ? ' class="lh-warn"' : ''}>${t.complaints[f]}</b>`));
+    return [
+      `<div class="lh-dim">Ingredients per small jug${sim.built.jug ? ' (the big jug takes twice as much)' : ''}. The bars show how much of the taste each one makes up.</div>`,
+      ...ITEMS.map(ingredient),
+      `<div class="lh-dim">One jug: ${recipeText(sim.jugNeeds)} → ${sim.jug.cups} cups</div>`,
+      sim.jugFits ? '' : `<div class="lh-warn">A jug's ingredients don't fit in the stand's ${sim.stand.w}×${sim.stand.h} grid.</div>`,
+      '<h3>Quick choices</h3>',
+      `<div class="lh-presets">${presets}</div>`,
+      '<div class="lh-sep"></div>',
+      '<h3>Poured cups</h3>',
+      ...poured,
+      `<div class="lh-dim">Cups keep the recipe they were made with. ${sim.kid.name} gives every customer the cup that suits them best.</div>`,
+      '<div class="lh-sep"></div>',
+      '<h3>What customers said today</h3>',
+      row('To their taste', grow, t.sold > 0 ? `<b>${percent(t.liked / t.sold)}</b>` : '<span class="lh-dim">nothing sold yet</span>'),
+      row('Tips', grow, `<b>${formatMoney(t.tips)}</b>`),
+      ...complaints,
+      `<div class="lh-dim">Every village has its own taste, and everyone in it their own twist. A cup to someone's taste earns a tip.</div>`,
     ].join('');
   }
 
@@ -480,12 +570,13 @@ export class GameHud {
 
   private financesHtml(sim: Lemonade): string {
     const days = [...sim.history.slice(-6), sim.today];
-    const profit = (l: Ledger): number => l.revenue - l.supplies - l.building;
-    const max = Math.max(1, ...days.map((l) => Math.max(l.revenue, l.supplies + l.building)));
+    const income = (l: Ledger): number => l.revenue + l.tips;
+    const profit = (l: Ledger): number => income(l) - l.supplies - l.building;
+    const max = Math.max(1, ...days.map((l) => Math.max(income(l), l.supplies + l.building)));
     const bars = days
       .map((l) => {
         const h = (v: number): number => Math.round((v / max) * 60);
-        return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;flex:1"><div style="display:flex;align-items:flex-end;gap:2px;height:60px"><i style="display:block;width:9px;height:${h(l.revenue)}px;background:#6fae3e"></i><i style="display:block;width:9px;height:${h(l.supplies + l.building)}px;background:#d0703c"></i></div><span class="lh-dim">${l.day}</span></div>`;
+        return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;flex:1"><div style="display:flex;align-items:flex-end;gap:2px;height:60px"><i style="display:block;width:9px;height:${h(income(l))}px;background:#6fae3e"></i><i style="display:block;width:9px;height:${h(l.supplies + l.building)}px;background:#d0703c"></i></div><span class="lh-dim">${l.day}</span></div>`;
       })
       .join('');
     const rows = days
@@ -493,7 +584,7 @@ export class GameHud {
       .reverse()
       .map((l) => {
         const p = profit(l);
-        return `<tr><td>${l === sim.today ? 'Today' : `Day ${l.day}`}</td><td>${l.sold}</td><td>${formatMoney(l.revenue)}</td><td>${formatMoney(l.supplies + l.building)}</td><td${p < 0 ? ' class="lh-warn"' : ''}>${formatMoney(p)}</td></tr>`;
+        return `<tr><td>${l === sim.today ? 'Today' : `Day ${l.day}`}</td><td>${l.sold}</td><td>${formatMoney(income(l))}</td><td>${formatMoney(l.supplies + l.building)}</td><td${p < 0 ? ' class="lh-warn"' : ''}>${formatMoney(p)}</td></tr>`;
       })
       .join('');
     const t = sim.today;
@@ -501,6 +592,7 @@ export class GameHud {
       row('Cash', grow, `<b style="font-size:20px">${formatMoney(sim.money)}</b>`),
       '<h3>Today</h3>',
       row('Sales', grow, formatMoney(t.revenue)),
+      row('Tips', grow, formatMoney(t.tips)),
       row('Ingredients', grow, formatMoney(-t.supplies)),
       row('Building', grow, formatMoney(-t.building)),
       row('<b>Profit</b>', grow, `<b>${formatMoney(profit(t))}</b>`),
@@ -525,14 +617,18 @@ export class GameHud {
     const doing =
       v.state === 'queue' ? 'Waiting in line' : v.state === 'home' ? 'At home' : v.state === 'inside' ? 'Visiting someone' : v.drinking > 0 ? 'Enjoying a lemonade' : v.state === 'idle' ? 'Hanging around' : 'Walking';
     const opinion = v.liking > 0.5 ? 'Loves your stand' : v.liking > 0.15 ? 'Likes your stand' : v.liking < -0.4 ? 'Avoids your stand' : v.liking < -0.1 ? 'Not a fan' : 'No opinion yet';
-    const sweet = v.sweetTooth < 1.25 ? 'little sugar' : v.sweetTooth < 2.25 ? 'some sugar' : 'lots of sugar';
+    const t = v.taste;
+    const likes = [t.sour > 0.5 ? 'very sour' : t.sour > 0.38 ? 'sour' : 'mild', t.sweet > 0.32 ? 'very sweet' : t.sweet > 0.2 ? 'sweet' : 'not too sweet'];
+    if (t.light > 0.4) likes.push('light');
+    else if (t.light < 0.25) likes.push('strong');
     return [
       row('Doing', grow, doing),
       row('Thirst', meter(v.thirst, v.thirst > 0.7)),
       row('Opinion', meter((v.liking + 1) / 2, v.liking < 0), `<span class="lh-dim">${opinion}</span>`),
       row('Pocket money', grow, `<b>${formatMoney(v.money)}</b>`),
-      row('Likes', grow, sweet),
+      row('Likes it', grow, likes.join(', ')),
       row('Cups bought', grow, `<b>${v.bought}</b>`),
+      v.lastMatch === null ? '' : row('Last cup', meter(v.lastMatch, v.lastMatch < 0.5), `<span class="lh-dim">${percent(v.lastMatch)} to their taste</span>`),
       `<div class="lh-dim">Would pay about ${formatMoney(Math.round(sim.worth(v) / 10) * 10)} for a cup right now.</div>`,
     ].join('');
   }
@@ -558,7 +654,9 @@ export class GameHud {
   }
 
   showSummary(s: Ledger): void {
-    const lines = [`${s.sold} cups sold`, `${formatMoney(s.revenue)} in, ${formatMoney(s.supplies + s.building)} out`];
+    const lines = [`${s.sold} cups sold`, `${formatMoney(s.revenue + s.tips)} in, ${formatMoney(s.supplies + s.building)} out`];
+    if (s.tips > 0) lines.push(`${formatMoney(s.tips)} of it in tips`);
+    if (s.sold > 0) lines.push(`${percent(s.liked / s.sold)} to people's taste`);
     if (s.missed > 0) lines.push(`${s.missed}× found it sold out`);
     if (s.pricey > 0) lines.push(`${s.pricey}× found it too pricey`);
     if (s.angry > 0) lines.push(`${s.angry} angry ${s.angry === 1 ? 'customer' : 'customers'}`);
