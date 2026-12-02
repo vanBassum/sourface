@@ -4,6 +4,8 @@ import { fileURLToPath, URL } from 'node:url';
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
+  // Relative asset URLs, so the build works under any subpath (GitHub Pages serves it at /pleps/).
+  base: './',
   resolve: {
     alias: [
       { find: /^@engine$/, replacement: r('./src/engine/index.ts') },
