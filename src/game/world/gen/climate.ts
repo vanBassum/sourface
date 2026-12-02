@@ -1,31 +1,29 @@
-import { Rng, SimplexNoise2D, clamp01, fbm } from '@engine';
+import { Rng, SimplexNoise2D, clamp01, fbm, lerp } from '@engine';
 import type { World } from '../World';
 import type { WorldGenConfig } from './config';
 import { rankNormalize } from './fields';
 
-/** Fills `world.temperature`: cold north, warm south, noisy regions, colder with altitude. */
+/**
+ * Fills `world.temperature` (absolute, not normalized): a mild north-south gradient,
+ * regional variation, and a strong drop with altitude. Snow then follows from height and climate.
+ */
 export function generateTemperature(world: World, cfg: WorldGenConfig, rng: Rng): void {
   const { width: W, height: H, elevation, temperature, seaLevel } = world;
   const scale = Math.max(W, H);
   const noise = new SimplexNoise2D(rng.fork('temperature'));
 
   for (let y = 0; y < H; y++) {
-    const lat = y / (H - 1);
+    const base = lerp(cfg.northTemperature, cfg.southTemperature, y / (H - 1));
     for (let x = 0; x < W; x++) {
-      const n = fbm(noise, x / scale, y / scale, { octaves: 4, frequency: 2.5 }) * 0.5 + 0.5;
-      temperature[y * W + x] = cfg.latitudeWeight * lat + (1 - cfg.latitudeWeight) * n;
+      const i = y * W + x;
+      const regional = fbm(noise, x / scale, y / scale, { octaves: 3, frequency: 1.5 }) * cfg.temperatureNoise;
+      const altitude = Math.max(0, elevation[i] - seaLevel) / (1 - seaLevel);
+      temperature[i] = clamp01(base + regional - altitude * cfg.lapseRate);
     }
-  }
-
-  // Spread land temperatures evenly over 0..1 so every climate zone shows up, then apply altitude.
-  rankNormalize(temperature, (i) => world.isLand(i));
-  for (let i = 0; i < temperature.length; i++) {
-    const altitude = Math.max(0, elevation[i] - seaLevel) / (1 - seaLevel);
-    temperature[i] = clamp01(temperature[i] - altitude * cfg.lapseRate);
   }
 }
 
-/** Fills `world.moisture` from noise plus proximity to the sea. Fresh water is added later. */
+/** Fills `world.moisture` from large-scale noise plus proximity to the sea. Fresh water is added later. */
 export function generateBaseMoisture(world: World, cfg: WorldGenConfig, rng: Rng): void {
   const { width: W, height: H, moisture, coastDistance } = world;
   const scale = Math.max(W, H);
@@ -33,10 +31,11 @@ export function generateBaseMoisture(world: World, cfg: WorldGenConfig, rng: Rng
 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      moisture[y * W + x] = fbm(noise, x / scale, y / scale, { octaves: 5, frequency: 3 });
+      moisture[y * W + x] = fbm(noise, x / scale, y / scale, { octaves: 4, frequency: cfg.moistureFrequency, gain: 0.45 });
     }
   }
 
+  // Spread over 0..1 so dry and wet regions both occur, then add sea influence.
   rankNormalize(moisture, (i) => world.isLand(i));
   for (let i = 0; i < moisture.length; i++) {
     const coast = 1 - Math.min(1, coastDistance[i] / cfg.coastMoistureRange);

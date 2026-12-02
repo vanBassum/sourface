@@ -162,6 +162,19 @@ function markLakes(world: World, cfg: WorldGenConfig, filled: Float64Array): voi
       }
     }
     if (component.length < cfg.lakeMinSize) continue;
+
+    // Big basins only fill their lowest part (like a lake that evaporates before it overflows).
+    const maxSize = Math.max(cfg.lakeMinSize, Math.floor(cfg.lakeMaxFraction * n));
+    if (component.length > maxSize) {
+      component.sort((a, b) => elevation[a] - elevation[b]);
+      const level = elevation[component[maxSize]];
+      for (let c = 0; c < maxSize; c++) {
+        const i = component[c];
+        water[i] = WaterType.Lake;
+        waterDepth[i] = Math.max(0.001, level - elevation[i]);
+      }
+      continue;
+    }
     for (const i of component) {
       water[i] = WaterType.Lake;
       waterDepth[i] = filled[i] - elevation[i];
@@ -170,7 +183,7 @@ function markLakes(world: World, cfg: WorldGenConfig, filled: Float64Array): voi
 }
 
 function markRivers(world: World, cfg: WorldGenConfig, receiver: Int32Array, filled: Float64Array): void {
-  const { width: W, water, flow } = world;
+  const { width: W, height: H, water, flow } = world;
   const n = water.length;
 
   const sources: number[] = [];
@@ -202,12 +215,15 @@ function markRivers(world: World, cfg: WorldGenConfig, receiver: Int32Array, fil
       if (!aWet && !bWet) makeRiver(filled[a] <= filled[b] ? a : b);
     }
 
-    // Large rivers get wider.
-    if (flow[i] >= cfg.wideRiverThreshold) {
-      if (x > 0) makeRiver(i - 1);
-      if (x < W - 1) makeRiver(i + 1);
-      if (i >= W) makeRiver(i - W);
-      if (i + W < n) makeRiver(i + W);
+    // Main streams get wider with flow: radius 1 above the threshold, radius 2 at 4× the threshold.
+    const radius = flow[i] >= cfg.wideRiverThreshold * 4 ? 2 : flow[i] >= cfg.wideRiverThreshold ? 1 : 0;
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx * dx + dy * dy > radius * radius) continue;
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < W && ny < H) makeRiver(ny * W + nx);
+      }
     }
   }
 }

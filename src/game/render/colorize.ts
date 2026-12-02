@@ -80,6 +80,7 @@ export function colorizeWorld(world: World, mode: ViewMode, out: Uint8Array): vo
 function colorTerrain(world: World, out: Uint8Array, detailed: boolean): void {
   const { width: W, height: H, elevation, water, waterDepth, biome } = world;
   const rgb: [number, number, number] = [0, 0, 0];
+  const ground = detailed ? blendedGroundColors(world, 3) : null;
 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -87,7 +88,7 @@ function colorTerrain(world: World, out: Uint8Array, detailed: boolean): void {
       const w = water[i];
       let shade = 1;
 
-      if (!detailed) {
+      if (!ground) {
         set(rgb, BIOME_COLORS[biome[i]]);
       } else if (w === WaterType.Ocean) {
         // Fade to deep ocean towards the map border so the world blends into the outside colour.
@@ -102,7 +103,10 @@ function colorTerrain(world: World, out: Uint8Array, detailed: boolean): void {
         set(rgb, RIVER);
         shade = 1 + (hash01(x, y, 3) - 0.5) * 0.05;
       } else {
-        set(rgb, BIOME_COLORS[biome[i]]);
+        // Blended ground colour gives soft biome transitions; specks keep the per-tile detail.
+        rgb[0] = ground[i * 3];
+        rgb[1] = ground[i * 3 + 1];
+        rgb[2] = ground[i * 3 + 2];
         applySpeck(rgb, biome[i] as Biome, x, y);
         shade = hillShade(elevation, W, H, x, y) * (1 + (hash01(x, y, 7) - 0.5) * 0.07);
       }
@@ -112,6 +116,59 @@ function colorTerrain(world: World, out: Uint8Array, detailed: boolean): void {
       out[o + 1] = clampByte(rgb[1] * shade);
       out[o + 2] = clampByte(rgb[2] * shade);
       out[o + 3] = 255;
+    }
+  }
+}
+
+/**
+ * Biome base colours averaged over land within `radius` tiles (separable box blur, water excluded).
+ * Returns RGB floats per tile.
+ */
+function blendedGroundColors(world: World, radius: number): Float32Array {
+  const { width: W, height: H, water, biome } = world;
+  const n = W * H;
+  // Channels: r, g, b, weight.
+  const src = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    if (water[i] !== WaterType.None) continue;
+    const c = BIOME_COLORS[biome[i]];
+    src[i * 4] = c[0];
+    src[i * 4 + 1] = c[1];
+    src[i * 4 + 2] = c[2];
+    src[i * 4 + 3] = 1;
+  }
+  const tmp = new Float32Array(n * 4);
+  boxBlur(src, tmp, W, H, radius, 1, W);
+  boxBlur(tmp, src, H, W, radius, W, 1);
+
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const wgt = src[i * 4 + 3];
+    if (wgt <= 0) continue;
+    out[i * 3] = src[i * 4] / wgt;
+    out[i * 3 + 1] = src[i * 4 + 1] / wgt;
+    out[i * 3 + 2] = src[i * 4 + 2] / wgt;
+  }
+  return out;
+}
+
+/**
+ * 1D running-sum box blur of 4-channel data along one axis.
+ * `len` cells per line, `lines` lines; `step` = index stride along the line, `lineStride` between lines.
+ */
+function boxBlur(src: Float32Array, dst: Float32Array, len: number, lines: number, r: number, step: number, lineStride: number): void {
+  for (let line = 0; line < lines; line++) {
+    const base = line * lineStride;
+    for (let ch = 0; ch < 4; ch++) {
+      let sum = 0;
+      for (let k = 0; k <= Math.min(r, len - 1); k++) sum += src[(base + k * step) * 4 + ch];
+      for (let p = 0; p < len; p++) {
+        dst[(base + p * step) * 4 + ch] = sum;
+        const add = p + r + 1;
+        const sub = p - r;
+        if (add < len) sum += src[(base + add * step) * 4 + ch];
+        if (sub >= 0) sum -= src[(base + sub * step) * 4 + ch];
+      }
     }
   }
 }
