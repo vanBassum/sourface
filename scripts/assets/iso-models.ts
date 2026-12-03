@@ -10,6 +10,7 @@
 import { Rng } from '../../src/engine/math/Rng.ts';
 import { type RGBA, type Ramp, clamp, hex, ramp, shadeRamp } from './raster.ts';
 import { type FaceShader, IsoCanvas, LIGHT, type V3, faceLight, groundRect, lit, normalOf, turned } from './iso.ts';
+import { GIRL, GIRL_HEAD } from './people.ts';
 import type { Sprite } from './sprites.ts';
 import { STONE } from './sprites.ts';
 
@@ -1040,33 +1041,84 @@ const HOME_STYLE: HouseStyle = {
   shutters: SHUTTER_GREEN, chimney: 0.15,
 };
 
+/** How the skylight looks: dark, the lamp on behind it, or open with the girl next door looking out. */
+const SKYLIGHTS = ['', '_lit', '_peek'] as const;
+type SkylightLook = (typeof SKYLIGHTS)[number];
+
+/**
+ * A skylight in the front slope of a house facing south, over the door, where the girl next door has her room:
+ * only the skylight (and her head), at the house's anchor, so the game lays it over whichever house she lives in.
+ */
+function skylight(name: string, style: HouseStyle, look: SkylightLook): Sprite {
+  const rise = Math.round(Math.max(style.rise, ((style.depth * T) / 2 + EAVE) * MIN_PITCH));
+  const run = (style.depth * T) / 2 + EAVE;
+  const eaveZ = style.wallH - 3;
+  const up: V3 = [0, -run, rise];
+  const along: V3 = [12, 0, 0];
+  // From 35% to 65% up the slope, a hair above it so it is drawn over the roof.
+  const from = 0.35;
+  const length = 0.3;
+  const lift = 0.6;
+  const n = normalOf(along, up);
+  const xc = -(style.tiles * T) / 2 + style.doorCell * T + T / 2;
+  const at = (t: number): V3 => [xc - 6 + n[0] * lift, EAVE - run * t + n[1] * lift, eaveZ + rise * t + n[2] * lift];
+  const side: V3 = [up[0] * length, up[1] * length, up[2] * length];
+  const V = Math.round(Math.hypot(run, rise) * length);
+  const light = slopeLight(along, up);
+  const glass = look === '_lit' ? ['#fff4c0', '#ffd870'] : look === '_peek' ? ['#3a2a1c', '#2a1e14'] : ['#4a6a88', '#2c3e52'];
+  const c = new IsoCanvas(0);
+  c.quad(at(from), along, side, (u, v) => {
+    if (u === 0 || u === 11 || v === 0 || v === V - 1) return lit(BEAM[1], light);
+    // Glass with a bright streak; when open, the dark room under it.
+    const streak = look === '' && (u + v) % 7 === 2;
+    return lit(hex(streak ? '#8fc0de' : glass[v < V / 2 ? 0 : 1]), look === '_lit' ? 1 : light);
+  });
+  if (look === '_peek') {
+    // Her head out of the open skylight, upright, from the middle of the opening up: eyes, bows and pigtails show.
+    const mid = at(from + length / 2);
+    const rows = 7;
+    c.quad([xc - 7, mid[1], mid[2] + rows + 1], [14, 0, 0], [0, 0, -rows], (u, v) => {
+      const ch = GIRL_HEAD[v]?.[u];
+      const col = ch ? GIRL[ch] : undefined;
+      return col ? lit(col, SOUTH) : null;
+    });
+  }
+  return c.sprite(name, [0, 0, 0]);
+}
+
+const one = { wallH: 24, rise: 24, boxes: 0.6 } as const;
+const two = { wallH: 38, split: 20, rise: 26, boxes: 0.8 } as const;
+const low = { wallH: 18, rise: 17, boxes: 0.5 } as const;
+/** Every house the village builds, by sprite name (in this order: each one's seed follows from it). */
+const HOUSE_STYLES: Record<string, HouseStyle> = {
+  house_0: HOME_STYLE,
+  // A thatched cottage with a hipped roof and a dormer.
+  house_1: { ...one, wallH: 20, rise: 26, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: PLASTER_OCHRE, roof: ROOF_THATCH, roofKind: 'thatch', hip: true, dormer: true, door: DOOR_GREEN, shutters: null, chimney: null, boxes: 0.4 },
+  // Stone under slate.
+  house_2: { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_SLATE, roofKind: 'slate', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: 0.85, boxes: 0.4 },
+  // Two storeys: stone below, timber above, a porch and a lantern.
+  house_3: { ...two, tiles: 5, depth: 3, doorCell: 2, lower: 'stone', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_BROWN, roofKind: 'tile', door: DOOR_GREEN, shutters: SHUTTER_RED, chimney: 0.1, porch: true, lantern: true },
+  // A wooden house with a woodshed against its east end.
+  house_4: { ...one, rise: 22, tiles: 5, depth: 3, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.25, annex: { tiles: 1, open: true }, boxes: 0.4 },
+  // Narrow and tall: plaster below, timber above.
+  house_5: { ...two, rise: 24, tiles: 3, depth: 3, doorCell: 1, lower: 'plaster', upper: 'timber', plaster: WALL_ROSE, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_GREEN, chimney: 0.7, lantern: true },
+  // The big house: two storeys of timber under a hipped roof.
+  house_6: { ...two, rise: 28, tiles: 5, depth: 4, doorCell: 2, lower: 'timber', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', hip: true, door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.75, porch: true, lantern: true },
+  // Small cottages.
+  cottage_0: { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_GREEN, shutters: null, chimney: 0.85 },
+  cottage_1: { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_THATCH, roofKind: 'thatch', door: DOOR_BROWN, shutters: SHUTTER_RED, chimney: 0.1 },
+  cottage_2: { ...low, wallH: 20, tiles: 3, depth: 2, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: null, boxes: 0.8 },
+  // A workshop open at the front, goods inside.
+  workshop: { ...one, rise: 22, tiles: 4, depth: 3, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: null, workshop: true, boxes: 0 },
+};
+
 /** All isometric models. Names are the contract with the game (see vegetation.ts and village.ts). */
 export function makeIso(): Sprite[] {
   const masks = Array.from({ length: 16 }, (_, m) => m);
-  const one = { wallH: 24, rise: 24, boxes: 0.6 } as const;
-  const two = { wallH: 38, split: 20, rise: 26, boxes: 0.8 } as const;
-  const low = { wallH: 18, rise: 17, boxes: 0.5 } as const;
   return [
-    ...facings('house_0', 2000, HOME_STYLE),
+    ...Object.entries(HOUSE_STYLES).flatMap(([name, st], i) => facings(name, 2000 + i, st)),
     ...Array.from({ length: PAINT_LETTERS }, (_, k) => roofPaint(`roof_paint_${k + 1}`, HOME_STYLE, k + 1)),
-    // A thatched cottage with a hipped roof and a dormer.
-    ...facings('house_1', 2001, { ...one, wallH: 20, rise: 26, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: PLASTER_OCHRE, roof: ROOF_THATCH, roofKind: 'thatch', hip: true, dormer: true, door: DOOR_GREEN, shutters: null, chimney: null, boxes: 0.4 }),
-    // Stone under slate.
-    ...facings('house_2', 2002, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_SLATE, roofKind: 'slate', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: 0.85, boxes: 0.4 }),
-    // Two storeys: stone below, timber above, a porch and a lantern.
-    ...facings('house_3', 2003, { ...two, tiles: 5, depth: 3, doorCell: 2, lower: 'stone', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_BROWN, roofKind: 'tile', door: DOOR_GREEN, shutters: SHUTTER_RED, chimney: 0.1, porch: true, lantern: true }),
-    // A wooden house with a woodshed against its east end.
-    ...facings('house_4', 2004, { ...one, rise: 22, tiles: 5, depth: 3, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.25, annex: { tiles: 1, open: true }, boxes: 0.4 }),
-    // Narrow and tall: plaster below, timber above.
-    ...facings('house_5', 2005, { ...two, rise: 24, tiles: 3, depth: 3, doorCell: 1, lower: 'plaster', upper: 'timber', plaster: WALL_ROSE, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_GREEN, chimney: 0.7, lantern: true }),
-    // The big house: two storeys of timber under a hipped roof.
-    ...facings('house_6', 2006, { ...two, rise: 28, tiles: 5, depth: 4, doorCell: 2, lower: 'timber', upper: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', hip: true, door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.75, porch: true, lantern: true }),
-    // Small cottages.
-    ...facings('cottage_0', 2007, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'plank', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_GREEN, shutters: null, chimney: 0.85 }),
-    ...facings('cottage_1', 2008, { ...low, tiles: 3, depth: 2, doorCell: 1, lower: 'stone', plaster: WALL_CREAM, roof: ROOF_THATCH, roofKind: 'thatch', door: DOOR_BROWN, shutters: SHUTTER_RED, chimney: 0.1 }),
-    ...facings('cottage_2', 2009, { ...low, wallH: 20, tiles: 3, depth: 2, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BLUE, shutters: SHUTTER_BLUE, chimney: null, boxes: 0.8 }),
-    // A workshop open at the front, goods inside.
-    ...facings('workshop', 2010, { ...one, rise: 22, tiles: 4, depth: 3, doorCell: 1, lower: 'clapboard', plaster: WALL_CREAM, roof: ROOF_SHINGLE, roofKind: 'shingle', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: null, workshop: true, boxes: 0 }),
+    ...Object.entries(HOUSE_STYLES).flatMap(([name, st]) => SKYLIGHTS.map((look) => skylight(`skylight_${name}${look}`, st, look))),
     shed('shed', 3300),
     coop('coop'),
     stall('stall_0', 2200, hex('#f2cf4a')),

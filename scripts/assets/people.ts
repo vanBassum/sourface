@@ -202,7 +202,7 @@ const HELPERS = [
  * The girl next door, who sneaks out at night to salt the cups on the stand. She must be known at a glance: ginger
  * pigtails with pink bows sticking out, a grin, a pink nightgown to her ankles, bare feet on tiptoe.
  */
-const GIRL_HEAD = [
+export const GIRL_HEAD = [
   '.....HHHH.....',
   '....HHHHHH....',
   '.RR.HHHHHH.RR.',
@@ -249,6 +249,9 @@ function wordBubble(name: string, word: string, ink: string): Sprite {
   const img = outlined(body, hex('#3a3238'));
   return { name, img, ax: Math.floor(img.w / 2), ay: img.h };
 }
+
+/** The girl next door's colours: hair, bows, skin, nightgown, bare feet, eyes, grin. */
+export const GIRL: Palette = { H: hex('#d8642c'), R: hex('#e83c78'), S: SKIN[0], C: hex('#f4a8c8'), B: SKIN[1], E: EYE, K: OUTLINE };
 
 // --- thought bubbles ---
 
@@ -346,9 +349,8 @@ export function makePeople(): Sprite[] {
   s.push(wordBubble('bubble_bleh', 'BLEH!', '#4a8a2a'));
   s.push(wordBubble('bubble_giggle', 'HIHI', '#d83c78'));
 
-  const girl: Palette = { H: hex('#d8642c'), R: hex('#e83c78'), S: SKIN[0], C: hex('#f4a8c8'), B: SKIN[1], E: EYE, K: OUTLINE };
-  s.push(person('neighbour_a', [...GIRL_HEAD, ...GIRL_GOWN, ...GIRL_TIPTOE.a], girl));
-  s.push(person('neighbour_b', [...GIRL_HEAD, ...GIRL_GOWN, ...GIRL_TIPTOE.b], girl));
+  s.push(person('neighbour_a', [...GIRL_HEAD, ...GIRL_GOWN, ...GIRL_TIPTOE.a], GIRL));
+  s.push(person('neighbour_b', [...GIRL_HEAD, ...GIRL_GOWN, ...GIRL_TIPTOE.b], GIRL));
   const salt: Palette = { W: hex('#f4f4f0'), s: hex('#c8ccd4'), g: hex('#8a8e98') };
   s.push(tiny('salt_shaker', ['.gg.', 'WWWW', 'WssW', 'WWWW', 'WWWW'], salt));
   s.push(tiny('salt_grains', ['W..W', '.W..', 'W.W.', '..W.'], salt));
@@ -409,16 +411,5 @@ export function makePeople(): Sprite[] {
     }
   }
   s.push({ name: 'glow', img: glow, ax: 20, ay: 10 });
-  // A lamp on behind a window: a bright pane in a soft halo.
-  const lamp = new Img(18, 16);
-  for (let y = 0; y < lamp.h; y++) {
-    for (let x = 0; x < lamp.w; x++) {
-      const pane = Math.abs(x + 0.5 - 9) < 3.5 && Math.abs(y + 0.5 - 8) < 3.5;
-      const d = Math.hypot((x + 0.5 - 9) / 9, (y + 0.5 - 8) / 8);
-      if (pane) lamp.set(x, y, [255, 236, 150, 235]);
-      else if (d < 1) lamp.set(x, y, [255, 214, 120, Math.round(120 * (1 - d) ** 1.3)]);
-    }
-  }
-  s.push({ name: 'window_light', img: lamp, ax: 9, ay: 8 });
   return s;
 }

@@ -3,6 +3,7 @@ import { NEIGHBOUR } from './balance';
 import type { Store } from './Storage';
 import type { Town } from './Town';
 import { type Cell, VillageCell } from '../world/local/village';
+import { OBJECT_SPRITES } from '../world/local/vegetation';
 
 /**
  * Her night out, in order: the lamp goes on, she tiptoes to the stand, salts the cups on it, tiptoes back and goes in,
@@ -15,6 +16,13 @@ export interface Footprint {
   x: number;
   y: number;
   left: boolean;
+}
+
+/** Her house as drawn: its sprite and where it stands (the middle of its front wall), in cells. */
+export interface House {
+  sprite: string;
+  x: number;
+  y: number;
 }
 
 /** What is kept of her in a saved game. */
@@ -39,8 +47,8 @@ export interface NeighbourSave {
 export class Neighbour {
   /** Cell in front of her front door. */
   readonly door: number;
-  /** Where the lamp in her house shows: the front wall next to the door, in cells. */
-  readonly window: { x: number; y: number };
+  /** Her house, with her room behind the skylight in its roof; null if no house faces the right way for one. */
+  readonly house: House | null;
 
   /** What she is doing tonight; null while she is in bed. */
   prank: Prank | null = null;
@@ -64,9 +72,9 @@ export class Neighbour {
   private strideAtLastPrint = 0;
 
   constructor(town: Town) {
-    const door = neighbourDoor(town);
+    const { door, house } = neighbourHome(town);
     this.door = town.index(door);
-    this.window = { x: door.x + 1.5, y: door.y };
+    this.house = house;
     this.x = door.x + 0.5;
     this.y = door.y + 0.5;
   }
@@ -204,17 +212,37 @@ export class Neighbour {
   }
 }
 
+/** Houses that have a skylight sprite (see scripts/assets/iso-models.ts): facing south, as their names without a suffix. */
+const SOUTH_FACING_HOUSE = /^(house_d|cottage_d|workshop)$/;
+
 /**
- * Her house: the one nearest to the player's whose front faces the viewer (south), so the lamp in it can be seen;
- * the nearest of all if there is none.
+ * Her house: the one nearest to the player's whose front faces the viewer (south), so the skylight in its front roof
+ * can be seen; the nearest of all (without a skylight) if there is none.
  */
-function neighbourDoor(town: Town): Cell {
+function neighbourHome(town: Town): { door: Cell; house: House | null } {
   const home = town.home.door;
   const doors = town.layout.doors.filter((d) => town.walkable(d.x + 0.5, d.y + 0.5) && town.path(town.index(d), town.index(home)) !== null);
-  if (doors.length === 0) return home;
-  const facesSouth = (d: Cell): boolean => d.y > 0 && town.layout.cells[town.index({ x: d.x, y: d.y - 1 })] === VillageCell.Building;
   const distance = (d: Cell): number => Math.hypot(d.x - home.x, d.y - home.y);
-  const nearest = (list: Cell[]): Cell => list.reduce((a, b) => (distance(b) < distance(a) ? b : a));
-  const south = doors.filter(facesSouth);
-  return nearest(south.length > 0 ? south : doors);
+  let best: { door: Cell; house: House | null } = { door: doors[0] ?? home, house: null };
+  for (const door of doors) {
+    if (best.house && distance(door) >= distance(best.door)) continue;
+    const house = houseBehind(town, door);
+    if (house || (!best.house && distance(door) < distance(best.door))) best = { door, house };
+  }
+  return best;
+}
+
+/** The south-facing house whose front door opens onto `door`, if that is what is there. */
+function houseBehind(town: Town, door: Cell): House | null {
+  const { layout } = town;
+  if (door.y === 0 || layout.cells[town.index({ x: door.x, y: door.y - 1 })] !== VillageCell.Building) return null;
+  // The house's sprite stands on a footprint cell of the row behind the door, its anchor on the door's front line.
+  for (let dx = -3; dx <= 3; dx++) {
+    const o = layout.objects.get(town.index({ x: door.x + dx, y: door.y - 1 }));
+    if (!o || !SOUTH_FACING_HOUSE.test(OBJECT_SPRITES[o.kind])) continue;
+    const x = door.x + dx + 0.5 + o.x;
+    const y = door.y - 1 + 0.5 + o.y;
+    if (Math.abs(y - door.y) < 0.01) return { sprite: OBJECT_SPRITES[o.kind], x, y };
+  }
+  return null;
 }

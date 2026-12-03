@@ -19,8 +19,6 @@ const LAMP = objectKind('lamp');
 const PAINT_LETTERS = 8;
 /** Mum painting her roof: seconds from when she sets out, and how high (art pixels) she stands on the roof. */
 const MUM = { climbFrom: 2, paintFrom: 6, paintUntil: 14, walkIn: 17.5, done: 19.5, roofLift: 30 } as const;
-/** Art pixels above the ground of the lit window in the neighbour's front wall: a ground-floor window's middle. */
-const NEIGHBOUR_WINDOW_LIFT = 11;
 /** How one stored ingredient looks. */
 const LOOK: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket', cup: 'cup' };
 
@@ -174,18 +172,24 @@ export class GameView {
 
   /**
    * The girl next door: her lamp while she is up, tiptoeing to the stand and back (bobbing on her toes), shaking salt
-   * over the cups, her footprints, and a giggle from her window when someone drinks one.
+   * over the cups, her footprints, and her looking out of the skylight, giggling, when someone drinks one.
    */
   private neighbourActors(sim: Lemonade, time: number, put: (name: string, x: number, y: number, lift?: number, extra?: Partial<Actor>) => void): void {
     const { town, neighbour: n } = sim;
     const wx = (x: number): number => town.worldX(x);
     const wy = (y: number): number => town.worldY(y);
     for (const f of n.footprints) put(f.left ? 'footprint_l' : 'footprint_r', wx(f.x), wy(f.y), 0, { bias: -4 });
-    if (n.up) {
-      put('window_light', wx(n.window.x), wy(n.window.y), NEIGHBOUR_WINDOW_LIFT, { overlay: true });
-      put('glow', wx(n.window.x - 1), wy(n.window.y + 0.6), 0, { overlay: true });
+    if (n.house) {
+      const peeking = n.giggle > 0 && !n.outside;
+      const name = `skylight_${n.house.sprite}${peeking ? '_peek' : n.up ? '_lit' : ''}`;
+      // Lamplight is not darkened by the night: drawn over everything, as the street lamps' glow is.
+      put(name, wx(n.house.x), wy(n.house.y), 0, { bias: 1, overlay: n.up });
+      if (peeking && time % 1.2 < 0.8) {
+        // Over the top of the skylight sprite.
+        const f = this.assets.sprite(name);
+        put('bubble_giggle', wx(n.house.x), wy(n.house.y), f.ay + 2, { shift: f.w / 2 - f.ax, overlay: true });
+      }
     }
-    if (n.giggle > 0 && !n.outside && time % 1.2 < 0.8) put('bubble_giggle', wx(n.window.x), wy(n.window.y), NEIGHBOUR_WINDOW_LIFT + 10, { overlay: true });
     if (!n.outside) return;
 
     if (n.prank === 'salting') {
