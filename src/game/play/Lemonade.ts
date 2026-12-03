@@ -3,7 +3,7 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, CUP_SCORE, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, LIKING, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
   NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, PREFERENCE, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP,
-  LEMON_SELL_PRICE, THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH, YARD_WELL,
+  FIRST_LEMONS, LEMON_SELL_PRICE, THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH, YARD_WELL,
 } from './balance';
 import { type Ledger, newLedger } from './Ledger';
 import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
@@ -223,7 +223,7 @@ export class Lemonade {
       market: layout.market ? near(layout.market) : -1,
     };
     this.trees.push(this.newTree(home.tree, this.spots.tree0, 0));
-    this.trees[0].ripe = TREE_CAPACITY;
+    this.trees[0].ripe = FIRST_LEMONS;
     this.well = { cell: wellCell, spot: this.spots.well, water: WELL.capacity, capacity: WELL.capacity, refillMinutes: WELL.refillMinutes, timer: 0 };
     this.yardWell = { cell: home.well, spot: this.spots.yardWell, water: YARD_WELL.capacity, capacity: YARD_WELL.capacity, refillMinutes: YARD_WELL.refillMinutes, timer: 0 };
     this.market = layout.market ? { ...MARKET.stock } : null;
@@ -682,12 +682,13 @@ export class Lemonade {
     this.messages.push(text);
   }
 
-  /** Bedtime: wages are paid and the books of the day are closed. */
+  /** Bedtime: wages are paid, the books of the day are closed, and a complete chapter makes way for the next. */
   private endWorkday(): void {
     this.payWages();
     this.history.push(this.today);
     this.summary = this.today;
     this.today = newLedger(this.day + 1);
+    this.objectives.startNextChapter(this);
     // The girl next door comes with chapter 2, the one that brings recipes.
     this.neighbour.planNight(this.rng, this.objectives.isAvailable('recipe'));
   }

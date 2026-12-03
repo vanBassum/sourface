@@ -49,7 +49,21 @@ export class Objectives {
       this.done.add(index);
       this.events.push({ kind: 'objective', index });
     });
-    if (this.done.size < chapter.objectives.length) return;
+  }
+
+  /** Every objective of the current chapter is reached: the next chapter starts at bedtime. */
+  get complete(): boolean {
+    const chapter = this.current;
+    return !!chapter && chapter.objectives.length > 0 && this.done.size >= chapter.objectives.length;
+  }
+
+  /**
+   * Bedtime: a complete chapter makes way for the next. Not the moment its last objective is reached: a new chapter
+   * changes what the player can do, which is easier to take in between days than halfway through one.
+   */
+  startNextChapter(sim: Lemonade): void {
+    const chapter = this.current;
+    if (!chapter || !this.complete) return;
     this.events.push({ kind: 'chapter', chapter: this.chapter, title: chapter.title, items: this.next?.items ?? [] });
     this.chapter++;
     this.done.clear();

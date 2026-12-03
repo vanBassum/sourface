@@ -23,6 +23,11 @@ export const MAX_VILLAGERS = 60;
 
 // --- sources: nothing is unlimited ---
 export const TREE_CAPACITY = 6;
+/**
+ * Lemons on the tree when the game begins: all summer's, more than it ever grows back, so the first day goes on selling
+ * instead of waiting for lemons. Only the first day: from then on the tree holds the stand back as it should.
+ */
+export const FIRST_LEMONS = 12;
 /** Minutes of daylight per lemon: a tree gives about five a day, so lemons are what holds the first chapters back. */
 export const LEMON_MINUTES = 150;
 /** Minutes before a planted tree bears fruit. */

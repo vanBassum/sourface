@@ -82,7 +82,7 @@ export class ObjectivesPanel {
     const rewards = goals.next?.items ?? [];
     if (rewards.length === 0) return `${head}<ul class="lg-list">${items}</ul>`;
     const first = UNLOCKABLES[rewards[0]];
-    const unlock = `<div class="lg-unlock" title="${first.text}"><span class="lg-tile">${ICON_HTML[first.icon]}</span><div><small>Next unlock</small><b>${names(rewards)}</b></div>${ICON_HTML.lock}</div>`;
+    const unlock = `<div class="lg-unlock" title="${first.text}"><span class="lg-tile">${ICON_HTML[first.icon]}</span><div><small>${goals.complete ? 'Unlocked tonight' : 'Next unlock'}</small><b>${names(rewards)}</b></div>${ICON_HTML.lock}</div>`;
     return `${head}<ul class="lg-list">${items}</ul>${unlock}`;
   }
 

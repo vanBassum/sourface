@@ -2,7 +2,7 @@
 # The game reads this file (through progression.ts); the Develop menu in the game draws it, a row per chapter.
 #
 # Each chapter is a row: its `items` can be bought or used from the moment the player reaches that chapter.
-# Finishing a chapter's objectives moves the player to the next chapter. Only the last chapter may have no
+# Finishing a chapter's objectives moves the player to the next chapter, at bedtime of that day. Only the last chapter may have no
 # objectives yet: the player then stays there.
 #
 # A chapter brings one new thing to do, with its menu (a feature); upgrades only grow what the player has, or teach
@@ -36,8 +36,9 @@ chapters:
     # No objective asks for profit (money is for investing), and none for a total that comes by just waiting:
     # each chapter asks for a better day than before, so the player runs into what limits them.
     # A one-day tutorial with nothing to develop (the Develop menu stays hidden): the one tree holds the stand back,
-    # about 15 cups a day with the watery first recipe. The first day, the tree full of lemons, 21-27 are sold and chapter
-    # 2 comes around noon (in a village where few pass the stand, a day or two later). Measured: reports/chapters.txt.
+    # about 15 cups a day with the watery first recipe. The first day the tree is heavy with all summer's lemons
+    # (FIRST_LEMONS), so the stand keeps selling instead of waiting for them: 23-36 are sold, and chapter 2 starts that
+    # night. Measured: reports/chapters.txt.
     objectives:
       - text: Collect your first ingredients
         metric: collected

@@ -8,110 +8,110 @@ CHAPTER 1: THE LEMONADE STAND (target 10 cups)
 the first recipe, taste does not count; mum's sugar is free. The game asks: Collect your first ingredients; Produce your first lemonade; Make your first sale; Sell 15 cups in a single day.
 
 set-up            cups of target  best   profit   wanted  unmet sold out too dear left line line full
-nothing           16.1      161%    24    $8.03     87.4    82%     60.5      5.8       4.4       0.6
+nothing           16.4      164%    31    $8.20     85.8    81%     58.1      6.3       4.4       0.6
 
 set-up        jug: brews  enough shelf full no ingr. no hands  limit           Sam: walk  fetch  brew  sell  wait  helpers busy
-nothing              10%      0%        12%      78%       0%  no ingredients        29%     8%   10%    7%   46%             -
+nothing              10%      0%        13%      76%       1%  no ingredients        30%     8%   10%    7%   44%             -
 
 
 CHAPTER 2: FINDING YOUR FLAVOR (target 20 cups)
 best recipe, taste counts; mum's sugar is free. The game asks: Make or adjust a recipe; Sell 50 cups.
 
 set-up            cups of target  best   profit   wanted  unmet sold out too dear left line line full
-nothing           12.3       61%    21    $8.51     92.0    87%     71.4      3.4       3.2       1.7
-+ tree            23.6      118%    42   $16.57     91.2    74%     54.0      4.0       5.7       3.9
+nothing           13.0       65%    29    $9.07     90.5    86%     68.7      3.3       3.7       1.8
++ tree            24.3      121%    42   $17.06     91.0    73%     51.8      4.4       5.9       4.6
 
 set-up        jug: brews  enough shelf full no ingr. no hands  limit           Sam: walk  fetch  brew  sell  wait  helpers busy
-nothing               8%      0%        28%      64%       0%  no ingredients        24%     6%    8%    5%   57%             -
-+ tree               15%      0%        48%      37%       0%  shelf full            46%    11%   15%    9%   19%             -
+nothing               8%      0%        30%      62%       0%  no ingredients        25%     6%    8%    5%   56%             -
++ tree               15%      0%        50%      35%       0%  shelf full            47%    11%   15%    9%   18%             -
 
 new upgrade     Δ cups Δ profit    price  pays back  within 3-10 days?
-tree             +11.3   +$8.07   $20.00     3 days  yes
+tree             +11.3   +$7.99   $20.00     3 days  yes
 
 
 CHAPTER 3: SMALL BUSINESS (target 40 cups)
 best recipe, taste counts; sugar is bought. The game asks: Buy your first ingredients; Sell 120 cups.
 
 set-up            cups of target  best   profit   wanted  unmet sold out too dear left line line full
-nothing           12.6       31%    22    $7.33     90.7    86%     68.2      4.0       3.5       2.4
-arrives           22.4       56%    40   $13.19     87.4    74%     45.9      6.4       7.4       5.4
-+ lemons          32.4       81%    48   $18.13     89.4    64%     32.0      6.5       8.1      10.5
-+ shelf           32.0       80%    56   $18.16     87.2    63%     24.6      6.3       8.9      15.4
-+ jug             36.4       91%    64   $22.06     88.2    59%     23.4      3.7       8.4      16.4
-+ crate           42.5      106%    67   $25.06     86.7    51%      9.9      4.1       9.7      20.5
+nothing           13.2       33%    29    $7.70     91.7    86%     67.9      4.1       4.0       2.5
+arrives           23.8       60%    45   $14.10     91.1    74%     47.4      5.9       7.6       6.4
++ lemons          32.4       81%    49   $18.21     89.6    64%     31.3      7.4       8.0      10.5
++ shelf           31.9       80%    54   $18.28     87.2    63%     25.7      5.8       9.6      14.2
++ jug             35.9       90%    63   $21.60     88.3    59%     23.5      4.4       9.0      15.5
++ crate           43.3      108%    70   $25.40     86.1    50%      9.1      3.1       9.4      21.2
 
 set-up        jug: brews  enough shelf full no ingr. no hands  limit           Sam: walk  fetch  brew  sell  wait  helpers busy
-nothing               8%      0%        30%      61%       0%  no ingredients        30%     8%    8%    5%   49%             -
-arrives              15%      4%        52%      28%       0%  shelf full            52%    13%   15%    9%   12%             -
-+ lemons             21%      8%        63%       7%       2%  shelf full            44%    12%   21%   13%   11%             -
-+ shelf              19%      2%        13%      64%       2%  no ingredients        51%    13%   19%   12%    3%             -
-+ jug                 8%      1%        17%      73%       0%  no ingredients        59%    14%    8%   14%    4%             -
-+ crate              11%      1%        42%      44%       2%  no ingredients        54%    15%   11%   16%    3%             -
+nothing               9%      1%        31%      59%       0%  no ingredients        31%     8%    9%    5%   47%             -
+arrives              15%      3%        53%      29%       1%  shelf full            52%    13%   15%    9%   11%             -
++ lemons             21%      7%        65%       6%       2%  shelf full            44%    12%   21%   13%   11%             -
++ shelf              18%      3%        14%      62%       2%  no ingredients        51%    13%   18%   12%    5%             -
++ jug                 8%      1%        20%      70%       0%  no ingredients        58%    14%    8%   14%    5%             -
++ crate              11%      1%        39%      48%       2%  no ingredients        53%    15%   11%   16%    4%             -
 
 new upgrade     Δ cups Δ profit    price  pays back  within 3-10 days?
-lemons           +10.0   +$4.94   $35.00     8 days  yes
-shelf             -0.4   +$0.03   $10.00   346 days  no
-jug               +4.4   +$3.90   $30.00     8 days  yes
-crate             +6.2   +$3.00   $20.00     7 days  yes
+lemons            +8.6   +$4.10   $35.00     9 days  yes
+shelf             -0.5   +$0.07   $10.00   138 days  no
+jug               +4.1   +$3.32   $30.00    10 days  yes
+crate             +7.3   +$3.81   $20.00     6 days  yes
 
 
 CHAPTER 4: GROWING BUSINESS (target 80 cups)
 best recipe, taste counts; sugar is bought. The game asks: Sell 60 cups in a single day.
 
 set-up            cups of target  best   profit   wanted  unmet sold out too dear left line line full
-nothing           12.6       16%    22    $7.33     90.7    86%     68.2      4.0       3.5       2.4
-arrives           42.5       53%    67   $25.06     86.7    51%      9.9      4.1       9.7      20.5
-+ stand           43.4       54%    77   $25.41    120.4    64%     21.1      8.1      11.2      36.6
-+ sign            46.1       58%    77   $27.21    130.6    65%     21.9      7.1      12.0      43.4
-+ well            49.9       62%    77   $29.38    134.9    63%     25.2      5.5       9.7      44.6
-arrives + 1       66.3       83%   100   $29.64     84.2    21%      2.1      1.1       2.5      12.1
-all + 1           76.6       96%   117   $35.97    124.9    39%     10.6      1.2       3.1      33.4
-arrives + 2       73.2       91%   109   $28.54     83.7    13%      4.5      1.0       0.2       4.8
-all + 2           84.5      106%   117   $34.90    119.9    29%     23.4      0.5       1.5       9.9
-arrives + 3       73.6       92%   108   $20.86     84.3    13%      4.5      0.9       0.3       5.0
-all + 3           88.0      110%   125   $29.69    118.5    26%     20.0      0.7       1.0       8.8
-all + 1 new       73.7       92%   105   $34.63    124.1    41%     10.4      1.2       3.5      35.3
-all + 1 some      74.7       93%   104   $34.64    125.5    40%     11.8      0.9       3.8      34.4
-all+0 70c         50.7       63%    72   $45.50    133.8    62%     16.4     18.1       7.8      40.8
-all+1 70c         75.0       94%   110   $57.80    124.6    40%     10.6      8.5       2.1      28.4
-all+2 70c         83.0      104%   117   $59.88    120.1    31%     19.6      7.0       1.2       9.3
+nothing           13.2       17%    29    $7.70     91.7    86%     67.9      4.1       4.0       2.5
+arrives           43.3       54%    70   $25.40     86.1    50%      9.1      3.1       9.4      21.2
++ stand           43.5       54%    83   $25.68    122.6    65%     18.5      9.8      11.2      39.6
++ sign            45.0       56%    78   $26.45    130.6    66%     19.3      9.6      12.0      44.6
++ well            51.3       64%    80   $30.36    137.5    63%     24.1      4.0       9.4      48.7
+arrives + 1       64.3       80%    95   $28.28     84.6    24%      2.4      1.0       2.5      14.3
+all + 1           76.0       95%   112   $35.42    123.2    38%     12.1      0.9       3.3      31.0
+arrives + 2       73.0       91%   107   $28.42     85.1    14%      5.3      1.1       0.4       5.4
+all + 2           84.4      106%   117   $34.88    118.6    29%     22.6      0.7       1.5       9.4
+arrives + 3       73.6       92%   112   $20.71     83.9    12%      3.7      1.3       0.3       5.1
+all + 3           87.6      110%   125   $29.21    117.4    25%     19.4      0.5       1.0       8.9
+all + 1 new       74.5       93%   111   $35.32    124.7    40%     11.9      0.8       4.1      33.4
+all + 1 some      73.6       92%   102   $34.13    126.0    42%     10.7      1.4       3.9      36.4
+all+0 70c         48.6       61%    69   $43.35    134.0    64%     24.5     16.3       8.1      36.5
+all+1 70c         75.3       94%   109   $58.03    124.4    39%     12.1      6.4       2.6      28.0
+all+2 70c         83.9      105%   114   $60.68    120.0    30%     19.4      6.1       1.1       9.5
 
 set-up        jug: brews  enough shelf full no ingr. no hands  limit           Sam: walk  fetch  brew  sell  wait  helpers busy
-nothing               8%      0%        30%      61%       0%  no ingredients        30%     8%    8%    5%   49%             -
-arrives              11%      1%        42%      44%       2%  no ingredients        54%    15%   11%   16%    3%             -
-+ stand              11%      1%        35%      51%       2%  no ingredients        55%    15%   11%   15%    2%             -
-+ sign               11%      1%        31%      56%       2%  no ingredients        56%    15%   11%   16%    1%             -
-+ well               11%      0%        26%      61%       2%  no ingredients        53%    17%   11%   17%    0%             -
-arrives + 1          17%      2%        68%      11%       2%  shelf full            48%    13%    9%   16%   14%           80%
-all + 1              18%      2%        60%      18%       2%  shelf full            49%    15%   10%   16%    9%           88%
-arrives + 2          17%      1%        61%      16%       5%  shelf full            55%    16%    9%    7%   12%           54%
-all + 2              19%      1%        38%      39%       3%  no ingredients        59%    17%    9%    7%    7%           61%
-arrives + 3          19%      2%        63%      13%       3%  shelf full            45%    12%    7%   14%   22%           48%
-all + 3              22%      1%        50%      24%       3%  shelf full            46%    13%    6%   13%   22%           54%
-all + 1 new          19%      1%        56%      21%       2%  shelf full            51%    16%    9%   16%    8%           90%
-all + 1 some         19%      2%        54%      23%       2%  shelf full            51%    16%    9%   16%    7%           90%
-all+0 70c            12%      1%        36%      50%       2%  no ingredients        51%    16%   12%   17%    1%             -
-all+1 70c            18%      2%        59%      19%       2%  shelf full            49%    15%   10%   16%    9%           87%
-all+2 70c            19%      1%        46%      30%       3%  shelf full            55%    17%    9%    8%    9%           59%
+nothing               9%      1%        31%      59%       0%  no ingredients        31%     8%    9%    5%   47%             -
+arrives              11%      1%        39%      48%       2%  no ingredients        53%    15%   11%   16%    4%             -
++ stand              11%      1%        39%      47%       2%  no ingredients        55%    15%   11%   15%    2%             -
++ sign               11%      0%        29%      58%       2%  no ingredients        56%    15%   11%   16%    1%             -
++ well               12%      0%        22%      64%       2%  no ingredients        52%    16%   12%   17%    0%             -
+arrives + 1          17%      2%        69%       9%       2%  shelf full            47%    14%    9%   15%   15%           79%
+all + 1              18%      1%        57%      20%       3%  shelf full            50%    15%    9%   16%    9%           88%
+arrives + 2          18%      1%        60%      17%       4%  shelf full            55%    16%    9%    7%   12%           54%
+all + 2              19%      1%        41%      35%       4%  shelf full            57%    17%    9%    8%    9%           60%
+arrives + 3          19%      2%        63%      13%       3%  shelf full            46%    12%    7%   13%   22%           48%
+all + 3              22%      1%        50%      24%       3%  shelf full            47%    13%    7%   13%   20%           56%
+all + 1 new          20%      1%        53%      23%       2%  shelf full            50%    16%   10%   16%    7%           90%
+all + 1 some         19%      1%        55%      23%       2%  shelf full            50%    16%   10%   15%    7%           91%
+all+0 70c            12%      1%        29%      56%       2%  no ingredients        52%    16%   12%   17%    1%             -
+all+1 70c            18%      1%        60%      18%       2%  shelf full            49%    15%   10%   16%   10%           87%
+all+2 70c            19%      1%        44%      32%       4%  shelf full            57%    17%    9%    7%    8%           60%
 
 new upgrade     Δ cups Δ profit    price  pays back  within 3-10 days?
-stand             +0.9   +$0.35   $35.00   100 days  no
-sign              +2.7   +$1.80   $15.00     9 days  yes
-well              +3.8   +$2.17   $25.00    12 days  no
+stand             +0.3   +$0.28   $35.00   128 days  no
+sign              +1.5   +$0.77   $15.00    20 days  no
+well              +6.2   +$3.91   $25.00     7 days  yes
 
 staff           Δ cups Δ profit    wages  against the same upgrades without helpers ("new": a beginner, "some": some experience, else the most experienced)
-arrives + 1      +23.8   +$4.58    $9.86
-all + 1          +26.7   +$6.58    $9.96
-arrives + 2      +30.6   +$3.48   $17.37
-all + 2          +34.6   +$5.51   $17.57
-arrives + 3      +31.1   -$4.20   $24.20
-all + 3          +38.2   +$0.31   $24.59
-all + 1 new      +23.8   +$5.25    $8.21
-all + 1 some     +24.8   +$5.26    $9.00
-all+1 70c        +24.3  +$12.30    $9.94
-all+2 70c        +32.3  +$14.38   $17.47
+arrives + 1      +21.1   +$2.88    $9.83
+all + 1          +24.7   +$5.07    $9.97
+arrives + 2      +29.8   +$3.02   $17.38
+all + 2          +33.2   +$4.52   $17.55
+arrives + 3      +30.3   -$4.69   $24.23
+all + 3          +36.3   -$1.15   $24.64
+all + 1 new      +23.2   +$4.97    $8.20
+all + 1 some     +22.4   +$3.78    $8.99
+all+1 70c        +26.7  +$14.68    $9.90
+all+2 70c        +35.3  +$17.33   $17.51
 
 upgrades        Δ cups Δ profit    price  pays back  the chapter's upgrades together, against "arrives" with as many helpers
-all + 1          +10.3   +$6.32   $75.00    12 days
-all + 2          +11.3   +$6.36   $75.00    12 days
-all + 3          +14.4   +$8.82   $75.00     9 days
+all + 1          +11.6   +$7.14   $75.00    11 days
+all + 2          +11.4   +$6.45   $75.00    12 days
+all + 3          +14.0   +$8.50   $75.00     9 days
