@@ -8,7 +8,10 @@
  * that suits the village best and the starting price. Money does not limit anything (the business starts rich) and
  * upgrades are free, so the numbers show what a set-up does; profit is the day's books (revenue and tips minus
  * ingredients and wages), and "pays back" is the upgrade's price over the extra profit it brings a day.
+ * The report goes to the terminal and to reports/balance.txt (balance-no-neighbour.txt with --no-neighbour), kept in
+ * git so a change in balance shows as a change in the file.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { generateWorld } from '@game/world/gen/generateWorld';
 import { LocalTerrain } from '@game/world/local/LocalTerrain';
 import { LOCAL_SCALE } from '@game/world/local/scale';
@@ -111,6 +114,13 @@ function run(setUp: SetUp): Result {
 
 // --- the report ---
 
+const lines: string[] = [];
+/** A line of the report. */
+function say(text: string): void {
+  console.log(text);
+  lines.push(...text.split('\n'));
+}
+
 const cell = (text: string, width = 9): string => text.padStart(width);
 const cups = (n: number): string => n.toFixed(1);
 const dollars = (cents: number): string => `${cents < 0 ? '-' : ''}$${(Math.abs(cents) / 100).toFixed(2)}`;
@@ -118,26 +128,26 @@ const signed = (n: number, f: (n: number) => string): string => (n >= 0 ? '+' : 
 
 const t0 = performance.now();
 const none = run({ build: [], helpers: 0 });
-console.log(`${games.length} villages, days 2-${DAYS}${NO_NEIGHBOUR ? ", no girl next door" : ""}, chapter "${CHAPTERS[CHAPTER].title}", best recipe, price 50c. Per day.\n`);
-console.log(`Without upgrades or helpers: ${cups(none.cups)} cups, ${dollars(none.profit)} profit.\n`);
+say(`${games.length} villages, days 2-${DAYS}${NO_NEIGHBOUR ? ", no girl next door" : ""}, chapter "${CHAPTERS[CHAPTER].title}", best recipe, price 50c. Per day.\n`);
+say(`Without upgrades or helpers: ${cups(none.cups)} cups, ${dollars(none.profit)} profit.\n`);
 
-console.log('EACH UPGRADE ALONE');
-console.log(`${'upgrade'.padEnd(10)}${cell('cups')}${cell('Δ cups')}${cell('profit')}${cell('Δ profit')}${cell('price')}${cell('pays back', 11)}`);
+say('EACH UPGRADE ALONE');
+say(`${'upgrade'.padEnd(10)}${cell('cups')}${cell('Δ cups')}${cell('profit')}${cell('Δ profit')}${cell('price')}${cell('pays back', 11)}`);
 const alone = new Map<UpgradeId, Result>();
 for (const id of UPGRADE_LIST) {
   const r = run({ build: [id], helpers: 0 });
   alone.set(id, r);
   const extra = r.profit - none.profit;
   const payback = extra > 0 ? `${Math.ceil(UPGRADES[id].cost / extra)} days` : 'never';
-  console.log(`${SHORT[id].padEnd(10)}${cell(cups(r.cups))}${cell(signed(r.cups - none.cups, cups))}${cell(dollars(r.profit))}${cell(signed(extra, dollars))}${cell(dollars(UPGRADES[id].cost))}${cell(payback, 11)}`);
+  say(`${SHORT[id].padEnd(10)}${cell(cups(r.cups))}${cell(signed(r.cups - none.cups, cups))}${cell(dollars(r.profit))}${cell(signed(extra, dollars))}${cell(dollars(UPGRADES[id].cost))}${cell(payback, 11)}`);
 }
 
 /** A matrix over the upgrades: the cell of two upgrades from `pair`, the diagonal from `single`. */
 function matrix(title: string, single: (id: UpgradeId) => string, pair: (a: UpgradeId, b: UpgradeId) => string): void {
-  console.log(`\n${title}`);
-  console.log(''.padEnd(10) + UPGRADE_LIST.map((id) => cell(SHORT[id])).join(''));
+  say(`\n${title}`);
+  say(''.padEnd(10) + UPGRADE_LIST.map((id) => cell(SHORT[id])).join(''));
   for (const a of UPGRADE_LIST) {
-    console.log(SHORT[a].padEnd(10) + UPGRADE_LIST.map((b) => cell(a === b ? single(a) : pair(a, b))).join(''));
+    say(SHORT[a].padEnd(10) + UPGRADE_LIST.map((b) => cell(a === b ? single(a) : pair(a, b))).join(''));
   }
 }
 const both = (a: UpgradeId, b: UpgradeId): Result => run({ build: [a, b], helpers: 0 });
@@ -153,12 +163,17 @@ matrix(
   (a, b) => signed(together(a, b, (r) => r.cups), cups),
 );
 
-console.log('\nHELPERS');
-console.log(`${'helpers'.padEnd(10)}${cell('no upgrades', 24)}${cell('all upgrades', 24)}`);
-console.log(`${''.padEnd(10)}${cell('cups')}${cell('profit', 15)}${cell('cups')}${cell('profit', 15)}`);
+say('\nHELPERS');
+say(`${'helpers'.padEnd(10)}${cell('no upgrades', 24)}${cell('all upgrades', 24)}`);
+say(`${''.padEnd(10)}${cell('cups')}${cell('profit', 15)}${cell('cups')}${cell('profit', 15)}`);
 for (let helpers = 0; helpers <= 3; helpers++) {
   const bare = run({ build: [], helpers });
   const full = run({ build: UPGRADE_LIST, helpers });
-  console.log(`${String(helpers).padEnd(10)}${cell(cups(bare.cups))}${cell(dollars(bare.profit), 15)}${cell(cups(full.cups))}${cell(dollars(full.profit), 15)}`);
+  say(`${String(helpers).padEnd(10)}${cell(cups(bare.cups))}${cell(dollars(bare.profit), 15)}${cell(cups(full.cups))}${cell(dollars(full.profit), 15)}`);
 }
-console.log(`\n${cache.size} set-ups in ${((performance.now() - t0) / 1000).toFixed(0)}s.`);
+
+const file = new URL(`../reports/balance${NO_NEIGHBOUR ? '-no-neighbour' : ''}.txt`, import.meta.url);
+mkdirSync(new URL('../reports/', import.meta.url), { recursive: true });
+writeFileSync(file, `${lines.join('\n')}\n`);
+// Not in the file: it would change on every run.
+console.log(`\n${cache.size} set-ups in ${((performance.now() - t0) / 1000).toFixed(0)}s, written to ${file.pathname}`);
