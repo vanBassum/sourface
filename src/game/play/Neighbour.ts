@@ -2,6 +2,7 @@ import type { Rng } from '@engine';
 import { NEIGHBOUR } from './balance';
 import type { Store } from './Storage';
 import type { Town } from './Town';
+import { type Walker, stepTowards } from './walking';
 import { type Cell, VillageCell } from '../world/local/village';
 import { OBJECT_SPRITES } from '../world/local/vegetation';
 
@@ -44,7 +45,7 @@ export interface NeighbourSave {
  * The girl next door: from chapter 2 on she now and then gets up at night, tiptoes to the stand and salts the cups
  * left on it. She leaves footprints that stay until the next evening, and giggles at home whenever someone drinks one.
  */
-export class Neighbour {
+export class Neighbour implements Walker {
   /** Cell in front of her front door. */
   readonly door: number;
   /** Her house, with her room behind the skylight in its roof; null if no house faces the right way for one. */
@@ -160,18 +161,14 @@ export class Neighbour {
     let distance = dt * NEIGHBOUR.speed;
     while (distance > 0 && this.step < this.path.length) {
       const c = this.path[this.step];
-      const dx = town.cellX(c) + 0.5 - this.x;
-      const dy = town.cellY(c) + 0.5 - this.y;
+      const toX = town.cellX(c) + 0.5;
+      const toY = town.cellY(c) + 0.5;
+      const dx = toX - this.x;
+      const dy = toY - this.y;
       const d = Math.hypot(dx, dy);
-      const moved = Math.min(d, distance);
-      if (d > 0) {
-        this.x += (dx / d) * moved;
-        this.y += (dy / d) * moved;
-        this.stride += moved;
-        this.leavePrint(dx / d, dy / d);
-      }
-      distance -= moved;
-      if (moved === d) this.step++;
+      distance = stepTowards(this, toX, toY, distance);
+      if (d > 0) this.leavePrint(dx / d, dy / d);
+      if (this.x === toX && this.y === toY) this.step++;
     }
     return this.step >= this.path.length;
   }
