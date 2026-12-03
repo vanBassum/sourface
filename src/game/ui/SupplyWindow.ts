@@ -46,7 +46,8 @@ export class SupplyWindow {
   /** A button of this window; returns false if it was not one. */
   act(sim: Lemonade, name: string, arg: string, n: number): boolean {
     if (name !== 'goal') return false;
-    sim.changeGoal(arg as Bought, n);
+    const item = BOUGHT.find((b) => b === arg);
+    if (item) sim.changeGoal(item, n);
     return true;
   }
 

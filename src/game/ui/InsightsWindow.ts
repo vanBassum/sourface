@@ -72,7 +72,7 @@ export class InsightsWindow {
 
   /** A button of this window (`i-tab:...`, `i-day:...`); returns false if it was not one. */
   act(name: string, arg: string): boolean {
-    if (name === 'i-tab') this.tab = arg as InsightTab;
+    if (name === 'i-tab') this.tab = TABS.find(([id]) => id === arg)?.[0] ?? this.tab;
     else if (name === 'i-day') this.day = Number(arg);
     else return false;
     return true;

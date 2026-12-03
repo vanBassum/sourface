@@ -139,9 +139,11 @@ export class RecipeWorkshop {
     const named = sim.recipes[this.selected];
     switch (name) {
       case 'w-more':
-      case 'w-less':
-        this.change(sim, arg as Item, name === 'w-more' ? 1 : -1);
+      case 'w-less': {
+        const item = ITEMS.find((it) => it === arg);
+        if (item) this.change(sim, item, name === 'w-more' ? 1 : -1);
         return true;
+      }
       case 'w-select':
         this.selected = i;
         this.draft = null;

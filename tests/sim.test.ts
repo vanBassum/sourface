@@ -28,7 +28,8 @@ function fullGame(make: () => Lemonade): Lemonade {
   const sim = make();
   sim.money = 100_000;
   sim.jumpToChapter(chapterOf('people'));
-  for (const id of ['jug', 'shelf', 'shed', 'tree', 'stand', 'lemonBuying'] as UpgradeId[]) sim.buildFree(id);
+  const upgrades: UpgradeId[] = ['jug', 'shelf', 'shed', 'tree', 'stand', 'lemonBuying'];
+  for (const id of upgrades) sim.buildFree(id);
   sim.hire(sim.candidates.length - 1);
   sim.hire(0);
   return sim;

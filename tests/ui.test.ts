@@ -20,7 +20,8 @@ test('every window draws itself for a game in full swing, with a button to close
   const sim = make();
   sim.money = 100_000;
   sim.jumpToChapter(chapterOf('people'));
-  for (const id of ['jug', 'shed', 'finances', 'marketResearch'] as UpgradeId[]) sim.buildFree(id);
+  const upgrades: UpgradeId[] = ['jug', 'shed', 'finances', 'marketResearch'];
+  for (const id of upgrades) sim.buildFree(id);
   sim.hire(0);
   while (sim.day < 2 || sim.minutes < 13 * 60) sim.update(0.5, 1);
 

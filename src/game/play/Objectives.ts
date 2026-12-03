@@ -11,8 +11,7 @@ export type ObjectiveEvent =
 export interface ObjectivesSave {
   chapter: number;
   done: number[];
-  /** Missing in games saved before it was kept. */
-  soldBeforeChapter?: number;
+  soldBeforeChapter: number;
 }
 
 /** The player's way through the chapters of progression.yaml. An objective stays done once reached. */
@@ -68,10 +67,9 @@ export class Objectives {
     return { chapter: this.chapter, done: [...this.done], soldBeforeChapter: this.soldBeforeChapter };
   }
 
-  /** `cupsSoldNow` starts the count of this chapter's cups for a game saved before that count was kept. */
-  load(data: ObjectivesSave, cupsSoldNow: number): void {
+  load(data: ObjectivesSave): void {
     this.chapter = data.chapter;
-    this.soldBeforeChapter = data.soldBeforeChapter ?? cupsSoldNow;
+    this.soldBeforeChapter = data.soldBeforeChapter;
     this.done.clear();
     // progression.yaml may have lost objectives since the game was saved: an old index must not count as reached.
     const count = this.current?.objectives.length ?? 0;

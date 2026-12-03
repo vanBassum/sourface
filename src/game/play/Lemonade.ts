@@ -3,14 +3,14 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, CUP_SCORE, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, LIKING, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
   NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, PREFERENCE, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP,
-  THIRST, TIP_STEP, TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH,
+  THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH,
 } from './balance';
 import { type Ledger, newLedger } from './Ledger';
 import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
 import { Neighbour, type NeighbourSave } from './Neighbour';
 import { Objectives, type ObjectivesSave } from './Objectives';
-import { UPGRADES, cupsSoldEver } from './progression';
+import { UPGRADES } from './progression';
 import { type Stat, minutesToGrow, skillFactor, startingStats, traitEffect, wageFor } from './Skills';
 import type { Town } from './Town';
 import { type Mood, type Villager, VillageLife } from './VillageLife';
@@ -58,7 +58,7 @@ export interface Spill {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -104,8 +104,7 @@ export interface GameSave {
   objectives: ObjectivesSave;
   heard: { n: number; sum: Taste; sumSq: Taste };
   workers: Worker[];
-  /** Missing in games saved before there was a choice of helpers. */
-  candidates?: Candidate[];
+  candidates: Candidate[];
   villagers: Villager[];
   /** Indices into `villagers`, first in line first. */
   queue: number[];
@@ -113,6 +112,7 @@ export interface GameSave {
   spills: Spill[];
   rng: number;
   wasOpen: boolean;
+  saltNoticedOn: number;
 }
 
 const STAT_NAME: Record<Stat, string> = { charisma: 'selling', strength: 'carrying', craft: 'brewing', stamina: 'keeping going' };
@@ -553,6 +553,7 @@ export class Lemonade {
       spills: this.spills,
       rng: this.rng.saveState(),
       wasOpen: this.wasOpen,
+      saltNoticedOn: this.saltNoticedOn,
     };
   }
 
@@ -567,7 +568,7 @@ export class Lemonade {
     this.openAt = data.openAt;
     this.closeAt = data.closeAt;
     Object.assign(this.built, data.built);
-    for (const id of Object.keys(this.built) as UpgradeId[]) if (this.built[id]) this.blockBuilt(id);
+    for (const id of UPGRADE_IDS) if (this.built[id]) this.blockBuilt(id);
     this.stand.load(data.stand.w, data.stand.h, data.stand.items);
     this.shed.load(data.shed.w, data.shed.h, data.shed.items);
     this.output.load(data.output.w, data.output.h, data.output.items);
@@ -578,19 +579,19 @@ export class Lemonade {
     this.today = data.today;
     this.history.splice(0, this.history.length, ...data.history);
     Object.assign(this.totals, data.totals);
-    this.objectives.load(data.objectives, cupsSoldEver(this));
+    this.objectives.load(data.objectives);
     this.heard.n = data.heard.n;
     Object.assign(this.heard.sum, data.heard.sum);
     Object.assign(this.heard.sumSq, data.heard.sumSq);
-    // Games saved before wages were hourly have no `onClock`, before stats no `stats`.
-    this.workers.splice(0, this.workers.length, ...data.workers.map((w) => ({ ...w, onClock: w.onClock ?? 0, stats: w.stats ?? startingStats(), rises: w.rises ?? [] })));
-    if (data.candidates) this.candidates = data.candidates;
+    this.workers.splice(0, this.workers.length, ...data.workers);
+    this.candidates = data.candidates;
     this.villagers.splice(0, this.villagers.length, ...data.villagers);
     this.queue.splice(0, this.queue.length, ...data.queue.map((i) => this.villagers[i]));
     this.neighbour.load(data.neighbour);
     this.spills.splice(0, this.spills.length, ...data.spills);
     this.rng.restoreState(data.rng);
     this.wasOpen = data.wasOpen;
+    this.saltNoticedOn = data.saltNoticedOn;
   }
 
   /** Where the kid stands for a place, as a cell index (for the renderer: where things happen). */
