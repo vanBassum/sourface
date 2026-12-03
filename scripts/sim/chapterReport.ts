@@ -1,8 +1,8 @@
 /**
  * How every chapter plays as the game is now: a baseline to balance from. Each chapter is played on its own, with
  * only what it and the chapters before it bring: without any upgrade, with every upgrade of the earlier chapters
- * ("arrives": a player who bought all there was), with each of the chapter's own upgrades on top of that, and with
- * all of them; where there is staff, with helpers too. Written to reports/chapters.txt.
+ * ("arrives": a player who bought all there was), then with the chapter's own upgrades added one by one; where there
+ * is staff, with helpers too. Written to reports/chapters.txt.
  */
 import { UPGRADE_IDS, type UpgradeId } from '@game/play/balance';
 import { CHAPTERS, UPGRADES, chapterOf, isUpgrade } from '@game/play/progression';
@@ -24,18 +24,33 @@ const HELPERS = [1, 2, 3];
 /** The upgrades chapter `chapter` (0-based) brings that change what the business can do. */
 const upgradesOf = (chapter: number): UpgradeId[] => CHAPTERS[chapter].items.filter(isUpgrade).filter((id) => !SHOWS_ONLY.includes(id));
 
+/** A row of a chapter's tables; `adds`: the upgrade it shows, bought on top of the set-up `over` (which holds what it requires). */
+interface Row {
+  name: string;
+  setUp: SetUp;
+  adds?: { id: UpgradeId; over: SetUp };
+}
+
 /** The set-ups of one chapter, named as its tables show them. */
-function rowsOf(chapter: number): { name: string; setUp: SetUp; adds?: UpgradeId }[] {
+function rowsOf(chapter: number): Row[] {
   const earlier = UPGRADE_IDS.filter((id) => chapterOf(id) < chapter && !SHOWS_ONLY.includes(id));
-  const own = upgradesOf(chapter);
   const at = (build: readonly UpgradeId[], helpers = 0): SetUp => ({ chapter, build, helpers });
-  const rows: { name: string; setUp: SetUp; adds?: UpgradeId }[] = [{ name: 'nothing', setUp: at([]) }];
+  const rows: Row[] = [{ name: 'nothing', setUp: at([]) }];
   if (earlier.length > 0) rows.push({ name: 'arrives', setUp: at(earlier) });
-  for (const id of own) rows.push({ name: `+ ${SHORT[id]}`, setUp: at([...earlier, id]), adds: id });
-  if (own.length > 1) rows.push({ name: 'all', setUp: at([...earlier, ...own]) });
+  // The chapter's own upgrades one after another, in the order progression.yaml lists them: each is bought on top of
+  // the ones before it (and what it requires), as a player who buys them in that order would.
+  let bought = earlier;
+  for (const id of upgradesOf(chapter)) {
+    const required = UPGRADES[id].requires;
+    const under = required && !bought.includes(required) ? [...bought, required] : bought;
+    bought = [...under, id];
+    rows.push({ name: `+ ${SHORT[id]}`, setUp: at(bought), adds: { id, over: at(under) } });
+  }
   if (chapter >= chapterOf('people')) {
-    if (earlier.length > 0) rows.push({ name: 'arrives + 1', setUp: at(earlier, 1) });
-    for (const helpers of HELPERS) rows.push({ name: `all + ${helpers}`, setUp: at([...earlier, ...own], helpers) });
+    for (const helpers of HELPERS) {
+      if (earlier.length > 0) rows.push({ name: `arrives + ${helpers}`, setUp: at(earlier, helpers) });
+      rows.push({ name: `all + ${helpers}`, setUp: at(bought, helpers) });
+    }
   }
   return rows;
 }
@@ -97,12 +112,13 @@ export function writeChapters(run: (setUp: SetUp) => Result, say: (text: string)
       );
     }
 
-    const base = run(rows.find((row) => row.name === 'arrives')?.setUp ?? rows[0].setUp);
     const added = rows.filter((row) => row.adds !== undefined);
     if (added.length > 0) {
       say(`\n${'new upgrade'.padEnd(13)}${cell('Δ cups')}${cell('Δ profit')}${cell('price')}${cell('pays back', 11)}  within ${PAYBACK_DAYS.from}-${PAYBACK_DAYS.to} days?`);
       for (const { adds, setUp } of added) {
-        const id = adds as UpgradeId;
+        if (!adds) continue;
+        const { id, over } = adds;
+        const base = run(over);
         const r = run(setUp);
         const extra = r.profit - base.profit;
         const days = extra > 0 ? Math.ceil(UPGRADES[id].cost / extra) : Infinity;
@@ -118,6 +134,19 @@ export function writeChapters(run: (setUp: SetUp) => Result, say: (text: string)
         const alone = run({ ...setUp, helpers: 0 });
         const r = run(setUp);
         say(`${name.padEnd(13)}${cell(signed(r.cups - alone.cups, cups))}${cell(signed(r.profit - alone.profit, dollars))}`);
+      }
+      // What the chapter's own upgrades are worth to a business with staff: some only pay off with more hands.
+      const price = added.reduce((sum, row) => sum + (row.adds ? UPGRADES[row.adds.id].cost : 0), 0);
+      const own = staffed.filter((row) => row.name.startsWith('all'));
+      if (added.length > 0 && own.length > 0) {
+        say(`\n${'upgrades'.padEnd(13)}${cell('Δ cups')}${cell('Δ profit')}${cell('price')}${cell('pays back', 11)}  the chapter's upgrades together, against "arrives" with as many helpers`);
+        for (const { name, setUp } of own) {
+          const without = run({ ...setUp, build: setUp.build.filter((id) => chapterOf(id) < chapter) });
+          const r = run(setUp);
+          const extra = r.profit - without.profit;
+          const days = extra > 0 ? Math.ceil(price / extra) : Infinity;
+          say(`${name.padEnd(13)}${cell(signed(r.cups - without.cups, cups))}${cell(signed(extra, dollars))}${cell(dollars(price))}${cell(Number.isFinite(days) ? `${days} days` : 'never', 11)}`);
+        }
       }
     }
   }

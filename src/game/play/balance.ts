@@ -18,32 +18,33 @@ export const SUN_DOWN = 20 * 60;
 /** Cells per game minute. */
 export const KID_SPEED = 1.6;
 export const VILLAGER_SPEED = 1.1;
-export const MAX_VILLAGERS = 26;
+/** Two villagers live in every house, up to this many: how many customers a village can ever have. */
+export const MAX_VILLAGERS = 60;
 
 // --- sources: nothing is unlimited ---
 export const TREE_CAPACITY = 6;
-/** Minutes of daylight per lemon. */
-export const LEMON_MINUTES = 45;
+/** Minutes of daylight per lemon: a tree gives about five a day, so lemons are what holds the first chapters back. */
+export const LEMON_MINUTES = 150;
 /** Minutes before a planted tree bears fruit. */
 export const SAPLING_MINUTES = 12 * 60;
 /** The well on the village square, the only water there is: it holds jugfuls and slowly fills up again. */
-export const WELL = { capacity: 12, refillMinutes: 25 };
+export const WELL = { capacity: 16, refillMinutes: 20 };
 /**
  * The market stall on the square: the only shop, a long walk. Restocked every night. (Mum lets the kid take all the
  * sugar they want from her kitchen until she has had enough of it, when the Supplies menu comes: see progression.yaml.)
  */
-export const MARKET = { stock: { lemons: 24, sugar: 20 }, price: { lemons: 15, sugar: 50 } };
+export const MARKET = { stock: { lemons: 48, sugar: 36 }, price: { lemons: 15, sugar: 30 } };
 
 // --- recipe and equipment ---
 export const PRICE_STEP = 10;
 export const MAX_PRICE = 500;
 /**
  * What fits in a jug, in parts (see `RECIPE.space`), and the minutes of brewing per part put in: a fuller jug gives more
- * cups but takes longer. The big jug holds twice as much and is a quarter faster per part.
+ * cups but takes longer. The big jug holds twice as much and is far quicker per part: twice the cups in less time.
  */
 export const JUGS = {
-  small: { holds: 8, minutesPerPart: 1.25 },
-  big: { holds: 16, minutesPerPart: 1.25 / 1.25 },
+  small: { holds: 8, minutesPerPart: 4 },
+  big: { holds: 16, minutesPerPart: 1.5 },
 } as const;
 /**
  * A recipe is what goes into the jug for one batch. A lemon, a bag of sugar and a bucket of water each take one part of
@@ -97,14 +98,21 @@ export const TASTE = {
 } as const;
 /** Storage is a grid; nothing stacks. Cells taken by one lemon, one bag of sugar, one bucket (a jugful) of water and one cup of lemonade. */
 export const ITEM_SIZE = { lemons: { w: 1, h: 1 }, sugar: { w: 1, h: 2 }, water: { w: 1, h: 2 }, cup: { w: 1, h: 1 } } as const;
-/** Grid sizes in cells of the stand's ingredients. */
+/**
+ * The stands: their grid of ingredients (cells), how far off passers-by see them (cells), the minutes a cup takes to
+ * serve, and how many customers at the front of the line can be served at once (one worker at each counter).
+ */
 export const STANDS = {
-  small: { grid: { w: 6, h: 5 }, sight: 7, serveMinutes: 2 },
-  big: { grid: { w: 8, h: 6 }, sight: 10, serveMinutes: 1.5 },
+  small: { grid: { w: 6, h: 5 }, sight: 7, serveMinutes: 2, counters: 1 },
+  big: { grid: { w: 8, h: 6 }, sight: 10, serveMinutes: 1.5, counters: 2 },
 } as const;
-export const SHED_GRID = { w: 8, h: 6 };
-/** The shelf at the stand where poured cups wait for customers: its own grid, apart from the ingredients. */
-export const SHELF = { small: { w: 4, h: 3 }, big: { w: 6, h: 4 } } as const;
+export const SHED_GRID = { w: 8, h: 8 };
+/**
+ * The shelf at the stand where poured cups wait for customers: its own grid, apart from the ingredients. Each must hold
+ * a full batch of the biggest jug it can go with (every part of a jug can be a cup: 8 for the small jug, 16 for the big
+ * one, which needs the big shelf), or a recipe could never be brewed.
+ */
+export const SHELF = { small: { w: 4, h: 2 }, big: { w: 8, h: 4 } } as const;
 /**
  * What a worker at the lowest strength carries in one go: a basket of lemons, buckets of water, bags of sugar, or a crate
  * from the shops; strength raises it up to twice as much (see `SKILL`).
@@ -114,13 +122,13 @@ export const CARRY = { lemons: 6, water: 2, sugar: 4, crate: 12 };
 /** Minutes of work. */
 export const WORK = { pick: 2, draw: 4, kitchen: 3, buy: 8, take: 1, drop: 1 };
 
-/** Opening hours by default. */
+/** Opening hours by default: into the evening, when most villagers have time for a cup. */
 export const OPEN_AT = 9 * 60;
-export const CLOSE_AT = 18 * 60;
+export const CLOSE_AT = 20 * 60;
 
 /** The desired stock the game starts with (the kid gathers, buys and brews up to it), and the most it can be set to. */
 export const STOCK = {
-  goal: { lemons: 12, sugar: 6, water: 4, cup: 10 },
+  goal: { lemons: 24, sugar: 12, water: 12, cup: 12 },
   maxGoal: 60,
 };
 
@@ -158,7 +166,7 @@ export const OCCUPATIONS = { retired: 0.2, farmer: 0.2, shopkeeper: 0.15 };
 /** Thirst goes from 0 (not at all) to 1 (parched). */
 export const THIRST = {
   /** Per game minute, for an average villager. */
-  perMinute: 0.002,
+  perMinute: 0.0025,
   /** In the heat of the afternoon (minutes past midnight) it grows this much faster. */
   hotFrom: 12 * 60,
   hotUntil: 16 * 60,
@@ -171,8 +179,11 @@ export const THIRST = {
   /** Thirsty enough to consider a cup when passing the stand. */
   considersCup: 0.3,
 };
-/** How likely a thirsty villager with free time walks to the stand: regulars (liking above `regular`) gladly, those who dislike it (at or below `avoids`) never. */
-export const STAND_VISIT = { regular: 0.3, regularChance: 0.6, avoids: -0.2, otherChance: 0.3 };
+/**
+ * How likely a thirsty villager with free time walks to the stand, once they have had a cup there (before that they
+ * only find it by passing it): regulars (liking above `regular`) gladly, those who dislike it (at or below `avoids`) never.
+ */
+export const STAND_VISIT = { regular: 0.3, regularChance: 0.8, avoids: -0.2, otherChance: 0.3 };
 /**
  * What a cup is worth to a villager, in cents: (base + perThirst × thirst) × their generosity × (1 + perLiking × liking),
  * that last factor never below `leastLiking`.
@@ -238,8 +249,8 @@ export const NEIGHBOUR = {
 /**
  * Employees (as many as the player hires): the names of the kids looking for work. Their wage (cents an hour
  * the stand is open, paid at bedtime) follows their stats, see `SKILL`. Paying for open hours makes long opening hours cost more once there is staff.
- * Measured (at $3.00 a day, before wages were hourly): with one employee the stand serves about 28% more cups when demand
- * is high, but a village of 26 only asks about 45 a day at 50 cents, which the kid nearly manages alone.
+ * Measured (reports/chapters.txt): with every upgrade of chapters 1-4, one or two experienced helpers sell 24-33 more
+ * cups a day and earn $5-7 a day more than their wage; a third adds little.
  */
 export const STAFF = {
   names: ['Robin', 'Juno', 'Max', 'Lena', 'Noor', 'Tess', 'Finn', 'Mila', 'Bram', 'Ivy'],
@@ -265,9 +276,9 @@ export const SKILL = {
   minutesPerLevel: 45,
   slowerPerLevel: 0.06,
   staminaShare: 0.25,
-  baseWage: 100,
-  wagePerLevel: 0.02,
-  minWage: 50,
+  baseWage: 35,
+  wagePerLevel: 0.015,
+  minWage: 20,
   hireTiers: [
     [1, 6],
     [5, 12],

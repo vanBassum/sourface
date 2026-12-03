@@ -2,8 +2,9 @@
 import { type Ledger, profit } from '@game/play/Ledger';
 import type { Lemonade } from '@game/play/Lemonade';
 import { MINUTES_PER_SECOND, type UpgradeId } from '@game/play/balance';
+import { UPGRADES } from '@game/play/progression';
 import { type Recipe, cupsOf, match, tasteOf } from '@game/play/Recipe';
-import { stockTotal } from '@game/play/Storage';
+import { Store, stockTotal } from '@game/play/Storage';
 import type { Worker } from '@game/play/Worker';
 
 /** Real seconds per simulation step: one game minute at speed 1. */
@@ -107,6 +108,24 @@ function bestRecipe(sim: Lemonade): Recipe {
   return best;
 }
 
+/** How many full jugs of `recipe` fit in an empty store of the size of `store`. */
+function jugsThatFit(store: Store, recipe: Recipe): number {
+  const empty = new Store(store.w, store.h);
+  let jugs = 0;
+  while (empty.holds({ lemons: recipe.lemons * (jugs + 1), sugar: recipe.sugar * (jugs + 1), water: recipe.water * (jugs + 1) })) jugs++;
+  return jugs;
+}
+
+/**
+ * Once the Supplies menu lets the player set how much to keep, they keep whole jugs' worth of each ingredient, as many
+ * as the stand and the crate hold (more of one would take the room of another), and a full shelf of cups.
+ */
+function setGoals(sim: Lemonade): void {
+  const jugs = jugsThatFit(sim.stand, sim.recipe) + (sim.built.shed ? jugsThatFit(sim.shed, sim.recipe) : 0);
+  for (const item of ['lemons', 'sugar', 'water'] as const) sim.changeGoal(item, sim.recipe[item] * jugs - sim.goal[item]);
+  sim.changeGoal('cup', sim.output.cells - sim.goal.cup);
+}
+
 /** A game played with a set-up: its days after the first (which starts with empty stock), and where they went. */
 export interface Played {
   days: Ledger[];
@@ -116,16 +135,27 @@ export interface Played {
 /**
  * Money does not limit anything (the business starts rich) and upgrades are free, so the days show what a set-up
  * does. Once the chapter lets the player make recipes, the one that suits the village best is brewed; before that the
- * recipe the game starts with. Helpers are the most experienced kids looking for work, and only come once the chapter
+ * recipe the game starts with. Stock goals: see `setGoals`. Helpers are the most experienced kids looking for work, and only come once the chapter
  * has staff.
  */
 export function play(make: () => Lemonade, setUp: SetUp, options: Options): Played {
   const sim = make();
   sim.money = 1_000_000;
   sim.jumpToChapter(setUp.chapter);
-  for (const id of setUp.build) sim.buildFree(id);
+  // As in the game, an upgrade comes with the one it requires.
+  for (const id of setUp.build) {
+    const required = UPGRADES[id].requires;
+    if (required) sim.buildFree(required);
+    sim.buildFree(id);
+  }
   if (sim.objectives.isAvailable('recipe')) sim.saveRecipe(0, bestRecipe(sim));
+  if (sim.objectives.isAvailable('supplies')) setGoals(sim);
   for (let k = 0; k < setUp.helpers; k++) sim.hire(sim.candidates.length - 1);
+  // With two helpers or more, the first minds the counter and the others fetch and brew (set in the People menu).
+  if (sim.employees.length >= 2) sim.employees.forEach((w, k) => {
+    w.tasks.sell = k === 0;
+    w.tasks.supply = w.tasks.brew = k > 0;
+  });
   const diagnosis = newDiagnosis(sim.workers.length);
   const waiting = sim.villagers.map(() => false);
   while (sim.day <= options.days) {

@@ -42,6 +42,8 @@ export interface Unlockable {
   text: string;
   /** Cents for an upgrade; null for a feature. */
   cost: number | null;
+  /** The upgrade that must be built before this one can be bought; null if none. */
+  requires: UpgradeId | null;
 }
 
 export interface Objective {
@@ -102,6 +104,12 @@ function unlockId(value: unknown, where: string): UnlockId {
   return id as UnlockId;
 }
 
+function requiredUpgrade(value: unknown, where: string): UpgradeId {
+  const id = unlockId(value, where);
+  if (!isUpgrade(id)) fail(where, `only an upgrade can be required, not "${id}"`);
+  return id;
+}
+
 function readProgression(file: unknown): { chapters: Chapter[]; items: Record<UnlockId, Unlockable> } {
   if (!isRecord(file)) fail('top', 'expected `version`, `chapters` and `items`');
   if (file.version !== 2) fail('version', `expected 2, found ${String(file.version)}`);
@@ -119,6 +127,7 @@ function readProgression(file: unknown): { chapters: Chapter[]; items: Record<Un
       icon: text(info.icon, `${where} icon`),
       text: text(info.text, `${where} text`),
       cost: info.cost === undefined ? null : positive(info.cost, `${where} cost`),
+      requires: info.requires === undefined ? null : requiredUpgrade(info.requires, `${where} requires`),
     };
   }
   for (const id of KNOWN_UNLOCKS) if (!(id in items)) fail('items', `the game has "${id}" but the file does not describe it`);
@@ -128,6 +137,11 @@ function readProgression(file: unknown): { chapters: Chapter[]; items: Record<Un
   for (const id of KNOWN_UNLOCKS) {
     const count = chapters.filter((c) => c.items.includes(id)).length;
     if (count !== 1) fail('chapters', `"${id}" must be in exactly one chapter's items, found in ${count}`);
+  }
+  const chapterIndex = (id: UnlockId): number => chapters.findIndex((c) => c.items.includes(id));
+  for (const id of KNOWN_UNLOCKS) {
+    const required = items[id].requires;
+    if (required && chapterIndex(required) > chapterIndex(id)) fail(`item ${id} requires`, `"${required}" comes in a later chapter`);
   }
   return { chapters, items };
 }

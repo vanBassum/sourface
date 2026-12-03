@@ -279,8 +279,12 @@ export class VillageLife {
     }
   }
 
-  /** Thirsty in their own time: everybody knows where the kid's stand is, and regulars go there gladly. */
+  /**
+   * Thirsty in their own time: only someone who has had a cup there before thinks of walking to the stand (the others
+   * find it by passing it), and regulars go there gladly.
+   */
   private wantsADrink(v: Villager, standOpen: boolean): boolean {
+    if (v.bought === 0) return false;
     const chance = v.liking > STAND_VISIT.regular ? STAND_VISIT.regularChance : v.liking > STAND_VISIT.avoids ? STAND_VISIT.otherChance : 0;
     return standOpen && v.thirst > THIRST.goesToStand && this.rng.next() < chance;
   }

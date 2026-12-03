@@ -83,8 +83,8 @@ async function main(): Promise<void> {
   const name = arg('report', 'balance');
   if (name !== 'balance' && name !== 'chapters') throw new Error(`--report is balance or chapters, not ${name}`);
   const report = REPORTS[name];
-  const days = Number(arg('days', '10'));
-  const seeds = arg('seeds', 'sim-a,sim-b,sim-c,sim-d').split(',');
+  const days = Number(arg('days', '12'));
+  const seeds = arg('seeds', 'sim-a,sim-b,sim-c,sim-d,sim-e,sim-f,sim-g,sim-h').split(',');
   const noNeighbour = process.argv.includes('--no-neighbour');
   // Half the logical processors: more threads than cores to run them at full speed only slow each other down.
   const threads = Number(arg('threads', String(Math.ceil(availableParallelism() / 2))));

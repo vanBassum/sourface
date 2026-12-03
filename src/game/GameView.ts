@@ -144,10 +144,13 @@ export class GameView {
     const jugX = sx + (counter.w / 2 - 4) * ART;
     if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', jugX, sy - 2 * ART, counter.h);
     if (brewing) put('spoon', jugX + 2 * ART, sy - 1 * ART, counter.h + 6 + Math.round(Math.sin(time * 12) * 1.5));
-    // A cup on its way over the counter while serving.
-    const server = sim.workerAt('serve');
-    if (server && server.workTotal > 0 && server.work > 0) {
-      const slot = home.queue[0];
+    // A cup on its way over the counter to each customer being served.
+    for (const server of sim.workers) {
+      const step = server.steps[0];
+      if (server.walking || step.kind !== 'serve' || server.workTotal <= 0 || server.work <= 0) continue;
+      const at = sim.queue.indexOf(sim.villagers[step.customer]);
+      if (at < 0) continue;
+      const slot = home.queue[at];
       const t = Math.min(1, server.work / server.workTotal);
       const from = workerSpot(server, server === sim.kid).x;
       put('cup', wx(from + (slot.x + 0.5 - from) * t), sy - (1 - t) * counter.d * ART, counter.h + 2);

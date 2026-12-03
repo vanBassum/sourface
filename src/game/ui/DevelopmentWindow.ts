@@ -66,7 +66,8 @@ export class DevelopmentWindow {
     const state = reached ? '' : `${ICON_HTML.lock}<span class="lh-dim">Finish chapter ${index}: ${CHAPTERS[index - 1].title}</span>`;
     const head = lw('ld-head', `<small>Chapter ${index + 1}</small>`, `<span class="lh-grow">${chapter.title}</span>`, state);
     const tiles = chapter.items.map((id) => this.tile(sim, id, reached)).join('');
-    return lw(`lw-panel ld-row${reached ? '' : ' locked'}`, head, lw('ld-tiles', tiles));
+    const body = tiles ? lw('ld-tiles', tiles) : '<span class="lh-dim">Nothing to develop yet: sell, and see what holds you back.</span>';
+    return lw(`lw-panel ld-row${reached ? '' : ' locked'}`, head, body);
   }
 
   private tile(sim: Lemonade, id: UnlockId, reached: boolean): string {
@@ -78,7 +79,11 @@ export class DevelopmentWindow {
 
   private upgradeAction(sim: Lemonade, id: UpgradeId, reached: boolean): string {
     if (sim.built[id]) return id === 'finances' ? btn('show:finances', 'Open Insights') : '<span class="ld-state">Owned ✓</span>';
-    const buy = btn(`build:${id}`, `Buy · ${formatMoney(UPGRADES[id].cost)}`, reached && sim.canBuild(id));
+    const { cost, requires } = UPGRADES[id];
+    const buy =
+      requires && !sim.built[requires]
+        ? `<span class="lh-dim">Needs the ${UPGRADES[requires].name.toLowerCase()} first</span>`
+        : btn(`build:${id}`, `Buy · ${formatMoney(cost)}`, reached && sim.canBuild(id));
     if (!CHEATS) return buy;
     return lw('ld-buy', buy, `<button class="ld-free" data-a="cheat-build:${id}" title="Cheat: build it for free">Free</button>`);
   }

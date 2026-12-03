@@ -1,7 +1,7 @@
 /**
  * What upgrades and helpers do in the chapter that brings staff (everything can be built, sugar is bought): each
- * upgrade alone, every pair of upgrades (do they help each other, or does one make the other useless?), helpers with
- * and without upgrades, and where the day goes. Written to reports/balance.txt.
+ * upgrade alone (with the one it requires), every pair of upgrades (do they help each other, or does one make the other
+ * useless?), helpers with and without upgrades, and where the day goes. Written to reports/balance.txt.
  */
 import type { UpgradeId } from '@game/play/balance';
 import { CHAPTERS, UPGRADES, chapterOf } from '@game/play/progression';

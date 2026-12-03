@@ -58,7 +58,7 @@ export interface Spill {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -476,7 +476,8 @@ export class Lemonade {
   }
 
   canBuild(id: UpgradeId): boolean {
-    return this.objectives.isAvailable(id) && !this.built[id] && this.money >= UPGRADES[id].cost;
+    const { cost, requires } = UPGRADES[id];
+    return this.objectives.isAvailable(id) && !this.built[id] && (requires === null || this.built[requires]) && this.money >= cost;
   }
 
   build(id: UpgradeId): boolean {
@@ -774,6 +775,8 @@ export class Lemonade {
         return item === 'water' ? this.well.water : 0;
       case 'home':
         return item === 'sugar' && this.mumGivesSugar ? Infinity : 0;
+      case 'stand':
+        return this.spareOnStand(item);
       default:
         return 0;
     }
@@ -807,7 +810,21 @@ export class Lemonade {
     );
   }
 
-  /** Another worker is doing this kind of work (at `shop`) already: there is one jug, one counter, one shopping trip at a time. */
+  /**
+   * The first customer in line, among those the stand has a counter for, whom no other worker is serving yet (as an
+   * index into the villagers); null if there is none.
+   */
+  private nextCustomer(w: Worker): number | null {
+    const atCounters = this.queue.slice(0, this.standSize.counters);
+    for (const v of atCounters) {
+      const customer = this.villagers.indexOf(v);
+      const served = this.workers.some((o) => o !== w && o.steps[0]?.kind === 'serve' && o.steps[0].customer === customer);
+      if (!served) return customer;
+    }
+    return null;
+  }
+
+  /** Another worker is doing this kind of work (at `shop`) already: there is one jug, one shopping trip at a time. */
   private taken(w: Worker, kind: StepKind, shop?: Shop): boolean {
     return this.workers.some((o) => {
       const doing = o.steps[0];
@@ -837,7 +854,7 @@ export class Lemonade {
   }
 
   /** `w` fetches up to `want` of `item` from `from` and brings it to `to`. */
-  private haul(w: Worker, item: Item, from: Place, want: number, to: 'stand' | 'shed'): Step[] {
+  private haul(w: Worker, item: Item, from: Place, want: number, to: 'stand' | 'shed' | 'home'): Step[] {
     return [
       { kind: 'gather', place: from, item, want: Math.min(want, this.carryLimit(w, item)) },
       { kind: 'drop', place: to },
@@ -849,7 +866,10 @@ export class Lemonade {
     w.note = '';
     if (this.minutes >= BEDTIME || this.minutes < WAKE) return [{ kind: 'sleep', place: 'home' }];
     if (w.exhausted) return [{ kind: 'rest', place: 'home' }];
-    if (w.tasks.sell && this.open && this.cups > 0 && this.queue.length > 0 && !this.taken(w, 'serve')) return [{ kind: 'serve', place: 'stand' }];
+    if (w.tasks.sell && this.open && this.cups > 0) {
+      const customer = this.nextCustomer(w);
+      if (customer !== null) return [{ kind: 'serve', place: 'stand', customer }];
+    }
     if (w.tasks.brew && this.cups < this.goal.cup && this.canBrew() && !this.taken(w, 'brew')) return [{ kind: 'brew', place: 'stand' }];
 
     // Hands full: put it away, at the stand if it is needed there, otherwise in the crate.
@@ -874,8 +894,28 @@ export class Lemonade {
     return [{ kind: 'rest', place: 'home' }];
   }
 
+  /** What the stand holds of `item` beyond its share of full jugs: left over from an earlier recipe. */
+  private spareOnStand(item: Item): number {
+    return Math.max(0, this.stand.stock[item] - this.target(this.stand, item));
+  }
+
+  /**
+   * After a change of recipe the stand can be full of what the old one needed, so what the next jug lacks does not fit:
+   * then the leftovers go to the crate, or home if there is no room there. Null if nothing is in the way.
+   */
+  private makeRoomOnStand(w: Worker): Step[] | null {
+    const need = this.jugNeeds;
+    const blocked = ITEMS.some((i) => this.stand.stock[i] + this.bringing(w, i, 'stand') < need[i] && this.stand.spaceFor(i) === 0);
+    const spare = ITEMS.find((i) => this.spareOnStand(i) > 0);
+    if (!blocked || !spare) return null;
+    const to = this.built.shed && this.shed.spaceFor(spare) > 0 ? 'shed' : 'home';
+    return this.haul(w, spare, 'stand', this.spareOnStand(spare), to);
+  }
+
   /** Fetching and buying ingredients: what the stand needs first, then shopping, then topping up the stand and the crate. */
   private planSupply(w: Worker): Step[] | null {
+    const clearing = this.makeRoomOnStand(w);
+    if (clearing) return clearing;
     const need = this.jugNeeds;
     const standShort = (i: Item): number => Math.min(this.target(this.stand, i) - this.stand.stock[i] - this.bringing(w, i, 'stand'), this.stand.spaceFor(i));
     // Not enough at the stand for the next jug: fetch it, from anywhere free.
@@ -1006,11 +1046,12 @@ export class Lemonade {
         this.switchIfBetter(w);
         return;
       case 'serve': {
-        const v = this.queue[0];
-        if (!this.open || !v || this.cups === 0) return this.replan(w);
-        const slot = this.town.home.queue[0];
-        // The customer still has to step up to the table.
-        if (v.state !== 'queue' || Math.hypot(v.x - (slot.x + 0.5), v.y - (slot.y + 0.5)) > 0.2) return;
+        const at = this.queue.indexOf(this.villagers[step.customer]);
+        if (!this.open || at < 0 || this.cups === 0) return this.replan(w);
+        const v = this.queue[at];
+        const slot = this.town.home.queue[at];
+        // The customer still has to step up to a counter.
+        if (at >= this.standSize.counters || v.state !== 'queue' || Math.hypot(v.x - (slot.x + 0.5), v.y - (slot.y + 0.5)) > 0.2) return;
         break;
       }
       case 'brew':
@@ -1039,13 +1080,14 @@ export class Lemonade {
         this.buy(w, step.shop);
         break;
       case 'drop':
-        this.drop(w, step.place === 'shed' ? this.shed : this.stand);
+        if (step.place === 'home') this.takeHome(w);
+        else this.drop(w, step.place === 'shed' ? this.shed : this.stand);
         break;
       case 'brew':
         this.brew();
         break;
       case 'serve':
-        this.sell(this.queue[0], w);
+        this.sell(this.villagers[step.customer], w);
         break;
       default:
     }
@@ -1105,6 +1147,7 @@ export class Lemonade {
     if (tree) tree.ripe -= n;
     else if (place === 'well') this.well.water -= n;
     else if (place === 'shed') for (let q = 0; q < n; q++) this.shed.remove(item);
+    else if (place === 'stand') for (let q = 0; q < n; q++) this.stand.remove(item);
     w.carry[item] += n;
     this.totals.collected += n;
     w.crate = false;
@@ -1148,6 +1191,12 @@ export class Lemonade {
     if (stockTotal(w.carry) === 0) w.crate = false;
   }
 
+  /** What is carried home leaves the business: lemons and sugar go to mum's kitchen, water down the drain. */
+  private takeHome(w: Worker): void {
+    w.carry = emptyStock();
+    w.crate = false;
+  }
+
   private brew(): void {
     const need = this.jugNeeds;
     for (const i of ITEMS) for (let q = 0; q < need[i]; q++) this.stand.remove(i);
@@ -1163,8 +1212,13 @@ export class Lemonade {
     switch (v.state) {
       case 'walk':
         walkAlong(this.town, v, dt * VILLAGER_SPEED);
-        if (v.step >= v.path.length) this.life.arrive(v);
-        else if (v.goal !== 'queue') this.noticeStand(v);
+        if (v.step < v.path.length) {
+          if (v.goal !== 'queue') this.noticeStand(v);
+        } else if (v.goal === 'queue' && !this.queue.includes(v)) {
+          this.joinLine(v);
+        } else {
+          this.life.arrive(v);
+        }
         return;
       case 'queue':
         this.waitInLine(v, dt);
@@ -1228,9 +1282,24 @@ export class Lemonade {
     v.resumeGoal = v.goal;
     v.resumeCell = v.path[v.path.length - 1];
     v.waited = 0;
+    const line = this.town.home.queue;
+    this.life.walkTo(v, this.town.index(line[line.length - 1]), 'queue');
+  }
+
+  /**
+   * Someone who decided to buy reached the end of the line: they take a place in it if there is one. Only those who
+   * are there hold a place, so nobody keeps one free while still walking up; a line that filled up meanwhile, or a
+   * stand that closed, sends them on their way.
+   */
+  private joinLine(v: Villager): void {
+    const full = this.queue.length >= this.town.home.queue.length;
+    if (!this.open || full) {
+      if (full) this.think(v, 'wait');
+      this.life.walkTo(v, v.resumeCell, v.resumeGoal);
+      return;
+    }
     this.queue.push(v);
-    this.life.walkTo(v, this.town.index(this.town.home.queue[this.queue.length - 1]), 'queue');
-    if (v.state !== 'walk') this.queue.pop();
+    this.life.arrive(v);
   }
 
   private leaveQueue(v: Villager): void {
@@ -1339,8 +1408,10 @@ export class Lemonade {
     this.neighbour.laugh();
     if (this.saltNoticedOn !== this.day) {
       this.saltNoticedOn = this.day;
-      this.say('Bleh! Someone put salt in the lemonade... and who left those little footprints by the stand?');
+      this.say('Bleh! Someone put salt in the lemonade... and who left those little footprints by the stand? Sam pours the salty cups away.');
     }
+    // Once one customer has spat it out, the kid knows: the rest of the salted cups go, so nobody else gets one.
+    for (const p of this.cupsOnStand) if (p.salty) this.output.take(p);
     this.leaveQueue(v);
   }
 

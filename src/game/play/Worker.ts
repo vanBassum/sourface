@@ -14,13 +14,16 @@ export type Shop = 'market';
 /**
  * One piece of a job: walk to `place`, then work there.
  * gather: pick up `item` (up to `want`) from the place; buy: shop for the shopping list at `shop`;
- * drop: put what is carried into the place's store; wait / rest / sleep last until there is something better.
+ * drop: put what is carried into the place's store (home: it leaves the business); serve: sell a cup to `customer` (an
+ * index into the villagers);
+ * wait / rest / sleep last until there is something better.
  */
 export type Step =
   | GatherStep
   | { kind: 'buy'; place: Place; shop: Shop }
-  | { kind: 'drop'; place: 'stand' | 'shed' }
-  | { kind: 'brew' | 'serve' | 'wait'; place: 'stand' }
+  | { kind: 'drop'; place: 'stand' | 'shed' | 'home' }
+  | { kind: 'serve'; place: 'stand'; customer: number }
+  | { kind: 'brew' | 'wait'; place: 'stand' }
   | { kind: 'rest' | 'sleep'; place: 'home' };
 export type GatherStep = { kind: 'gather'; place: Place; item: Item; want: number };
 export type StepKind = Step['kind'];
@@ -159,7 +162,12 @@ export function activityOf(w: Worker, owner: boolean): Activity {
   switch (step.kind) {
     case 'gather':
       return {
-        text: TREE_PLACES.includes(step.place) ? 'Picking lemons' : step.item === 'water' ? 'Drawing water' : step.place === 'shed' ? `Taking ${ITEM_NAME[step.item]}` : 'Getting sugar',
+        text:
+          step.place === 'stand' ? 'Clearing the stand'
+          : TREE_PLACES.includes(step.place) ? 'Picking lemons'
+          : step.item === 'water' ? 'Drawing water'
+          : step.place === 'shed' ? `Taking ${ITEM_NAME[step.item]}`
+          : 'Getting sugar',
         progress,
       };
     case 'buy':

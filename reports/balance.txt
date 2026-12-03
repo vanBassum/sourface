@@ -1,110 +1,110 @@
-4 villages, days 2-10, chapter "Growing Business", best recipe, price 50c. Per day.
+8 villages, days 2-12, chapter "Growing Business", best recipe, price 50c. Per day.
 
-Without upgrades or helpers: 25.1 cups, $13.10 profit.
+Without upgrades or helpers: 12.6 cups, $7.33 profit.
 
 EACH UPGRADE ALONE
 upgrade        cups   Δ cups   profit Δ profit    price  pays back
-jug             6.6    -18.5    $3.09  -$10.01   $45.00      never
-shelf          26.3     +1.1   $13.39   +$0.29   $20.00    70 days
-crate          26.8     +1.7   $13.91   +$0.81   $30.00    37 days
-tree           25.1     +0.0   $13.10   +$0.00   $12.00      never
-stand          30.1     +4.9   $15.62   +$2.51  $150.00    60 days
-lemons         26.3     +1.2   $12.84   -$0.27   $50.00      never
+jug            11.8     -0.8    $7.19   -$0.14   $30.00      never
+shelf          12.0     -0.6    $6.98   -$0.35   $10.00      never
+crate          12.4     -0.2    $7.30   -$0.04   $20.00      never
+tree           22.4     +9.9   $13.19   +$5.85   $25.00     5 days
+stand          12.4     -0.2    $7.26   -$0.07   $35.00      never
+lemons         32.8    +20.3   $18.12  +$10.79   $35.00     4 days
 
 CUPS WITH TWO UPGRADES (diagonal: that one alone)
                 jug    shelf    crate     tree    stand   lemons
-jug             6.6     25.3      7.1      6.9      7.5      6.6
-shelf          25.3     26.3     25.2     26.3     30.6     26.2
-crate           7.1     25.2     26.8     26.9     28.9     26.4
-tree            6.9     26.3     26.9     25.1     29.9     26.3
-stand           7.5     30.6     28.9     29.9     30.1     30.1
-lemons          6.6     26.2     26.4     26.3     30.1     26.3
+jug            11.8     11.8     11.7     21.1     11.9     41.6
+shelf          11.8     12.0     12.5     22.5     12.4     35.4
+crate          11.7     12.5     12.4     22.7     12.6     33.5
+tree           21.1     22.5     22.7     22.4     23.7     32.4
+stand          11.9     12.4     12.6     23.7     12.4     35.2
+lemons         41.6     35.4     33.5     32.4     35.2     32.8
 
 PROFIT WITH TWO UPGRADES
                 jug    shelf    crate     tree    stand   lemons
-jug           $3.09   $13.43    $3.24    $3.19    $3.52    $3.09
-shelf        $13.43   $13.39   $12.84   $13.39   $15.97   $12.87
-crate         $3.24   $12.84   $13.91   $13.96   $14.91   $12.41
-tree          $3.19   $13.39   $13.96   $13.10   $15.56   $12.84
-stand         $3.52   $15.97   $14.91   $15.56   $15.62   $14.19
-lemons        $3.09   $12.87   $12.41   $12.84   $14.19   $12.84
+jug           $7.19    $7.19    $7.15   $13.10    $7.38   $24.19
+shelf         $7.19    $6.98    $7.38   $13.25    $7.30   $19.57
+crate         $7.15    $7.38    $7.30   $13.62    $7.54   $18.76
+tree         $13.10   $13.25   $13.62   $13.19   $14.30   $18.13
+stand         $7.38    $7.30    $7.54   $14.30    $7.26   $19.63
+lemons       $24.19   $19.57   $18.76   $18.13   $19.63   $18.12
 
 TOGETHER VS APART, CUPS (two together minus both effects added up: + they help each other, - they overlap)
                 jug    shelf    crate     tree    stand   lemons
-jug               ·    +17.5     -1.2     +0.3     -4.1     -1.2
-shelf         +17.5        ·     -2.8     +0.0     -0.6     -1.2
-crate          -1.2     -2.8        ·     +0.1     -2.8     -1.5
-tree           +0.3     +0.0     +0.1        ·     -0.1     +0.0
-stand          -4.1     -0.6     -2.8     -0.1        ·     -1.1
-lemons         -1.2     -1.2     -1.5     +0.0     -1.1        ·
+jug               ·     +0.6     +0.1     -0.6     +0.3     +9.6
+shelf          +0.6        ·     +0.7     +0.7     +0.6     +3.2
+crate          +0.1     +0.7        ·     +0.5     +0.5     +0.9
+tree           -0.6     +0.7     +0.5        ·     +1.5    -10.3
+stand          +0.3     +0.6     +0.5     +1.5        ·     +2.5
+lemons         +9.6     +3.2     +0.9    -10.3     +2.5        ·
 
 HELPERS
 helpers                no upgrades            all upgrades
                cups         profit     cups         profit
-0              25.1         $13.10     31.2         $15.89
-1              28.8         -$6.09     31.8         -$4.19
-2              28.9        -$20.39     32.4        -$18.25
-3              29.0        -$32.27     32.9        -$28.83
+0              12.6          $7.33     45.2         $27.06
+1              12.5          $0.25     69.5         $32.82
+2              12.3         -$5.23     77.8         $33.85
+3              12.4         -$9.69     78.1         $27.89
 
 CUSTOMERS WHO WENT WITHOUT (thirsty passers-by a day; unmet: their share of everyone who wanted a cup)
 set-up           sold sold out too dear left line line full    unmet
-nothing          25.1      1.6      0.9       0.5       0.9      13%
-jug               6.6     26.6      0.0       0.0       0.4      80%
-shelf            26.3      0.1      1.0       0.3       1.0       8%
-crate            26.8      1.7      0.6       0.3       1.3      12%
-tree             25.1      1.6      0.9       0.5       0.9      13%
-stand            30.1      6.4      0.3       0.3       3.3      25%
-lemons           26.3      2.0      0.5       0.3       1.3      14%
-all              31.2      1.2      0.3       0.2       3.2      14%
-1 helper         28.8      0.2      0.1       0.4       1.3       7%
-all + 1          31.8      0.0      0.5       0.1       3.6      12%
-2 helpers        28.9      0.2      0.4       0.0       0.7       4%
-all + 2          32.4      0.0      0.4       0.0       3.2      10%
-3 helpers        29.0      0.0      0.1       0.0       0.6       3%
-all + 3          32.9      0.0      0.0       0.0       3.3       9%
+nothing          12.6     68.2      4.0       3.5       2.4      86%
+jug              11.8     73.3      2.9       2.6       3.0      87%
+shelf            12.0     68.6      4.4       3.6       2.8      87%
+crate            12.4     66.0      4.2       3.5       1.8      86%
+tree             22.4     45.9      6.4       7.4       5.4      74%
+stand            12.4    108.2      9.4       4.7       4.1      91%
+lemons           32.8     32.3      6.0       7.9      10.3      63%
+all              45.2     25.4      7.7      10.6      34.2      63%
+1 helper         12.5     73.6      2.4       2.6       2.2      87%
+all + 1          69.5     12.4      1.3       3.7      29.4      40%
+2 helpers        12.3     77.0      1.9       1.7       0.2      87%
+all + 2          77.8     23.0      0.9       1.2       9.9      31%
+3 helpers        12.4     77.8      1.9       1.6       0.3      87%
+all + 3          78.1     21.3      0.8       1.2      10.3      30%
 
 THE JUG (share of opening hours: being filled, or why not)
 set-up        brewing  enough shelf full no ingredients no hands
-nothing            7%     38%        43%             7%       5%
-jug                2%      6%        92%             0%       0%
-shelf              7%     79%         0%            10%       5%
-crate              7%     32%        47%             8%       6%
-tree               7%     38%        43%             7%       5%
-stand              8%     25%        43%            15%      10%
-lemons             7%     35%        45%             8%       5%
-all                6%     84%         0%             3%       8%
-1 helper           7%     39%        48%             4%       1%
-all + 1            6%     92%         0%             2%       0%
-2 helpers          7%     38%        52%             2%       0%
-all + 2            6%     94%         0%             0%       0%
-3 helpers          7%     41%        49%             3%       0%
-all + 3            7%     93%         0%             0%       0%
+nothing            8%      0%        30%            61%       0%
+jug                3%      0%         0%            97%       0%
+shelf              8%      0%         3%            89%       0%
+crate              8%      1%        32%            58%       0%
+tree              15%      4%        52%            28%       0%
+stand              8%      0%        28%            63%       0%
+lemons            21%      8%        63%             7%       1%
+all               11%      1%        42%            45%       2%
+1 helper           8%      0%        24%            67%       0%
+all + 1           17%      1%        60%            19%       2%
+2 helpers          8%      0%        20%            72%       0%
+all + 2           18%      1%        46%            32%       3%
+3 helpers          8%      0%        20%            72%       0%
+all + 3           19%      1%        54%            23%       3%
 
 THE WORKERS (share of opening hours; busy: everything but waiting and time off; Sam first, then the helpers)
 set-up      who         walk  fetch   brew   sell   wait    off   busy
-nothing     Sam          35%    12%     7%    22%    24%     0%    76%
-jug         Sam           7%     3%     2%     6%    83%     0%    17%
-shelf       Sam          37%    12%     7%    22%    22%     0%    78%
-crate       Sam          38%    13%     7%    22%    20%     0%    80%
-tree        Sam          35%    12%     7%    22%    24%     0%    76%
-stand       Sam          40%    13%     8%    30%    10%     0%    90%
-lemons      Sam          35%    11%     7%    22%    25%     0%    75%
-all         Sam          30%     9%     6%    33%    22%     0%    78%
-1 helper    Sam          26%     8%     4%    24%    39%     0%    61%
-            helper 1     28%    10%     3%     6%    52%     0%    48%
-all + 1     Sam          19%     6%     2%    35%    38%     0%    62%
-            helper 1     23%     9%     4%     4%    60%     0%    40%
-2 helpers   Sam          20%     6%     3%    23%    48%     0%    52%
-            helper 1     22%     7%     4%     6%    62%     0%    38%
-            helper 2     23%     9%     1%     2%    66%     0%    34%
-all + 2     Sam          14%     4%     1%    37%    44%     0%    56%
-            helper 1     17%     6%     5%     3%    69%     0%    31%
-            helper 2     17%     7%     0%     1%    75%     0%    25%
-3 helpers   Sam          13%     4%     3%    26%    54%     0%    46%
-            helper 1     20%     6%     4%     3%    68%     0%    33%
-            helper 2     19%     7%     0%     1%    74%     0%    26%
-            helper 3     17%     7%     0%     3%    73%     0%    27%
-all + 3     Sam          12%     4%     2%    37%    46%     0%    54%
-            helper 1     14%     6%     4%     2%    74%     0%    26%
-            helper 2     14%     5%     0%     1%    80%     0%    20%
-            helper 3     16%     5%     0%     1%    78%     0%    22%
+nothing     Sam          30%     8%     8%     5%    49%     0%    51%
+jug         Sam          25%     6%     3%     5%    61%     0%    39%
+shelf       Sam          30%     8%     8%     5%    50%     0%    50%
+crate       Sam          28%     8%     8%     5%    51%     0%    49%
+tree        Sam          52%    13%    15%     9%    12%     0%    88%
+stand       Sam          27%     6%     8%     5%    54%     0%    46%
+lemons      Sam          44%    12%    21%    13%    11%     0%    89%
+all         Sam          53%    15%    11%    17%     3%     2%    96%
+1 helper    Sam          17%     5%     8%     5%    65%     0%    35%
+            helper 1     14%     3%     0%     1%    82%     0%    18%
+all + 1     Sam          50%    14%     9%    15%    11%     1%    88%
+            helper 1     49%    15%     8%    14%    14%     0%    86%
+2 helpers   Sam          19%     5%     8%     3%    65%     0%    35%
+            helper 1      0%     0%     0%     4%    96%     0%     4%
+            helper 2     13%     3%     0%     0%     0%    84%    16%
+all + 2     Sam          59%    15%     8%     7%     9%     1%    90%
+            helper 1      0%     0%     0%    31%    69%     0%    31%
+            helper 2     58%    19%    10%     0%     0%    14%    86%
+3 helpers   Sam          15%     4%     8%     4%    69%     0%    31%
+            helper 1      0%     0%     0%     3%    97%     0%     3%
+            helper 2      9%     2%     0%     0%     0%    88%    12%
+            helper 3      8%     2%     0%     0%     0%    90%    10%
+all + 3     Sam          50%    13%     7%    11%    19%     0%    81%
+            helper 1      0%     0%     0%    28%    72%     0%    28%
+            helper 2     48%    15%     7%     0%     0%    30%    70%
+            helper 3     45%    14%     6%     0%     0%    36%    64%
