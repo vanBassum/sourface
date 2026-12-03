@@ -26,14 +26,16 @@ export interface Ledger {
   remarks: Record<Remark, number>;
   /** Paid to employees. */
   wages: number;
+  /** Taken from the money box at night by the girl next door. */
+  stolen: number;
 }
 
 export const newLedger = (day: number): Ledger => ({
-  day, sold: 0, revenue: 0, supplies: 0, building: 0, missed: 0, pricey: 0, angry: 0, tips: 0, liked: 0, complaints: { sour: 0, sweet: 0, light: 0 }, wages: 0,
+  day, sold: 0, revenue: 0, supplies: 0, building: 0, missed: 0, pricey: 0, angry: 0, tips: 0, liked: 0, complaints: { sour: 0, sweet: 0, light: 0 }, wages: 0, stolen: 0,
   remarks: { perfect: 0, lessSour: 0, moreSour: 0, lessSweet: 0, moreSweet: 0, lessLight: 0, moreLight: 0 },
 });
 
-/** Money spent on a day: ingredients, building and wages. */
-export const spent = (l: Ledger): number => l.supplies + l.building + l.wages;
+/** Money gone on a day: spent on ingredients, building and wages, and stolen. */
+export const spent = (l: Ledger): number => l.supplies + l.building + l.wages + l.stolen;
 /** Money earned on a day minus what was spent. */
 export const profit = (l: Ledger): number => l.revenue + l.tips - spent(l);

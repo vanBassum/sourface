@@ -213,7 +213,9 @@ export const GIRL_HEAD = [
   '.....SSSS.....',
 ];
 const GIRL_GOWN = ['....CCCCCC....', '...SCCCCCCS...', '....CCCCCC....', '....CCCCCC....', '...CCCCCCCC...'];
-const GIRL_TIPTOE = { a: ['.....S..S.....', '.....B..B.....'], b: ['....S....S....', '....B....B....'] };
+/** Her dress by day: shorter than the nightgown. */
+const GIRL_DRESS = ['....CCCCCC....', '...SCCCCCCS...', '....CCCCCC....', '...CCCCCCCC...'];
+const GIRL_TIPTOE ={ a: ['.....S..S.....', '.....B..B.....'], b: ['....S....S....', '....B....B....'] };
 
 /** Pixel letters for the bubbles with words in them, 3 wide (the ! 1) and 5 high. */
 const LETTERS: Record<string, string[]> = {
@@ -354,6 +356,13 @@ export function makePeople(): Sprite[] {
   const salt: Palette = { W: hex('#f4f4f0'), s: hex('#c8ccd4'), g: hex('#8a8e98') };
   s.push(tiny('salt_shaker', ['.gg.', 'WWWW', 'WssW', 'WWWW', 'WWWW'], salt));
   s.push(tiny('salt_grains', ['W..W', '.W..', 'W.W.', '..W.'], salt));
+  // Her night of stealing: a coin from the money box in her hand.
+  s.push(tiny('stolen_coin', ['.yy.', 'yYYy', 'yYYy', '.yy.'], { y: hex('#c8901c'), Y: hex('#f4d040') }));
+  // The day after, out for sweets in a dress and shoes, and a lollipop in her front yard.
+  const girlByDay: Palette = { ...GIRL, C: hex('#f2c84a'), B: SHOE };
+  s.push(person('neighbour_day_a', [...GIRL_HEAD, ...GIRL_DRESS, ...GIRL_TIPTOE.a], girlByDay));
+  s.push(person('neighbour_day_b', [...GIRL_HEAD, ...GIRL_DRESS, ...GIRL_TIPTOE.b], girlByDay));
+  s.push(tiny('lollipop', ['.rr.', 'rwrr', 'rrwr', '.rr.', '..s.', '..s.', '..s.'], { r: hex('#e83c78'), w: hex('#fbe0ec'), s: hex('#f4f4f0') }));
   // Her trail: small bare feet, left and right.
   const mud: Palette = { f: [92, 66, 44, 150] };
   s.push(tiny('footprint_l', ['.f', 'ff', 'ff', '.f'], mud));

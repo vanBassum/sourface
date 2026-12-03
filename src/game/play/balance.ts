@@ -231,24 +231,30 @@ export const DRINK_MINUTES = 25;
 
 /**
  * The girl next door, from chapter 2 on (see Neighbour.ts). Some nights (`chance`, the first time for sure) she gets up
- * between `getUpFrom` and `getUpUntil`, if there are cups on the stand: her lamp is on `lampMinutes` before she comes out
- * and after she is back, she tiptoes at `speed` cells a minute and takes `saltMinutes` to salt every cup on the stand.
- * Footprints every `printEvery` cells, `printSpread` cells either side of her way. She giggles `giggleMinutes` whenever
- * someone drinks one; that customer likes the stand `dislike` less, and the cup they throw down lies there
- * `spillMinutes`.
+ * between `getUpFrom` and `getUpUntil` for one trick: salting the cups on the stand, or (`stealChance` of the nights,
+ * never the first) taking money from the money box. Her lamp is on `lampMinutes` before she comes out and after she is
+ * back, she tiptoes at `speed` cells a minute and takes `trickMinutes` at the stand. Footprints every `printEvery`
+ * cells, `printSpread` cells either side of her way. She giggles `giggleMinutes` whenever someone drinks a salted cup;
+ * that customer likes the stand `dislike` less, and the cup they throw down lies there `spillMinutes`.
+ * She takes `steal.share` of the money, in whole `steal.step`s, at most `steal.most`; less than one step is not worth
+ * getting up for. The next day, somewhere between `sweets.from` and `sweets.until`, she walks to the market for sweets
+ * (at the villagers' pace) and eats them in her front yard for `sweets.eatMinutes`.
  */
 export const NEIGHBOUR = {
   spillMinutes: 180,
   chance: 0.35,
+  stealChance: 0.5,
   getUpFrom: 22 * 60,
   getUpUntil: 23 * 60,
   lampMinutes: 6,
   speed: 0.7,
-  saltMinutes: 8,
+  trickMinutes: 8,
   printEvery: 0.5,
   printSpread: 0.12,
   giggleMinutes: 20,
   dislike: 0.4,
+  steal: { share: 0.2, step: 10, most: 500 },
+  sweets: { from: 10 * 60, until: 15 * 60, buyMinutes: 5, eatMinutes: 90 },
 };
 
 /**

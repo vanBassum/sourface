@@ -57,8 +57,8 @@ chapters:
   - title: Finding Your Flavor
     # Selling leads to better recipes. Lemons are still what holds the stand back: one tree gives about 12 cups a day with
     # a recipe to the village's taste, a second one about 24. Asks for a total, so the chapter lasts until the tree bears.
-    # From this chapter on the girl next door now and then salts the cups left on the stand at night (Neighbour.ts):
-    # not an item, she just comes.
+    # From this chapter on the girl next door now and then gets up at night (Neighbour.ts) to salt the cups left on the
+    # stand, or to take money from the money box and buy sweets with it the next day: not an item, she just comes.
     objectives:
       - text: Make or adjust a recipe
         metric: recipesMade

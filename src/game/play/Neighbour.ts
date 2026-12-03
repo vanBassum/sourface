@@ -1,16 +1,31 @@
 import type { Rng } from '@engine';
-import { NEIGHBOUR } from './balance';
+import { NEIGHBOUR, VILLAGER_SPEED } from './balance';
 import type { Store } from './Storage';
 import type { Town } from './Town';
 import { type Walker, stepTowards } from './walking';
 import { type Cell, VillageCell } from '../world/local/village';
 import { OBJECT_SPRITES } from '../world/local/vegetation';
 
+/** What she gets up for: salting the cups on the stand, or taking money from the money box. One a night. */
+export type Trick = 'salt' | 'steal';
+
 /**
- * Her night out, in order: the lamp goes on, she tiptoes to the stand, salts the cups on it, tiptoes back and goes in,
- * and the lamp stays on a little longer.
+ * Her night out, in order: the lamp goes on, she tiptoes to the stand, salts the cups on it or takes money, tiptoes back
+ * and goes in, and the lamp stays on a little longer.
  */
-export type Prank = 'lightOn' | 'sneakOut' | 'salting' | 'sneakBack' | 'lightOff';
+export type Prank = 'lightOn' | 'sneakOut' | 'salting' | 'stealing' | 'sneakBack' | 'lightOff';
+
+/** The day after taking money: to the market for sweets, buying them, back to her front yard, eating them there. */
+export type Treat = 'toMarket' | 'buying' | 'toYard' | 'eating';
+
+/** What she did that the game tells the player about. */
+export type NeighbourNews = { kind: 'stole'; cents: number } | { kind: 'eating' };
+
+/** Where she goes: the cell behind the stand, and where people stand at the market stall (-1: the village has none). */
+export interface Places {
+  stand: number;
+  market: number;
+}
 
 /** One footprint she left, in cells; `left` foot or right. */
 export interface Footprint {
@@ -30,6 +45,10 @@ export interface House {
 export interface NeighbourSave {
   prank: Prank | null;
   getsUpAt: number | null;
+  trick: Trick;
+  pocket: number;
+  treat: Treat | null;
+  treatAt: number;
   nights: number;
   x: number;
   y: number;
@@ -42,8 +61,9 @@ export interface NeighbourSave {
 }
 
 /**
- * The girl next door: from chapter 2 on she now and then gets up at night, tiptoes to the stand and salts the cups
- * left on it. She leaves footprints that stay until the next evening, and giggles at home whenever someone drinks one.
+ * The girl next door: from chapter 2 on she now and then gets up at night and tiptoes to the stand, to salt the cups left
+ * on it or to take money from the money box. She leaves footprints that stay until the next evening, giggles at home
+ * whenever someone drinks a salted cup, and spends what she took on sweets the next day.
  */
 export class Neighbour implements Walker {
   /** Cell in front of her front door. */
@@ -55,6 +75,14 @@ export class Neighbour implements Walker {
   prank: Prank | null = null;
   /** Minutes past midnight she gets up tonight; null on a night she sleeps. */
   getsUpAt: number | null = null;
+  /** What she has in mind tonight; she does the other if there is nothing for this one. */
+  trick: Trick = 'salt';
+  /** Cents she took, to spend on sweets the next day. */
+  pocket = 0;
+  /** Where she is with her sweets; null while she is not out for them. */
+  treat: Treat | null = null;
+  /** Minutes past midnight she goes for sweets, once she has money for them. */
+  treatAt = 0;
   /** Nights she went out, ever: the first time she comes for sure. */
   nights = 0;
   /** Position in cells. */
@@ -85,16 +113,21 @@ export class Neighbour implements Walker {
     return this.prank !== null;
   }
 
-  /** Outside, to be drawn. */
+  /** Outside at night, to be drawn in her nightgown. */
   get outside(): boolean {
-    return this.prank === 'sneakOut' || this.prank === 'salting' || this.prank === 'sneakBack';
+    return this.prank === 'sneakOut' || this.prank === 'salting' || this.prank === 'stealing' || this.prank === 'sneakBack';
   }
 
-  /** At bedtime: whether she gets up tonight, and when. `allowed` is whether her chapter has come. */
+  /**
+   * At bedtime: whether she gets up tonight, when, and for which trick (the first time to salt: that is how the player
+   * gets to know her), and when she would go for sweets tomorrow. `allowed` is whether her chapter has come.
+   */
   planNight(rng: Rng, allowed: boolean): void {
     this.footprints.length = 0;
     const goes = allowed && (this.nights === 0 || rng.next() < NEIGHBOUR.chance);
     this.getsUpAt = goes ? rng.range(NEIGHBOUR.getUpFrom, NEIGHBOUR.getUpUntil) : null;
+    this.trick = this.nights > 0 && rng.next() < NEIGHBOUR.stealChance ? 'steal' : 'salt';
+    this.treatAt = rng.range(NEIGHBOUR.sweets.from, NEIGHBOUR.sweets.until);
   }
 
   /** Someone drank one of her salted cups. */
@@ -103,62 +136,129 @@ export class Neighbour implements Walker {
   }
 
   /**
-   * Advances her night by `dt` game minutes at `minutes` past midnight. `standSpot` is the cell behind the stand,
-   * `cups` the poured cups she salts.
+   * Advances her by `dt` game minutes at `minutes` past midnight: her night out, or her day out for sweets. `cups` are
+   * the poured cups she salts, `money` the cents in the money box. Returns what the player gets to hear of, if anything.
    */
-  update(dt: number, minutes: number, town: Town, standSpot: number, cups: Store): void {
+  update(dt: number, minutes: number, town: Town, places: Places, cups: Store, money: number): NeighbourNews | null {
     if (this.giggle > 0) this.giggle = Math.max(0, this.giggle - dt);
-    if (this.prank === null) {
-      if (this.getsUpAt === null || minutes < this.getsUpAt || minutes >= NEIGHBOUR.getUpUntil) return;
+    if (this.prank !== null) return this.nightOut(dt, town, places, cups, money);
+    if (this.getsUpAt !== null && minutes >= this.getsUpAt && minutes < NEIGHBOUR.getUpUntil) {
       this.getsUpAt = null;
-      // Nothing on the stand to salt: she stays in bed.
-      if (cups.stock.cup === 0) return;
-      this.nights++;
-      this.prank = 'lightOn';
-      this.timer = NEIGHBOUR.lampMinutes;
-      return;
+      this.getUp(cups, money);
+      return null;
     }
+    if (this.treat === null && this.pocket === 0) return null;
+    return this.sweets(dt, minutes, town, places);
+  }
 
+  /** Out of bed for tonight's trick, or the other one if there is nothing for it; for neither she stays in bed. */
+  private getUp(cups: Store, money: number): void {
+    const canSalt = cups.stock.cup > 0;
+    const canSteal = stealable(money) > 0;
+    if (!canSalt && !canSteal) return;
+    if (this.trick === 'salt' && !canSalt) this.trick = 'steal';
+    if (this.trick === 'steal' && !canSteal) this.trick = 'salt';
+    this.nights++;
+    this.prank = 'lightOn';
+    this.timer = NEIGHBOUR.lampMinutes;
+  }
+
+  private nightOut(dt: number, town: Town, places: Places, cups: Store, money: number): NeighbourNews | null {
     this.timer -= dt;
     switch (this.prank) {
       case 'lightOn':
-        if (this.timer <= 0) this.setOut(town, this.door, standSpot, 'sneakOut');
-        return;
+        if (this.timer <= 0) this.setOut(town, this.door, places.stand, 'sneakOut');
+        return null;
       case 'sneakOut':
-        if (this.walk(town, dt)) {
-          this.prank = 'salting';
-          this.timer = NEIGHBOUR.saltMinutes;
+        if (this.tiptoe(town, dt)) {
+          this.prank = this.trick === 'salt' ? 'salting' : 'stealing';
+          this.timer = NEIGHBOUR.trickMinutes;
         }
-        return;
+        return null;
       case 'salting':
-        if (this.timer > 0) return;
+        if (this.timer > 0) return null;
         for (const p of cups.items) if (p.item === 'cup') p.salty = true;
-        this.setOut(town, standSpot, this.door, 'sneakBack');
-        return;
+        this.setOut(town, places.stand, this.door, 'sneakBack');
+        return null;
+      case 'stealing': {
+        if (this.timer > 0) return null;
+        const cents = stealable(money);
+        this.pocket += cents;
+        this.setOut(town, places.stand, this.door, 'sneakBack');
+        return cents > 0 ? { kind: 'stole', cents } : null;
+      }
       case 'sneakBack':
-        if (this.walk(town, dt)) {
+        if (this.tiptoe(town, dt)) {
           this.prank = 'lightOff';
           this.timer = NEIGHBOUR.lampMinutes;
           this.giggle = NEIGHBOUR.lampMinutes;
         }
-        return;
+        return null;
       case 'lightOff':
         if (this.timer <= 0) this.prank = null;
-        return;
+        return null;
+      default:
+        return null;
     }
   }
 
+  /** With money in her pocket, the day after: to the market for sweets (if there is one), then eating them in her front yard. */
+  private sweets(dt: number, minutes: number, town: Town, places: Places): NeighbourNews | null {
+    switch (this.treat) {
+      case null:
+        if (minutes < this.treatAt || minutes >= NEIGHBOUR.sweets.until) return null;
+        if (places.market < 0) return this.startEating(town);
+        this.goTo(town, this.door, places.market);
+        this.treat = 'toMarket';
+        return null;
+      case 'toMarket':
+        if (!this.walk(town, dt * VILLAGER_SPEED, false)) return null;
+        this.treat = 'buying';
+        this.timer = NEIGHBOUR.sweets.buyMinutes;
+        return null;
+      case 'buying':
+        this.timer -= dt;
+        if (this.timer > 0) return null;
+        this.goTo(town, places.market, this.door);
+        this.treat = 'toYard';
+        return null;
+      case 'toYard':
+        return this.walk(town, dt * VILLAGER_SPEED, false) ? this.startEating(town) : null;
+      case 'eating':
+        this.timer -= dt;
+        if (this.timer <= 0) this.treat = null;
+        return null;
+    }
+  }
+
+  private startEating(town: Town): NeighbourNews {
+    this.x = town.cellX(this.door) + 0.5;
+    this.y = town.cellY(this.door) + 0.5;
+    this.pocket = 0;
+    this.treat = 'eating';
+    this.timer = NEIGHBOUR.sweets.eatMinutes;
+    return { kind: 'eating' };
+  }
+
   private setOut(town: Town, from: number, to: number, prank: 'sneakOut' | 'sneakBack'): void {
+    this.goTo(town, from, to);
+    this.prank = prank;
+  }
+
+  private goTo(town: Town, from: number, to: number): void {
     this.x = town.cellX(from) + 0.5;
     this.y = town.cellY(from) + 0.5;
     this.path = town.path(from, to) ?? [];
     this.step = 0;
-    this.prank = prank;
   }
 
-  /** Tiptoes along her path, leaving footprints; true once there. */
-  private walk(town: Town, dt: number): boolean {
-    let distance = dt * NEIGHBOUR.speed;
+  /** Tiptoes along her path at night, leaving footprints; true once there. */
+  private tiptoe(town: Town, dt: number): boolean {
+    return this.walk(town, dt * NEIGHBOUR.speed, true);
+  }
+
+  /** Goes `distance` cells along her path, leaving footprints if `prints`; true once there. */
+  private walk(town: Town, distance: number, prints: boolean): boolean {
     while (distance > 0 && this.step < this.path.length) {
       const c = this.path[this.step];
       const toX = town.cellX(c) + 0.5;
@@ -167,7 +267,7 @@ export class Neighbour implements Walker {
       const dy = toY - this.y;
       const d = Math.hypot(dx, dy);
       distance = stepTowards(this, toX, toY, distance);
-      if (d > 0) this.leavePrint(dx / d, dy / d);
+      if (prints && d > 0) this.leavePrint(dx / d, dy / d);
       if (this.x === toX && this.y === toY) this.step++;
     }
     return this.step >= this.path.length;
@@ -183,13 +283,17 @@ export class Neighbour implements Walker {
   }
 
   save(): NeighbourSave {
-    const { prank, getsUpAt, nights, x, y, stride, path, step, timer, footprints, giggle } = this;
-    return { prank, getsUpAt, nights, x, y, stride, path, step, timer, footprints, giggle };
+    const { prank, getsUpAt, trick, pocket, treat, treatAt, nights, x, y, stride, path, step, timer, footprints, giggle } = this;
+    return { prank, getsUpAt, trick, pocket, treat, treatAt, nights, x, y, stride, path, step, timer, footprints, giggle };
   }
 
   load(data: NeighbourSave): void {
     this.prank = data.prank;
     this.getsUpAt = data.getsUpAt;
+    this.trick = data.trick;
+    this.pocket = data.pocket;
+    this.treat = data.treat;
+    this.treatAt = data.treatAt;
     this.nights = data.nights;
     this.x = data.x;
     this.y = data.y;
@@ -201,6 +305,12 @@ export class Neighbour implements Walker {
     this.footprints.splice(0, this.footprints.length, ...data.footprints);
     this.giggle = data.giggle;
   }
+}
+
+/** What she takes from a money box with `money` cents in it, in whole steps: 0 if that is not worth getting up for. */
+function stealable(money: number): number {
+  const { share, step, most } = NEIGHBOUR.steal;
+  return Math.min(most, Math.floor((money * share) / step) * step);
 }
 
 /** Houses that have a skylight sprite (see scripts/assets/iso-models.ts): facing south, as their names without a suffix. */

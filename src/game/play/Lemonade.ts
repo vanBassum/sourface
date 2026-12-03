@@ -8,7 +8,7 @@ import {
 import { type Ledger, newLedger } from './Ledger';
 import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
-import { Neighbour, type NeighbourSave } from './Neighbour';
+import { Neighbour, type NeighbourNews, type NeighbourSave } from './Neighbour';
 import { Objectives, type ObjectivesSave } from './Objectives';
 import { UPGRADES } from './progression';
 import { type Stat, minutesToGrow, skillFactor, startingStats, traitEffect, wageFor } from './Skills';
@@ -58,7 +58,7 @@ export interface Spill {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -640,7 +640,7 @@ export class Lemonade {
       if (v.mood && (v.moodTime -= seconds) <= 0) v.mood = null;
     }
     for (const w of this.workers) this.updateWorker(w, dt);
-    this.neighbour.update(dt, this.minutes, this.town, this.spots.stand, this.output);
+    this.hearOfNeighbour(this.neighbour.update(dt, this.minutes, this.town, this.spots, this.output, this.money));
     this.dryUp(dt);
     if (open) for (const w of this.employees) this.clockOn(w, dt);
     this.objectives.update(this);
@@ -670,6 +670,18 @@ export class Lemonade {
         w.water++;
       }
     }
+  }
+
+  /** What the girl next door did: money she took is gone from the box (and the books), and sweets are noticed. */
+  private hearOfNeighbour(news: NeighbourNews | null): void {
+    if (!news) return;
+    if (news.kind === 'eating') {
+      this.say('The girl next door is eating a big bag of sweets in her front yard... where did she get the money for that?');
+      return;
+    }
+    this.money -= news.cents;
+    this.today.stolen += news.cents;
+    this.say(`Someone took $${(news.cents / 100).toFixed(2)} from the money box... and who left those little footprints by the stand?`);
   }
 
   /** Thrown-down cups soak away. */

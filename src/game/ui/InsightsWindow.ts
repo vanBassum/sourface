@@ -9,7 +9,7 @@ type InsightTab = 'finances';
 const TABS: readonly [InsightTab, string, string][] = [['finances', 'Finances', 'coins']];
 
 const CHART_HEIGHT = 130;
-const COST_COLOR = { building: '#a77bd0', supplies: '#f4cf3a', wages: '#4a9be0' } as const;
+const COST_COLOR = { building: '#a77bd0', supplies: '#f4cf3a', wages: '#4a9be0', stolen: '#e8709a' } as const;
 
 export const INSIGHTS_CSS = `
 .li-tabs { display: flex; gap: 8px; padding: 8px 12px 0; }
@@ -129,6 +129,7 @@ export class InsightsWindow {
       line(false, 'Ingredients', t.supplies),
       line(false, 'Building', t.building),
       line(false, 'Wages', t.wages),
+      t.stolen > 0 ? line(false, 'Stolen', t.stolen) : '',
       `<div class="li-total${p < 0 ? ' loss' : ''}"><span>Profit</span>${signed(p)}</div>`,
     );
   }
@@ -149,10 +150,12 @@ export class InsightsWindow {
   /** What the money went to over these days, as a ring and a list. */
   private costs(days: Ledger[]): string {
     const sum = (f: (l: Ledger) => number): number => days.reduce((s, l) => s + f(l), 0);
+    const stolen = sum((l) => l.stolen);
     const parts: [string, number, string][] = [
       ['Building', sum((l) => l.building), COST_COLOR.building],
       ['Ingredients', sum((l) => l.supplies), COST_COLOR.supplies],
       ['Wages', sum((l) => l.wages), COST_COLOR.wages],
+      ...(stolen > 0 ? [['Stolen', stolen, COST_COLOR.stolen] as [string, number, string]] : []),
     ];
     const total = parts.reduce((s, [, c]) => s + c, 0);
     let from = 0;

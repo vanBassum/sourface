@@ -1,4 +1,5 @@
 import type { Lemonade } from './play/Lemonade';
+import type { Neighbour } from './play/Neighbour';
 import type { Villager } from './play/VillageLife';
 import { type Place, type Worker, carriedAs } from './play/Worker';
 import { ITEM_SIZE, NIGHT_UNTIL, SUN_DOWN } from './play/balance';
@@ -180,7 +181,8 @@ export class GameView {
 
   /**
    * The girl next door: her lamp while she is up, tiptoeing to the stand and back (bobbing on her toes), shaking salt
-   * over the cups, her footprints, and her looking out of the skylight, giggling, when someone drinks one.
+   * over the cups or pocketing coins, her footprints, her looking out of the skylight, giggling, when someone drinks a
+   * salted cup, and her day out for sweets.
    */
   private neighbourActors(sim: Lemonade, time: number, put: (name: string, x: number, y: number, lift?: number, extra?: Partial<Actor>) => void): void {
     const { town, neighbour: n } = sim;
@@ -198,8 +200,15 @@ export class GameView {
         put('bubble_giggle', wx(n.house.x), wy(n.house.y), f.ay + 2, { shift: f.w / 2 - f.ax, overlay: true });
       }
     }
+    if (n.treat !== null) return this.girlWithSweets(n, time, (name, x, y, lift, extra) => put(name, wx(x), wy(y), lift, extra));
     if (!n.outside) return;
 
+    if (n.prank === 'stealing') {
+      put('neighbour_a', wx(n.x), wy(n.y));
+      // Coins going from the box into her hand, one after another.
+      put('stolen_coin', wx(n.x), wy(n.y), 10 + Math.round((time * 6) % 6), { shift: 5, bias: 2 });
+      return;
+    }
     if (n.prank === 'salting') {
       put('neighbour_a', wx(n.x), wy(n.y));
       const shake = Math.round(Math.sin(time * 18) * 1.5);
@@ -211,6 +220,19 @@ export class GameView {
     const phase = Math.floor(n.stride * 2.5) % 4;
     const bob = Math.round(Math.abs(Math.sin(n.stride * Math.PI * 1.25)) * 2);
     put(`neighbour_${phase % 2 === 0 ? 'b' : 'a'}`, wx(n.x), wy(n.y), bob, { flip: phase === 2 });
+  }
+
+  /** The day after she took money: walking to the market and back in her day clothes, then licking a lollipop in her front yard. */
+  private girlWithSweets(n: Neighbour, time: number, put: (name: string, x: number, y: number, lift?: number, extra?: Partial<Actor>) => void): void {
+    if (n.treat === 'eating') {
+      put('neighbour_day_a', n.x, n.y);
+      // Up to her mouth for a lick now and then.
+      const lick = time % 1.6 < 0.4 ? 3 : 0;
+      put('lollipop', n.x, n.y, 10 + lick, { shift: 5, bias: 2 });
+      return;
+    }
+    const phase = Math.floor(n.stride * 2) % 4;
+    put(`neighbour_day_${phase % 2 === 0 ? 'b' : 'a'}`, n.x, n.y, 0, { flip: phase === 2 });
   }
 
   /**
