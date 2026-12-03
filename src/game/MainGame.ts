@@ -14,7 +14,7 @@ import { Town } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { deleteSave, lastPlayedSeed, readSave, writeSave } from './saves';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
-import { GameHud, type WindowId } from './ui/GameHud';
+import { CHEAT_SPEEDS, GameHud, type WindowId } from './ui/GameHud';
 import { Hud } from './ui/Hud';
 import type { World } from './world/World';
 import { generateWorld } from './world/gen/generateWorld';
@@ -137,7 +137,8 @@ export class MainGame implements Game {
   /** One step of the lemonade game: keys, then the simulation. */
   private updateGame(dt: number, input: Input, sim: Lemonade): void {
     if (input.wasPressed('Space')) this.speed = this.speed === 0 ? 1 : 0;
-    [1, 2, 4].forEach((speed, i) => {
+    // Cheat for testing: keys 1, 2, 3 for the faster speeds.
+    CHEAT_SPEEDS.forEach((speed, i) => {
       if (input.wasPressed(`Digit${i + 1}`) || input.wasPressed(`Numpad${i + 1}`)) this.speed = speed;
     });
     if (input.wasPressed('Escape')) this.gameHud.show(null);

@@ -55,10 +55,13 @@ interface Label {
   shownProgress: number;
 }
 
-const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
+/** The player only pauses and plays; faster speeds are a cheat for testing, in development builds only. */
+const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '▶']];
+export const CHEAT_SPEEDS: readonly number[] = import.meta.env.DEV ? [2, 4, 8] : [];
 
 
 const CSS = `
+.lh .lh-cheat { background: #f4d4c8; border-color: #b03a2e; color: #b03a2e; }
 .lh { position: fixed; color: #3a2a1c; font: 600 15px/1.45 ui-rounded, 'Segoe UI', system-ui, sans-serif; user-select: none; }
 .lh-box { background: #fbefd2; border: 4px solid #4a2f1e; border-radius: 12px; box-shadow: inset 0 0 0 3px #f6dfae, 0 4px 0 #2e1d12; }
 .lh-top { top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 14px; white-space: nowrap; }
@@ -211,7 +214,7 @@ export class GameHud {
     this.bottom = el('lh lh-bottom');
     this.bottom.innerHTML = `<span class="lh-toast" data-f="toast" style="opacity:0"></span>`;
     this.help = el('lh lh-help');
-    this.help.textContent = 'Drag / WASD: camera · wheel: zoom · click people and things · space: pause · 1 2 3: speed · M: map';
+    this.help.textContent = 'Drag / WASD: camera · wheel: zoom · click people and things · space: pause/play · M: map';
     this.summary = el('lh lh-box lh-summary');
     this.summary.style.opacity = '0';
     this.goals = el('lh lh-box lh-goals');
@@ -233,10 +236,15 @@ export class GameHud {
       for (const f of root.querySelectorAll<HTMLElement>('[data-f]')) this.fields.set(f.dataset.f ?? '', f);
     }
     const speeds = this.fields.get('speeds');
-    for (const [speed, label] of SPEEDS) {
+    const cheats: [number, string][] = CHEAT_SPEEDS.map((speed) => [speed, `${speed}×`]);
+    for (const [speed, label] of [...SPEEDS, ...cheats]) {
       const b = document.createElement('button');
       b.textContent = label;
       b.style.marginLeft = '3px';
+      if (speed > 1) {
+        b.classList.add('lh-cheat');
+        b.title = 'Cheat: faster time';
+      }
       this.bind(b, () => setSpeed(speed));
       this.speedButtons.set(speed, b);
       speeds?.append(b);
