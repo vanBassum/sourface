@@ -54,6 +54,8 @@ export interface Villager extends Walker {
   resumeCell: number;
   resumeGoal: Goal;
   mood: Mood | null;
+  /** What they say out loud about the cup they just tasted, while their thought bubble shows. */
+  saying: Remark | null;
   moodTime: number;
   /** Cups bought, ever. */
   bought: number;
@@ -168,6 +170,7 @@ export class VillageLife {
         resumeCell: door,
         resumeGoal: 'home',
         mood: null,
+        saying: null,
         moodTime: 0,
         bought: 0,
       });
@@ -217,6 +220,7 @@ export class VillageLife {
       v.y = this.town.cellY(v.home) + 0.5;
       v.timer = rng.range(10, 150);
       v.mood = null;
+      v.saying = null;
       v.drinking = 0;
       v.thirst = rng.range(0.1, 0.5);
       v.money = Math.min(3000, v.money + rng.int(2, 7) * 100);

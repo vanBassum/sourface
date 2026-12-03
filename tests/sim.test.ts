@@ -19,13 +19,20 @@ function maker(seed: string): () => Lemonade {
   return make;
 }
 
+/** A new game in which the player has picked the first recipe, so the kid starts brewing. */
+function newGame(make: () => Lemonade): Lemonade {
+  const sim = make();
+  sim.brewRecipe(0);
+  return sim;
+}
+
 function playUntilDay(sim: Lemonade, day: number): void {
   while (sim.day < day) sim.update(STEP, 1);
 }
 
 /** A game with everything in it: all upgrades, two helpers, buying, recipes and the girl next door. */
 function fullGame(make: () => Lemonade): Lemonade {
-  const sim = make();
+  const sim = newGame(make);
   sim.money = 100_000;
   sim.jumpToChapter(chapterOf('people'));
   const upgrades: UpgradeId[] = ['jug', 'shelf', 'shed', 'tree', 'stand', 'lemonBuying'];
@@ -45,7 +52,7 @@ test('the simulation plays out exactly as before', () => {
   const now: Record<string, string> = {};
   for (const seed of SEEDS) {
     const make = maker(seed);
-    const fresh = make();
+    const fresh = newGame(make);
     playUntilDay(fresh, 4);
     now[`${seed} from the start, day 4`] = digest(fresh);
     const full = fullGame(make);

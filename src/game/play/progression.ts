@@ -16,6 +16,7 @@ export const cupsSoldEver = (sim: Lemonade): number => allDays(sim).reduce((sum,
 
 /** The numbers objectives in progression.yaml can ask for. */
 const METRICS = {
+  recipeChosen: (sim: Lemonade) => (sim.recipeChosen ? 1 : 0),
   collected: (sim: Lemonade) => sim.totals.collected,
   brewed: (sim: Lemonade) => sim.totals.brewed,
   bought: (sim: Lemonade) => sim.totals.bought,
@@ -25,6 +26,7 @@ const METRICS = {
   chapterSold: (sim: Lemonade) => cupsSoldEver(sim) - sim.objectives.soldBeforeChapter,
   // Today only, so the player sees how close today is; reached once any day gets there (objectives stay reached).
   daySold: (sim: Lemonade) => sim.today.sold,
+  dayPerfect: (sim: Lemonade) => sim.today.remarks.perfect,
 } satisfies Record<string, (sim: Lemonade) => number>;
 export type Metric = keyof typeof METRICS;
 

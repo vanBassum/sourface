@@ -230,7 +230,7 @@ export const PATIENCE = 25;
 export const DRINK_MINUTES = 25;
 
 /**
- * The girl next door, from chapter 2 on (see Neighbour.ts). Some nights (`chance`, the first time for sure) she gets up
+ * The girl next door, from chapter `fromChapter` (0-based) on (see Neighbour.ts). Some nights (`chance`, the first time for sure) she gets up
  * between `getUpFrom` and `getUpUntil` for one trick: salting the cups on the stand, or (`stealChance` of the nights,
  * never the first) taking money from the money box. Her lamp is on `lampMinutes` before she comes out and after she is
  * back, she tiptoes at `speed` cells a minute and takes `trickMinutes` at the stand. Footprints every `printEvery`
@@ -241,6 +241,7 @@ export const DRINK_MINUTES = 25;
  * (at the villagers' pace) and eats them in her front yard for `sweets.eatMinutes`.
  */
 export const NEIGHBOUR = {
+  fromChapter: 1,
   spillMinutes: 180,
   chance: 0.35,
   stealChance: 0.5,

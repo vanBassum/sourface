@@ -6,7 +6,7 @@ import {
   FIRST_LEMONS, LEMON_SELL_PRICE, THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH, YARD_WELL,
 } from './balance';
 import { type Ledger, newLedger } from './Ledger';
-import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
+import { type Recipe, type Remark, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
 import { Neighbour, type NeighbourNews, type NeighbourSave } from './Neighbour';
 import { Objectives, type ObjectivesSave } from './Objectives';
@@ -58,7 +58,7 @@ export interface Spill {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -88,6 +88,7 @@ export interface GameSave {
   price: number;
   recipes: SavedRecipe[];
   brewing: number;
+  recipeChosen: boolean;
   openAt: number;
   closeAt: number;
   built: Record<UpgradeId, boolean>;
@@ -153,6 +154,8 @@ export class Lemonade {
   /** The player's recipes; `brewing` is the one the kid makes. Cups remember the recipe they were made with. */
   readonly recipes: SavedRecipe[] = RECIPE.starters.map((s) => ({ name: s.name, recipe: { ...s.recipe } }));
   brewing = 0;
+  /** Whether the player has picked what the kid brews: until then the kid only fetches ingredients, and waits. */
+  recipeChosen = false;
   readonly villageName: string;
   /** What this village likes on average: hidden, the player finds out by selling. */
   readonly villageTaste: Taste;
@@ -379,6 +382,7 @@ export class Lemonade {
   saveRecipe(index: number, recipe: Recipe): void {
     const r = this.recipes[index];
     if (!r) return;
+    if (!this.recipeChosen) this.brewRecipe(index);
     const fitted = fitRecipe(recipe, this.jug.holds);
     if (sameRecipe(fitted, r.recipe)) return;
     r.recipe = fitted;
@@ -390,7 +394,10 @@ export class Lemonade {
     if (this.recipes.length >= RECIPE.maxSaved) return -1;
     this.recipes.push({ name: name.trim() || 'Lemonade', recipe: fitRecipe(recipe, this.jug.holds) });
     this.totals.recipesMade++;
-    return this.recipes.length - 1;
+    const index = this.recipes.length - 1;
+    // The first recipe the player makes is the one the kid brews.
+    if (!this.recipeChosen) this.brewRecipe(index);
+    return index;
   }
 
   renameRecipe(index: number, name: string): void {
@@ -406,9 +413,11 @@ export class Lemonade {
     return true;
   }
 
-  /** From now on the kid brews this recipe. Before the Recipe menu comes, the kid sticks to the first one. */
+  /** From now on the kid brews this recipe. */
   brewRecipe(index: number): void {
-    if (this.recipes[index] && this.objectives.isAvailable('recipe')) this.brewing = index;
+    if (!this.recipes[index] || !this.objectives.isAvailable('recipe')) return;
+    this.brewing = index;
+    this.recipeChosen = true;
   }
 
   /** The name of a saved recipe that is the same as `recipe`, if there is one. */
@@ -541,6 +550,7 @@ export class Lemonade {
       price: this.price,
       recipes: this.recipes,
       brewing: this.brewing,
+      recipeChosen: this.recipeChosen,
       openAt: this.openAt,
       closeAt: this.closeAt,
       built: this.built,
@@ -577,6 +587,7 @@ export class Lemonade {
     this.price = data.price;
     this.recipes.splice(0, this.recipes.length, ...data.recipes);
     this.brewing = data.brewing;
+    this.recipeChosen = data.recipeChosen;
     this.openAt = data.openAt;
     this.closeAt = data.closeAt;
     Object.assign(this.built, data.built);
@@ -637,7 +648,10 @@ export class Lemonade {
 
     for (const v of this.villagers) {
       this.updateVillager(v, dt);
-      if (v.mood && (v.moodTime -= seconds) <= 0) v.mood = null;
+      if (v.mood && (v.moodTime -= seconds) <= 0) {
+        v.mood = null;
+        v.saying = null;
+      }
     }
     for (const w of this.workers) this.updateWorker(w, dt);
     this.hearOfNeighbour(this.neighbour.update(dt, this.minutes, this.town, this.spots, this.output, this.money));
@@ -701,8 +715,7 @@ export class Lemonade {
     this.summary = this.today;
     this.today = newLedger(this.day + 1);
     this.objectives.startNextChapter(this);
-    // The girl next door comes with chapter 2, the one that brings recipes.
-    this.neighbour.planNight(this.rng, this.objectives.isAvailable('recipe'));
+    this.neighbour.planNight(this.rng, this.objectives.chapter >= NEIGHBOUR.fromChapter);
   }
 
   /**
@@ -751,6 +764,7 @@ export class Lemonade {
   // --- the workers ---
 
   private canBrew(): boolean {
+    if (!this.recipeChosen) return false;
     const need = this.jugNeeds;
     return ITEMS.every((i) => this.stand.stock[i] >= need[i]) && this.output.spaceFor('cup') >= cupsOf(this.recipe);
   }
@@ -912,6 +926,7 @@ export class Lemonade {
     } else if (stockTotal(this.missingForBatch()) > 0 && !w.note) {
       w.note = 'Waiting for ingredients';
     }
+    if (!this.recipeChosen && !w.note) w.note = 'Which lemonade shall I make?';
     if (this.open && w.tasks.sell) {
       if (!w.note && this.cups === 0) w.note = 'Sold out';
       if (!w.note && this.cups >= this.goal.cup) w.note = 'Enough cups ready';
@@ -1430,8 +1445,8 @@ export class Lemonade {
     // How it tasted, and whether it felt like a good deal.
     const taste = tasteOf(cup.recipe ?? this.recipe);
     const m = match(taste, v.taste);
-    // Until the player can change the recipe (chapter 2), its taste does not count: nobody says what they think of
-    // it, nobody tips for it and nobody minds it.
+    // Until the player can change the recipe, its taste does not count: nobody says what they think of it, nobody tips
+    // for it and nobody minds it.
     const feedback = this.objectives.isAvailable('recipe');
     if (feedback) {
       v.lastMatch = m;
@@ -1454,7 +1469,7 @@ export class Lemonade {
     let score = !feedback ? CUP_SCORE.untasted : m > CUP_SCORE.greatMatch ? CUP_SCORE.great : m > CUP_SCORE.fineMatch ? CUP_SCORE.fine : CUP_SCORE.bad;
     if (this.price < worth * CUP_SCORE.bargain) score += CUP_SCORE.bargainBonus;
     score += SKILL.liking * (charm - 1) + traitEffect(seller.trait).cheer;
-    this.think(v, score > CUP_SCORE.loved ? 'love' : score > 0 ? 'happy' : 'yuck');
+    this.think(v, score > CUP_SCORE.loved ? 'love' : score > 0 ? 'happy' : 'yuck', feedback ? v.lastRemark : null);
     v.liking = clamp(v.liking + score * LIKING.perScore, -1, 1);
     this.leaveQueue(v);
   }
@@ -1475,8 +1490,10 @@ export class Lemonade {
     this.leaveQueue(v);
   }
 
-  private think(v: Villager, mood: Mood): void {
+  /** A thought bubble over `v`'s head, with what they say about their cup if they just tasted one. */
+  private think(v: Villager, mood: Mood, saying: Remark | null = null): void {
     v.mood = mood;
+    v.saying = saying;
     v.moodTime = MOOD_SECONDS;
   }
 }

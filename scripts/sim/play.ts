@@ -156,6 +156,7 @@ export function play(make: () => Lemonade, setUp: SetUp, options: Options): Play
     if (required) sim.buildFree(required);
     sim.buildFree(id);
   }
+  // Saving a recipe also picks it, so the kid starts brewing.
   if (sim.objectives.isAvailable('recipe')) sim.saveRecipe(0, bestRecipe(sim));
   if (sim.objectives.isAvailable('supplies')) setGoals(sim);
   for (let k = 0; k < setUp.helpers; k++) sim.hire(Math.min(setUp.hire ?? Infinity, sim.candidates.length - 1));

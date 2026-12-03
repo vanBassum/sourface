@@ -5,17 +5,17 @@ Targets (cups a day per chapter, upgrades paying back in 3-10 days) are proposed
 
 
 CHAPTER 1: THE LEMONADE STAND (target 10 cups)
-the first recipe, taste does not count; mum's sugar is free. The game asks: Collect your first ingredients; Produce your first lemonade; Make your first sale; Sell 15 cups in a single day.
+best recipe, taste counts; mum's sugar is free. The game asks: Choose a recipe for Sam to brew; Collect your first ingredients; Produce your first lemonade; Make your first sale; Sell 15 cups in a single day.
 
 set-up            cups of target  best   profit   wanted  unmet sold out too dear left line line full
-nothing           16.6      166%    28    $7.28     79.2    79%     51.7      5.1       5.1       0.7
+nothing           13.6      136%    38    $8.92     85.3    84%     63.3      3.2       3.6       1.6
 
 set-up        jug: brews  enough shelf full no ingr. no hands  limit           Sam: walk  fetch  brew  sell  wait  helpers busy
-nothing              10%      0%         9%      81%       0%  no ingredients        30%     8%   10%    7%   45%             -
+nothing               8%      0%        28%      64%       0%  no ingredients        25%     6%    8%    5%   55%             -
 
 
 CHAPTER 2: FINDING YOUR FLAVOR (target 20 cups)
-best recipe, taste counts; mum's sugar is free. The game asks: Make or adjust a recipe; Sell 50 cups.
+best recipe, taste counts; mum's sugar is free. The game asks: Have 5 customers call it perfect in a single day; Sell 50 cups.
 
 set-up            cups of target  best   profit   wanted  unmet sold out too dear left line line full
 nothing           13.4       67%    38    $8.52     83.6    84%     62.2      3.0       3.6       1.3

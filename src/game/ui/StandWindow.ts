@@ -119,8 +119,10 @@ export class StandWindow {
   private recipe(sim: Lemonade): string {
     // Before the Recipe menu comes, there is only the one recipe to show.
     if (!sim.objectives.isAvailable('recipe')) return lw('lw-panel', lw('ls-recipe', bottle(sim.recipe, 3), `<b>${escapeHtml(sim.recipes[sim.brewing].name)}</b>`));
-    const options = sim.recipes.map((r, i) => `<option value="${i}"${i === sim.brewing ? ' selected' : ''}>${escapeHtml(r.name)}</option>`).join('');
-    return lw('lw-panel', lw('ls-recipe', bottle(sim.recipe, 3), `<select data-sel="brew" title="The recipe ${sim.kid.name} brews">${options}</select>`, btn('show:recipe', '✎ Recipes')));
+    const options = sim.recipes.map((r, i) => `<option value="${i}"${sim.recipeChosen && i === sim.brewing ? ' selected' : ''}>${escapeHtml(r.name)}</option>`).join('');
+    // Nothing chosen yet: the list asks for a choice, so picking even the first recipe counts as a change.
+    const ask = sim.recipeChosen ? '' : '<option value="" disabled selected>Choose a recipe…</option>';
+    return lw('lw-panel', lw('ls-recipe', bottle(sim.recipe, 3), `<select data-sel="brew" title="The recipe ${sim.kid.name} brews">${ask}${options}</select>`, btn('show:recipe', '✎ Recipes')));
   }
 
   /** The jug and the shelf of poured cups: what is being made, what waits for customers. */

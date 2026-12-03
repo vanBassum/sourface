@@ -5,7 +5,7 @@ import { type GameAssets, loadAssets } from './render/assets';
 import { ViewMode, colorizeWorld } from './render/colorize';
 import { type DetailChunk, DetailRenderer } from './render/DetailRenderer';
 import { OCEAN_DEEP } from './render/palette';
-import { GameView, daylight, workerSpot } from './GameView';
+import { GameView, daylight, villagerSpot, workerSpot } from './GameView';
 import { ambientActors } from './render/Ambience';
 import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
 import { UPGRADES, chapterOf, isUpgrade } from './play/progression';
@@ -15,7 +15,8 @@ import { Town, surveyGround } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { deleteSave, lastPlayedSeed, readSave, writeSave } from './saves';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
-import { CHEAT_SPEEDS, GameHud, isWindowId } from './ui/GameHud';
+import { CHEAT_SPEEDS, GameHud, type OverheadLabel, isWindowId } from './ui/GameHud';
+import { REMARK_TEXT } from './ui/RecipeWorkshop';
 import { Hud } from './ui/Hud';
 import type { World } from './world/World';
 import { generateWorld } from './world/gen/generateWorld';
@@ -156,24 +157,34 @@ export class MainGame implements Game {
       sim.summary = null;
     }
     this.gameHud.update(sim, this.speed, dt);
-    this.gameHud.setActivities(this.workerLabels(sim));
+    this.gameHud.setLabels(this.overheadLabels(sim));
     if (this.speed > 0) this.playTime += dt;
     this.actors = this.view?.actors(sim, this.playTime) ?? [];
     if ((this.saveTimer -= dt) <= 0) this.saveGame();
   }
 
-  /** What each worker is doing, floating above their head (above the door while they are inside); a label that would cover another goes up. */
-  private workerLabels(sim: Lemonade): { text: string; progress: number | null; x: number; y: number }[] {
+  /**
+   * Floating above heads: what each worker is doing (above the door while they are inside), and what a customer
+   * says about the cup they just tasted. A label that would cover another goes up.
+   */
+  private overheadLabels(sim: Lemonade): OverheadLabel[] {
     const { town } = sim;
-    const labels: { text: string; progress: number | null; x: number; y: number }[] = [];
-    for (const w of sim.workers) {
-      const at = workerSpot(w, w === sim.kid);
+    const labels: OverheadLabel[] = [];
+    const above = (at: { x: number; y: number }, artHeight: number): { x: number; y: number } => {
       const foot = this.camera.worldToScreen(town.worldX(at.x), town.worldY(at.y));
       const x = foot.x / dpr();
-      let y = (foot.y - (w.inside ? 30 : 24) * ART * this.camera.zoom) / dpr();
+      let y = (foot.y - artHeight * ART * this.camera.zoom) / dpr();
       while (labels.some((l) => Math.abs(l.x - x) < 120 && Math.abs(l.y - y) < 24)) y -= 26;
+      return { x, y };
+    };
+    for (const w of sim.workers) {
       const act = activityOf(w, w === sim.kid);
-      labels.push({ text: act.text, progress: act.progress, x, y });
+      labels.push({ text: act.text, progress: act.progress, says: false, ...above(workerSpot(w, w === sim.kid), w.inside ? 30 : 24) });
+    }
+    for (const v of sim.villagers) {
+      if (!v.saying || v.state === 'home' || v.state === 'inside') continue;
+      // Over their thought bubble.
+      labels.push({ text: REMARK_TEXT[v.saying], progress: null, says: true, ...above(villagerSpot(v), 36) });
     }
     return labels;
   }

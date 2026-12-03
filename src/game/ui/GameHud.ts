@@ -2,6 +2,7 @@ import { NIGHT_UNTIL, type Occupation, SUN_DOWN } from '../play/balance';
 import { CHAPTERS, isUpgrade } from '../play/progression';
 import { type Ledger, spent } from '../play/Ledger';
 import type { Lemonade } from '../play/Lemonade';
+import { REMARKS } from '../play/Recipe';
 import type { Villager } from '../play/VillageLife';
 import { type Place, TASKS } from '../play/Worker';
 import { formatMoney, formatTime, percent } from './format';
@@ -58,6 +59,16 @@ function hasWindow(sim: Lemonade, id: WindowId): boolean {
 
 
 /** The label above one worker's head. */
+/** A label floating over someone's head, in CSS pixels: what a worker is doing, or (`says`) what a customer says. */
+export interface OverheadLabel {
+  text: string;
+  /** 0..1, or null for no progress bar. */
+  progress: number | null;
+  says: boolean;
+  x: number;
+  y: number;
+}
+
 interface Label {
   root: HTMLDivElement;
   text: HTMLElement;
@@ -124,6 +135,9 @@ const CSS = `
 .lh-bottom { left: 50%; bottom: 96px; transform: translateX(-50%); text-align: center; pointer-events: none; }
 .lh-toast { display: inline-block; padding: 5px 14px; background: #fff; border: 3px solid #6a462c; border-radius: 10px; transition: opacity 0.4s; }
 .lh-kid { transform: translate(-50%, -100%); padding: 2px 9px 4px; font-size: 13px; white-space: nowrap; background: #fbefd2; border: 3px solid #4a2f1e; border-radius: 8px; box-shadow: 0 2px 0 #2e1d12; pointer-events: none; }
+.lh-kid.says { font-style: italic; background: #fff; border-color: #6a462c; border-radius: 12px; box-shadow: 0 2px 0 #6a462c; }
+@keyframes lh-call { 0%, 100% { box-shadow: inset 0 -3px 0 #d79e24, 0 0 0 0 #fff0; } 50% { box-shadow: inset 0 -3px 0 #d79e24, 0 0 0 6px #fffa; } }
+.lh-tools button.call { animation: lh-call 1.2s ease-in-out infinite; background: #fbdc72; }
 .lh-bar { height: 6px; margin-top: 2px; background: #e3cf9e; border-radius: 3px; overflow: hidden; }
 .lh-bar > i { display: block; height: 100%; background: #6fae3e; }
 .lh-help { left: 12px; bottom: 10px; max-width: calc(50vw - 300px); color: #fff; text-shadow: 0 1px 2px #000; font-size: 12px; opacity: 0.8; pointer-events: none; }
@@ -186,7 +200,7 @@ export class GameHud {
   private resumeSpeed: number | null = null;
   private speed = 1;
   private readonly setSpeed: (speed: number) => void;
-  /** Labels above the workers: what they are doing, with a progress bar. */
+  /** Labels above heads: what the workers are doing, with a progress bar, and what customers say. */
   private readonly labels: Label[] = [];
   private readonly parent: HTMLElement;
   private visible = true;
@@ -209,6 +223,8 @@ export class GameHud {
   private readonly peopleWindow = new PeopleWindow();
   private readonly developmentWindow = new DevelopmentWindow();
   private readonly objectivesPanel = new ObjectivesPanel();
+  /** Whether the Recipe menu has opened by itself, for a game where the kid waits for a recipe: only once. */
+  private askedForRecipe = false;
 
   constructor(setSpeed: (speed: number) => void, reset: () => void, parent: HTMLElement = document.body) {
     this.setSpeed = setSpeed;
@@ -398,6 +414,7 @@ export class GameHud {
     for (const [s, b] of this.speedButtons) b.classList.toggle('on', s === speed);
     for (const [m, b] of this.menuButtons) b.style.display = hasWindow(sim, m) ? '' : 'none';
     if (this.open && !hasWindow(sim, this.open)) this.show(null);
+    this.askForRecipe(sim);
 
     if (this.toastTimer > 0 && (this.toastTimer -= seconds) <= 0) (this.fields.get('toast') as HTMLElement).style.opacity = '0';
     if (this.summaryTimer > 0 && (this.summaryTimer -= seconds) <= 0) this.summary.style.opacity = '0';
@@ -508,13 +525,26 @@ export class GameHud {
   }
 
   /** One label per worker, its bottom centre at screen point (x, y) in CSS pixels. */
-  setActivities(activities: readonly { text: string; progress: number | null; x: number; y: number }[]): void {
-    while (this.labels.length < activities.length) this.labels.push(this.newLabel());
-    while (this.labels.length > activities.length) this.labels.pop()?.root.remove();
-    activities.forEach((a, i) => {
+  /**
+   * Until the player has picked a recipe the kid brews nothing: the Recipe menu opens by itself once, and its button
+   * asks for attention until then.
+   */
+  private askForRecipe(sim: Lemonade): void {
+    const waiting = !sim.recipeChosen && hasWindow(sim, 'recipe');
+    this.menuButtons.get('recipe')?.classList.toggle('call', waiting && this.open !== 'recipe');
+    if (!waiting || this.askedForRecipe) return;
+    this.askedForRecipe = true;
+    if (this.open === null) this.show('recipe');
+  }
+
+  setLabels(labels: readonly OverheadLabel[]): void {
+    while (this.labels.length < labels.length) this.labels.push(this.newLabel());
+    while (this.labels.length > labels.length) this.labels.pop()?.root.remove();
+    labels.forEach((a, i) => {
       const label = this.labels[i];
       label.root.style.left = `${Math.round(a.x)}px`;
       label.root.style.top = `${Math.round(a.y)}px`;
+      label.root.classList.toggle('says', a.says);
       if (label.shownText !== a.text) {
         label.shownText = a.text;
         label.text.textContent = a.text;
@@ -547,8 +577,10 @@ export class GameHud {
   showSummary(s: Ledger): void {
     const lines = [`${s.sold} cups sold`, `${formatMoney(s.revenue + s.tips)} in, ${formatMoney(spent(s))} out`];
     if (s.tips > 0) lines.push(`${formatMoney(s.tips)} of it in tips`);
-    // Taste only counts from chapter 2 on; before that `liked` stays 0.
+    // Taste counts only once the player can make recipes; before that `liked` stays 0 and nobody remarks on a cup.
     if (s.liked > 0) lines.push(`${percent(s.liked / s.sold)} to people's taste`);
+    const heardMost = REMARKS.reduce((a, b) => (s.remarks[b] > s.remarks[a] ? b : a));
+    if (s.remarks[heardMost] > 0) lines.push(`Heard most: <i>“${REMARK_TEXT[heardMost]}”</i> (${s.remarks[heardMost]}×)`);
     if (s.missed > 0) lines.push(`${s.missed}× found it sold out`);
     if (s.pricey > 0) lines.push(`${s.pricey}× found it too pricey`);
     if (s.angry > 0) lines.push(`${s.angry} angry ${s.angry === 1 ? 'customer' : 'customers'}`);

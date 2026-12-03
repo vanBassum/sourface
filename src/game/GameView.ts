@@ -30,6 +30,11 @@ export function workerSpot(w: Worker, owner: boolean): { x: number; y: number } 
   return owner ? { x: w.x, y: w.y } : { x: w.x + 0.45, y: w.y - 0.2 };
 }
 
+/** Where a villager out of doors stands, in cells; in line they stand straight behind each other. */
+export function villagerSpot(v: Villager): { x: number; y: number } {
+  return { x: v.x + v.offX, y: v.y + (v.state === 'queue' ? 0 : v.offY) };
+}
+
 type RGB = readonly [number, number, number];
 /** Light over the day: [minute, colour]. */
 const DAYLIGHT: readonly [number, RGB][] = [
@@ -108,8 +113,7 @@ export class GameView {
     // --- villagers ---
     for (const v of sim.villagers) {
       if (v.state === 'home' || v.state === 'inside') continue;
-      const x = v.x + v.offX;
-      const y = v.y + (v.state === 'queue' ? 0 : v.offY);
+      const { x, y } = villagerSpot(v);
       walker(`person_${v.look}`, x, y, v.stride, v.state === 'walk');
       if (v.drinking > 0) put('cup', wx(x), wy(y), 10, { shift: 5, bias: 0.5 });
       if (v.mood) put(`bubble_${v.mood}`, wx(x), wy(y), 22, { overlay: true });

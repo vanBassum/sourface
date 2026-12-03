@@ -11,6 +11,7 @@
 # Chapters are short: they introduce, they are not a grind.
 #
 # objective.metric: a number the game measures, see METRICS in progression.ts:
+#   recipeChosen  1 once the player has picked or made the recipe the kid brews
 #   collected     items picked up or bought, ever
 #   brewed        batches brewed, ever
 #   bought        ingredients bought in shops, ever
@@ -19,6 +20,7 @@
 #   cupsSold      cups sold, ever
 #   chapterSold   cups sold since this chapter began
 #   daySold       cups sold today (starts at 0 every day): reached once a single day gets there
+#   dayPerfect    customers today who found their cup just right (see TASTE.perfect), the same way
 # An objective is reached once its metric is at least its goal, and stays reached.
 #
 # items: what the code knows how to do is listed in code (UPGRADE_IDS in balance.ts, FEATURE_IDS in progression.ts);
@@ -32,14 +34,19 @@ version: 2
 
 chapters:
   - title: The Lemonade Stand
-    # Lemons from the tree, water from the well, sugar from mum, one fixed recipe: just make it and sell it.
+    # Lemons from the tree, water from the well, sugar from mum. Sam fetches, brews and sells without being told, but
+    # brews nothing until the player has picked or mixed a recipe: the decisions are the player's, the work is Sam's.
+    # From the first cup on, customers say what they think of it (and tip for a cup to their taste), so the first loop
+    # is: mix a recipe, sell, hear what people think, mix a better one. No recipe is given that suits the village.
     # No objective asks for profit (money is for investing), and none for a total that comes by just waiting:
     # each chapter asks for a better day than before, so the player runs into what limits them.
-    # A one-day tutorial with nothing to develop (the Develop menu stays hidden): the one tree holds the stand back,
-    # about 15 cups a day with the watery first recipe. The first day the tree is heavy with all summer's lemons
-    # (FIRST_LEMONS), so the stand keeps selling instead of waiting for them: 23-36 are sold, and chapter 2 starts that
-    # night. Measured: reports/chapters.txt.
+    # A one-day tutorial with nothing to develop (the Develop menu stays hidden): the one tree holds the stand back.
+    # The first day the tree is heavy with all summer's lemons (FIRST_LEMONS), so the stand keeps selling instead of
+    # waiting for them, and chapter 2 starts that night. Measured: reports/chapters.txt.
     objectives:
+      - text: Choose a recipe for Sam to brew
+        metric: recipeChosen
+        goal: 1
       - text: Collect your first ingredients
         metric: collected
         goal: 1
@@ -52,21 +59,23 @@ chapters:
       - text: Sell 15 cups in a single day
         metric: daySold
         goal: 15
-    items: []
+    items: [recipe]
 
   - title: Finding Your Flavor
-    # Selling leads to better recipes. Lemons are still what holds the stand back: one tree gives about 12 cups a day with
-    # a recipe to the village's taste, a second one about 24. Asks for a total, so the chapter lasts until the tree bears.
-    # From this chapter on the girl next door now and then gets up at night (Neighbour.ts) to salt the cups left on the
-    # stand, or to take money from the money box and buy sweets with it the next day: not an item, she just comes.
+    # A recipe to the village's taste earns tips: the player listens to the customers and gets it right. Lemons are
+    # still what holds the stand back: one tree gives about 12 cups a day with a recipe to the village's taste, a second
+    # one about 24. Asks for a total, so the chapter lasts until the tree bears.
+    # From this chapter on the girl next door now and then gets up at night (Neighbour.ts, NEIGHBOUR.fromChapter) to
+    # salt the cups left on the stand, or to take money from the money box and buy sweets with it the next day: not an
+    # item, she just comes.
     objectives:
-      - text: Make or adjust a recipe
-        metric: recipesMade
-        goal: 1
+      - text: Have 5 customers call it perfect in a single day
+        metric: dayPerfect
+        goal: 5
       - text: Sell 50 cups
         metric: chapterSold
         goal: 50
-    items: [recipe, tree]
+    items: [tree]
 
   - title: Small Business
     # Mum gets cross and her sugar is no longer free: from now on it is bought, and shopping takes time.

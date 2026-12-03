@@ -83,6 +83,7 @@ export const WORKSHOP_CSS = `
 .rw-score b.good { color: #3f7a2a; }
 .rw-score .lh-icon { width: 28px; }
 .rw-note { margin-top: 6px; font-size: 13px; opacity: 0.75; text-align: center; white-space: normal; }
+.rw-ask { margin: 10px 12px 0; padding: 8px 12px; background: #f8de7a; border: 3px solid #d79e24; border-radius: 9px; font-size: 15px; font-weight: 700; white-space: normal; }
 .rw-foot { display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 6px 10px; background: #fbefd2; border: 3px solid #4a2f1e; border-radius: 9px; }
 .rw-foot > span { flex: 1; font-size: 15px; }
 .lh .rw-foot > button { height: 36px; padding: 0 16px; }
@@ -200,14 +201,17 @@ export class RecipeWorkshop {
       btn('w-new', 'Save as…', sim.recipes.length < RECIPE.maxSaved),
       btn('w-save', '💾 Save recipe', this.draft !== null, 'rw-save'),
     );
-    return head + `<div class="rw-cols">${this.list(sim, r)}${this.mix(sim, r)}${this.taste(sim, r)}</div>` + foot;
+    const ask = sim.recipeChosen
+      ? ''
+      : `<div class="rw-ask">${sim.kid.name} is waiting to start brewing. Pick a recipe with ☆, or change one and save it: ${sim.kid.name} brews it and the customers will tell you what they think.</div>`;
+    return head + ask + `<div class="rw-cols">${this.list(sim, r)}${this.mix(sim, r)}${this.taste(sim, r)}</div>` + foot;
   }
 
   private list(sim: Lemonade, r: Recipe): string {
     const items = sim.recipes
       .map((s, i) => {
         const on = i === this.selected;
-        const star = i === sim.brewing;
+        const star = sim.recipeChosen && i === sim.brewing;
         return `<div class="rw-item-wrap"><button class="rw-item${on ? ' on' : ''}" data-a="w-select:${i}">${bottle(on ? r : s.recipe)}<span>${escapeHtml(s.name)}${star ? '<small>brewing</small>' : ''}</span></button><button class="rw-star${star ? ' on' : ''}" data-a="w-brew:${i}" title="${star ? 'Being brewed' : 'Brew this recipe'}">${star ? '★' : '☆'}</button></div>`;
       })
       .join('');
