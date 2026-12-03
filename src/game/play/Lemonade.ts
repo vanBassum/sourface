@@ -1,9 +1,9 @@
 import { Rng, clamp } from '@engine';
 import type { Cell } from '../world/local/village';
 import {
-  BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
+  BEDTIME, CARRY, CLOSE_AT, CUP_SCORE, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, LIKING, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
   NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, PREFERENCE, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP,
-  TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK,
+  THIRST, TIP_STEP, TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH,
 } from './balance';
 import { type Ledger, newLedger } from './Ledger';
 import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
@@ -1172,7 +1172,7 @@ export class Lemonade {
     v.waited += dt;
     if (v.waited <= PATIENCE) return;
     this.think(v, 'angry');
-    v.liking = Math.max(-1, v.liking - 0.3);
+    v.liking = Math.max(-1, v.liking - LIKING.leftLineAngry);
     this.today.angry++;
     this.leaveQueue(v);
   }
@@ -1181,7 +1181,7 @@ export class Lemonade {
 
   /** What a cup is worth to a villager right now, in cents. */
   worth(v: Villager): number {
-    return (20 + 100 * v.thirst) * v.generosity * Math.max(0.1, 1 + 0.6 * v.liking);
+    return (WORTH.base + WORTH.perThirst * v.thirst) * v.generosity * Math.max(WORTH.leastLiking, 1 + WORTH.perLiking * v.liking);
   }
 
   /** A passer-by who comes within sight of the stand makes up their mind once. */
@@ -1193,20 +1193,20 @@ export class Lemonade {
     if (d > sight || v.decided || !this.open) return;
     v.decided = true;
 
-    if (v.thirst < 0.3 || v.drinking > 0) return;
+    if (v.thirst < THIRST.considersCup || v.drinking > 0) return;
     if (this.cups <= this.queue.length) {
       // Nothing (left) to drink.
       this.think(v, 'thirsty');
       this.today.missed++;
-      v.liking = Math.max(-1, v.liking - 0.05);
+      v.liking = Math.max(-1, v.liking - LIKING.soldOut);
       return;
     }
     const worth = this.worth(v);
     if (this.price > worth || this.price > v.money) {
       this.today.pricey++;
-      if (this.price > worth * 2) {
+      if (this.price > worth * LIKING.outrageous) {
         this.think(v, 'angry');
-        v.liking = Math.max(-1, v.liking - 0.1);
+        v.liking = Math.max(-1, v.liking - LIKING.outrageousPrice);
       } else {
         this.think(v, 'pricey');
       }
@@ -1306,18 +1306,18 @@ export class Lemonade {
     }
     // A cup to their taste earns a tip, from those who can spare it.
     const charm = skillFactor(seller.stats.charisma);
-    const tip = feedback ? Math.min(v.money, Math.round((this.price * tipShare(m) * v.generosity * charm) / 5) * 5) : 0;
+    const tip = feedback ? Math.min(v.money, Math.round((this.price * tipShare(m) * v.generosity * charm) / TIP_STEP) * TIP_STEP) : 0;
     if (tip > 0) {
       v.money -= tip;
       this.money += tip;
       this.today.tips += tip;
       this.totals.tipped++;
     }
-    let score = !feedback ? 0.3 : m > 0.8 ? 1 : m > 0.5 ? 0.3 : -0.8;
-    if (this.price < worth * 0.6) score += 0.3;
+    let score = !feedback ? CUP_SCORE.untasted : m > CUP_SCORE.greatMatch ? CUP_SCORE.great : m > CUP_SCORE.fineMatch ? CUP_SCORE.fine : CUP_SCORE.bad;
+    if (this.price < worth * CUP_SCORE.bargain) score += CUP_SCORE.bargainBonus;
     score += SKILL.liking * (charm - 1) + traitEffect(seller.trait).cheer;
-    this.think(v, score > 0.8 ? 'love' : score > 0 ? 'happy' : 'yuck');
-    v.liking = clamp(v.liking + score * 0.3, -1, 1);
+    this.think(v, score > CUP_SCORE.loved ? 'love' : score > 0 ? 'happy' : 'yuck');
+    v.liking = clamp(v.liking + score * LIKING.perScore, -1, 1);
     this.leaveQueue(v);
   }
 

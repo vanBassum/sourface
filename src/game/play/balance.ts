@@ -155,8 +155,59 @@ export const ROUTINE_SHIFT = 30;
 export const OCCUPATIONS = { retired: 0.2, farmer: 0.2, shopkeeper: 0.15 };
 
 // --- customers ---
-/** How fast villagers get thirsty: thirst (0..1) per game minute, for an average villager (half as fast again at noon). */
-export const THIRST = { perMinute: 0.002 };
+/** Thirst goes from 0 (not at all) to 1 (parched). */
+export const THIRST = {
+  /** Per game minute, for an average villager. */
+  perMinute: 0.002,
+  /** In the heat of the afternoon (minutes past midnight) it grows this much faster. */
+  hotFrom: 12 * 60,
+  hotUntil: 16 * 60,
+  hotFactor: 1.5,
+  /** At home, a villager this thirsty drinks from the tap, down to `afterTap`. */
+  tapAt: 0.8,
+  afterTap: 0.15,
+  /** Thirsty enough to walk to the stand in their own time. */
+  goesToStand: 0.45,
+  /** Thirsty enough to consider a cup when passing the stand. */
+  considersCup: 0.3,
+};
+/** How likely a thirsty villager with free time walks to the stand: regulars (liking above `regular`) gladly, those who dislike it (at or below `avoids`) never. */
+export const STAND_VISIT = { regular: 0.3, regularChance: 0.6, avoids: -0.2, otherChance: 0.3 };
+/**
+ * What a cup is worth to a villager, in cents: (base + perThirst × thirst) × their generosity × (1 + perLiking × liking),
+ * that last factor never below `leastLiking`.
+ */
+export const WORTH = { base: 20, perThirst: 100, perLiking: 0.6, leastLiking: 0.1 };
+/** What changes a villager's liking of the stand (-1 .. 1). */
+export const LIKING = {
+  /** Lost by waiting in line until patience ran out. */
+  leftLineAngry: 0.3,
+  /** Lost by finding the stand sold out. */
+  soldOut: 0.05,
+  /** Lost by a price above `outrageous` times what the cup is worth to them. */
+  outrageousPrice: 0.1,
+  outrageous: 2,
+  /** A bought cup changes the liking by its score times this. */
+  perScore: 0.3,
+};
+/** The score of a bought cup, which decides the mood it leaves and moves the liking. */
+export const CUP_SCORE = {
+  /** While taste does not count yet (before recipes). */
+  untasted: 0.3,
+  /** By how well the cup matches their taste (0..1): above `greatMatch`, above `fineMatch`, or below. */
+  greatMatch: 0.8,
+  great: 1,
+  fineMatch: 0.5,
+  fine: 0.3,
+  bad: -0.8,
+  /** Added for a price below `bargain` times what the cup is worth to them. */
+  bargain: 0.6,
+  bargainBonus: 0.3,
+  /** A score above this is loved; above 0 it leaves them happy. */
+  loved: 0.8,
+};
+/** Tips are rounded to this many cents. */
+export const TIP_STEP = 5;
 /** Minutes a customer waits in line before leaving angry. */
 export const PATIENCE = 25;
 /** Minutes a customer walks around with their cup. */

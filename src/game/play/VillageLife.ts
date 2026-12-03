@@ -1,5 +1,5 @@
 import type { Rng } from '@engine';
-import { type Doing, MAX_VILLAGERS, OCCUPATIONS, type Occupation, ROUTINE_SHIFT, ROUTINES, THIRST } from './balance';
+import { type Doing, MAX_VILLAGERS, OCCUPATIONS, type Occupation, ROUTINE_SHIFT, ROUTINES, STAND_VISIT, THIRST } from './balance';
 import { type Remark, type Taste, personalTaste } from './Recipe';
 import type { Town } from './Town';
 import type { Walker } from './walking';
@@ -191,8 +191,8 @@ export class VillageLife {
 
   /** Thirst grows, fastest in the heat of the afternoon; the cup in their hand gets finished. */
   getThirstier(v: Villager, dt: number, minutes: number): void {
-    const noon = minutes >= 12 * HOUR && minutes < 16 * HOUR;
-    v.thirst = Math.min(1, v.thirst + dt * THIRST.perMinute * v.thirstRate * (noon ? 1.5 : 1));
+    const hot = minutes >= THIRST.hotFrom && minutes < THIRST.hotUntil;
+    v.thirst = Math.min(1, v.thirst + dt * THIRST.perMinute * v.thirstRate * (hot ? THIRST.hotFactor : 1));
     if (v.drinking > 0) v.drinking = Math.max(0, v.drinking - dt);
   }
 
@@ -213,7 +213,7 @@ export class VillageLife {
       return;
     }
     // A glass of water from their own tap.
-    if (v.thirst > 0.8) v.thirst = 0.15;
+    if (v.thirst > THIRST.tapAt) v.thirst = THIRST.afterTap;
     // Free time is for going out now and then; otherwise, once home, they stay in.
     if (v.doing !== 'free') return;
     v.timer -= dt;
@@ -281,8 +281,8 @@ export class VillageLife {
 
   /** Thirsty in their own time: everybody knows where the kid's stand is, and regulars go there gladly. */
   private wantsADrink(v: Villager, standOpen: boolean): boolean {
-    const keen = v.liking > 0.3 ? 0.6 : v.liking > -0.2 ? 0.3 : 0;
-    return standOpen && v.thirst > 0.45 && this.rng.next() < keen;
+    const chance = v.liking > STAND_VISIT.regular ? STAND_VISIT.regularChance : v.liking > STAND_VISIT.avoids ? STAND_VISIT.otherChance : 0;
+    return standOpen && v.thirst > THIRST.goesToStand && this.rng.next() < chance;
   }
 
   /** The end of the line at the stand: walking there brings them past it. */
