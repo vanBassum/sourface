@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
-import type { UpgradeId } from '@game/play/balance';
+import { MINUTES_PER_SECOND, type UpgradeId } from '@game/play/balance';
 import type { Lemonade } from '@game/play/Lemonade';
 import { chapterOf } from '@game/play/progression';
 import { newGameFor } from '../scripts/headless';
 
 /** Real seconds per simulation step: one game minute at speed 1. */
-const STEP = 0.5;
+const STEP = 1 / MINUTES_PER_SECOND;
 const SEEDS = ['sim-a', 'sim-b'];
 const GOLDEN = new URL('./golden.json', import.meta.url);
 const UPDATE = process.argv.includes('--update');

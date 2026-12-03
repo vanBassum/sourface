@@ -4,7 +4,7 @@
  */
 
 /** Game minutes per real second at normal speed. */
-export const MINUTES_PER_SECOND = 2;
+export const MINUTES_PER_SECOND = 3;
 export const WAKE = 7 * 60;
 export const BEDTIME = 21 * 60;
 /** While the village sleeps (between these times), time runs this much faster. */

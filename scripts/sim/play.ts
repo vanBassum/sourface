@@ -8,7 +8,7 @@ import { Store, stockTotal } from '@game/play/Storage';
 import type { Worker } from '@game/play/Worker';
 
 /** Real seconds per simulation step: one game minute at speed 1. */
-const STEP = 0.5;
+const STEP = 1 / MINUTES_PER_SECOND;
 const MINUTES_PER_STEP = STEP * MINUTES_PER_SECOND;
 
 /**
