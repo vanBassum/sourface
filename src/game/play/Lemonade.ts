@@ -49,6 +49,8 @@ export interface Well {
 
 /** Places the kid walks to. `home` is the front door. */
 export type Place = 'home' | 'stand' | 'shed' | 'tree0' | 'tree1' | 'well' | 'market';
+/** The places that are lemon trees, in the order of `Lemonade.trees`. */
+const TREE_PLACES: readonly Place[] = ['tree0', 'tree1'];
 /** Where things are bought: so far only the market stall. */
 export type Shop = 'market';
 
@@ -166,14 +168,14 @@ export const profit = (l: Ledger): number => l.revenue + l.tips - spent(l);
  * gather: pick up `item` (up to `want`) from the place; buy: shop for the shopping list at `shop`;
  * drop: put what is carried into the place's store; wait / rest / sleep last until there is something better.
  */
-type StepKind = 'gather' | 'buy' | 'drop' | 'brew' | 'serve' | 'wait' | 'rest' | 'sleep';
-interface Step {
-  kind: StepKind;
-  place: Place;
-  item?: Item;
-  want?: number;
-  shop?: Shop;
-}
+type GatherStep = { kind: 'gather'; place: Place; item: Item; want: number };
+type Step =
+  | GatherStep
+  | { kind: 'buy'; place: Place; shop: Shop }
+  | { kind: 'drop'; place: 'stand' | 'shed' }
+  | { kind: 'brew' | 'serve' | 'wait'; place: 'stand' }
+  | { kind: 'rest' | 'sleep'; place: 'home' };
+type StepKind = Step['kind'];
 
 /** The kinds of work the player hands out: fetching and buying ingredients, brewing, serving customers. */
 export type Task = 'supply' | 'brew' | 'sell';
@@ -434,7 +436,6 @@ export class Lemonade {
   readonly queue: Villager[] = [];
   /** The kid first, then employees. */
   readonly workers: Worker[] = [];
-  /** Employees hired so far, ever: picks the next one's name. */
   /** The kids looking for work today, from least to most skilled: new ones every day. */
   candidates: Candidate[];
 
@@ -465,7 +466,7 @@ export class Lemonade {
   /** The village well on the square: the only water. */
   readonly well: Well;
   /** What the market stall has left today; null if the village has no market. */
-  readonly market: Record<'lemons' | 'sugar', number> | null;
+  readonly market: Record<Bought, number> | null;
   /** How much of everything to keep: the kid gathers and buys up to it, and brews until this many cups are ready. */
   readonly goal: Record<Stored, number> = { ...STOCK.goal };
 
@@ -746,7 +747,7 @@ export class Lemonade {
 
   /** The name of a saved recipe that is the same as `recipe`, if there is one. */
   nameOf(recipe: Recipe): string | null {
-    return this.recipes.find((r) => r.recipe.lemons === recipe.lemons && r.recipe.sugar === recipe.sugar && r.recipe.water === recipe.water)?.name ?? null;
+    return this.recipes.find((r) => sameRecipe(r.recipe, recipe))?.name ?? null;
   }
 
   /** Moves the opening (`open`) or closing time by whole hours; the stand stays open at least an hour. */
@@ -802,20 +803,15 @@ export class Lemonade {
     return MARKET.price[item];
   }
 
-  /** What one of `item` costs to buy: the market price. Water is free. */
-  unitPrice(item: Item): number {
-    if (item === 'water') return 0;
-    return this.priceOf(item);
-  }
-
   /**
    * Estimated cost of one cup with `recipe`, per ingredient, in cents: as if everything were bought at today's prices.
    * Free lemons from the trees (and mum's sugar, while she gives it) make it cheaper in practice.
    */
   cupCost(recipe: Recipe = this.recipe): Stock {
     const cups = Math.max(1, cupsOf(recipe));
-    const per = (item: Item): number => (recipe[item] * this.unitPrice(item)) / cups;
-    return { lemons: per('lemons'), sugar: per('sugar'), water: per('water') };
+    const per = (item: Bought): number => (recipe[item] * this.priceOf(item)) / cups;
+    // Water is free.
+    return { lemons: per('lemons'), sugar: per('sugar'), water: 0 };
   }
 
   canBuild(id: UpgradeId): boolean {
@@ -1087,14 +1083,14 @@ export class Lemonade {
       if (step.kind === 'sleep') return { text: 'Going home', progress: null };
       if (step.kind === 'rest') return { text: k === this.kid ? 'Going home' : 'Taking a break', progress: null };
       if (step.kind === 'buy') return { text: 'Off to the market', progress: null };
-      if (step.kind === 'gather') return { text: `Off to ${to} for ${ITEM_NAME[step.item ?? 'lemons']}`, progress: null };
+      if (step.kind === 'gather') return { text: `Off to ${to} for ${ITEM_NAME[step.item]}`, progress: null };
       return { text: `Going to ${to}`, progress: null };
     }
     const progress = k.workTotal > 0 ? Math.min(1, k.work / k.workTotal) : null;
     switch (step.kind) {
       case 'gather':
         return {
-          text: step.place === 'tree0' || step.place === 'tree1' ? 'Picking lemons' : step.item === 'water' ? 'Drawing water' : step.place === 'shed' ? `Taking ${ITEM_NAME[step.item ?? 'lemons']}` : 'Getting sugar',
+          text: TREE_PLACES.includes(step.place) ? 'Picking lemons' : step.item === 'water' ? 'Drawing water' : step.place === 'shed' ? `Taking ${ITEM_NAME[step.item]}` : 'Getting sugar',
           progress,
         };
       case 'buy':
@@ -1150,6 +1146,11 @@ export class Lemonade {
     return this.roomFor(this.stand, item) + this.roomFor(this.shed, item);
   }
 
+  /** The lemon tree at `place`; null if the place is no tree, or the tree is not planted yet. */
+  private treeAt(place: Place): LemonTree | null {
+    return this.trees[TREE_PLACES.indexOf(place)] ?? null;
+  }
+
   /** How much of `item` a place can give right now. */
   private available(place: Place, item: Item): number {
     switch (place) {
@@ -1157,8 +1158,8 @@ export class Lemonade {
         return this.built.shed ? this.shed.stock[item] : 0;
       case 'tree0':
       case 'tree1': {
-        const t = this.trees[place === 'tree0' ? 0 : 1];
-        return item === 'lemons' && t && t.growing === 0 ? t.ripe : 0;
+        const tree = this.treeAt(place);
+        return item === 'lemons' && tree && tree.growing === 0 ? tree.ripe : 0;
       }
       case 'well':
         return item === 'water' ? this.well.water : 0;
@@ -1199,7 +1200,10 @@ export class Lemonade {
 
   /** Another worker is doing this kind of work (at `shop`) already: there is one jug, one counter, one shopping trip at a time. */
   private taken(w: Worker, kind: StepKind, shop?: Shop): boolean {
-    return this.workers.some((o) => o !== w && o.steps[0]?.kind === kind && (shop === undefined || o.steps[0].shop === shop));
+    return this.workers.some((o) => {
+      const doing = o.steps[0];
+      return o !== w && doing?.kind === kind && (shop === undefined || (doing.kind === 'buy' && doing.shop === shop));
+    });
   }
 
   /** What the other workers are bringing of `item` to `to`: in their hands, or still to pick up on the way there. */
@@ -1215,7 +1219,7 @@ export class Lemonade {
   /** What a worker on the way to gather `item` is still going to pick up. */
   private stillToPick(o: Worker, item: Item): number {
     const first = o.steps[0];
-    return first?.kind === 'gather' && first.item === item ? Math.max(0, (first.want ?? 0) - o.carry[item]) : 0;
+    return first?.kind === 'gather' && first.item === item ? Math.max(0, first.want - o.carry[item]) : 0;
   }
 
   /** How much of `item` (or how many things in a crate from the shops) `w` can carry in one go: more the stronger they are. */
@@ -1404,7 +1408,7 @@ export class Lemonade {
         if (!this.canBrew()) return this.replan(w);
         break;
       case 'gather':
-        if (this.available(step.place, step.item ?? 'lemons') <= 0) return this.finishGather(w);
+        if (this.available(step.place, step.item) <= 0) return this.finishGather(w);
         break;
       default:
     }
@@ -1420,11 +1424,10 @@ export class Lemonade {
     w.work = 0;
     switch (step.kind) {
       case 'gather':
-        // Picking goes lemon by lemon; the rest is one go.
         if (this.gather(w, step)) return;
         return this.finishGather(w);
       case 'buy':
-        this.buy(w, step.shop ?? 'market');
+        this.buy(w, step.shop);
         break;
       case 'drop':
         this.drop(w, step.place === 'shed' ? this.shed : this.stand);
@@ -1484,28 +1487,19 @@ export class Lemonade {
   }
 
   /** One unit of gathering; returns whether to go on gathering here. */
-  private gather(w: Worker, step: Step): boolean {
-    const item = step.item ?? 'lemons';
-    const want = (step.want ?? 1) - w.carry[item];
-    const n = Math.min(this.available(step.place, item), step.place === 'tree0' || step.place === 'tree1' ? 1 : want);
+  private gather(w: Worker, step: GatherStep): boolean {
+    const { item, place } = step;
+    const tree = this.treeAt(place);
+    // Picking goes lemon by lemon; the rest is one go.
+    const n = Math.min(this.available(place, item), tree ? 1 : step.want - w.carry[item]);
     if (n <= 0) return false;
-    switch (step.place) {
-      case 'tree0':
-      case 'tree1':
-        this.trees[step.place === 'tree0' ? 0 : 1].ripe -= n;
-        break;
-      case 'well':
-        this.well.water -= n;
-        break;
-      case 'shed':
-        for (let q = 0; q < n; q++) this.shed.remove(item);
-        break;
-      default:
-    }
+    if (tree) tree.ripe -= n;
+    else if (place === 'well') this.well.water -= n;
+    else if (place === 'shed') for (let q = 0; q < n; q++) this.shed.remove(item);
     w.carry[item] += n;
     this.totals.collected += n;
     w.crate = false;
-    return (step.place === 'tree0' || step.place === 'tree1') && w.carry[item] < (step.want ?? 1) && this.available(step.place, item) > 0;
+    return tree !== null && w.carry[item] < step.want && this.available(place, item) > 0;
   }
 
   /** Restocks what should be bought, up to its desired stock: what the shop has, is affordable and fits in the crate and in storage. */

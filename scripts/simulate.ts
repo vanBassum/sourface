@@ -12,14 +12,11 @@
  * git so a change in balance shows as a change in the file.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { generateWorld } from '@game/world/gen/generateWorld';
-import { LocalTerrain } from '@game/world/local/LocalTerrain';
-import { LOCAL_SCALE } from '@game/world/local/scale';
-import { type Ledger, Lemonade, profit } from '@game/play/Lemonade';
-import { Town } from '@game/play/Town';
+import { type Ledger, type Lemonade, profit } from '@game/play/Lemonade';
 import type { UpgradeId } from '@game/play/balance';
 import { type Recipe, match, tasteOf } from '@game/play/Recipe';
 import { CHAPTERS, UPGRADES, chapterOf } from '@game/play/progression';
+import { newGameFor } from './headless';
 
 /** The upgrades that change what the business can do (finances and market research only show things). */
 const UPGRADE_LIST: readonly UpgradeId[] = ['jug', 'shelf', 'shed', 'tree', 'stand', 'lemonBuying'];
@@ -45,19 +42,6 @@ interface SetUp {
 interface Result {
   cups: number;
   profit: number;
-}
-
-/** A new game in the first village of `seed` that has a home, a well and a market; null if there is none. */
-function newGameFor(seed: string): (() => Lemonade) | null {
-  const { world } = generateWorld(seed);
-  const local = new LocalTerrain(world);
-  for (const site of world.villages) {
-    const layout = local.villageAt(Math.floor(site.x * LOCAL_SCALE), Math.floor(site.y * LOCAL_SCALE));
-    if (!layout?.home || !layout.well || !layout.market) continue;
-    const home = layout.home;
-    return () => new Lemonade(new Town(local, layout, home), seed);
-  }
-  return null;
 }
 
 /** The recipe in the jug that suits the village's average taste best. */

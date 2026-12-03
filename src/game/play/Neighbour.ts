@@ -103,53 +103,47 @@ export class Neighbour {
 
   /**
    * Advances her night by `dt` game minutes at `minutes` past midnight. `standSpot` is the cell behind the stand,
-   * `cups` the poured cups she salts. Returns how many cups she salted (only at the moment she does).
+   * `cups` the poured cups she salts.
    */
-  update(dt: number, minutes: number, town: Town, standSpot: number, cups: Store): number {
+  update(dt: number, minutes: number, town: Town, standSpot: number, cups: Store): void {
     if (this.giggle > 0) this.giggle = Math.max(0, this.giggle - dt);
     if (this.prank === null) {
-      if (this.getsUpAt === null || minutes < this.getsUpAt || minutes >= NEIGHBOUR.getUpUntil) return 0;
+      if (this.getsUpAt === null || minutes < this.getsUpAt || minutes >= NEIGHBOUR.getUpUntil) return;
       this.getsUpAt = null;
       // Nothing on the stand to salt: she stays in bed.
-      if (cups.stock.cup === 0) return 0;
+      if (cups.stock.cup === 0) return;
       this.nights++;
       this.prank = 'lightOn';
       this.timer = NEIGHBOUR.lampMinutes;
-      return 0;
+      return;
     }
 
     this.timer -= dt;
     switch (this.prank) {
       case 'lightOn':
         if (this.timer <= 0) this.setOut(town, this.door, standSpot, 'sneakOut');
-        return 0;
+        return;
       case 'sneakOut':
         if (this.walk(town, dt)) {
           this.prank = 'salting';
           this.timer = NEIGHBOUR.saltMinutes;
         }
-        return 0;
-      case 'salting': {
-        if (this.timer > 0) return 0;
-        let salted = 0;
-        for (const p of cups.items) {
-          if (p.item !== 'cup' || p.salty) continue;
-          p.salty = true;
-          salted++;
-        }
+        return;
+      case 'salting':
+        if (this.timer > 0) return;
+        for (const p of cups.items) if (p.item === 'cup') p.salty = true;
         this.setOut(town, standSpot, this.door, 'sneakBack');
-        return salted;
-      }
+        return;
       case 'sneakBack':
         if (this.walk(town, dt)) {
           this.prank = 'lightOff';
           this.timer = NEIGHBOUR.lampMinutes;
           this.giggle = NEIGHBOUR.lampMinutes;
         }
-        return 0;
+        return;
       case 'lightOff':
         if (this.timer <= 0) this.prank = null;
-        return 0;
+        return;
     }
   }
 
