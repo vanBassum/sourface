@@ -1,11 +1,18 @@
-import { SKILL, STAFF } from '../play/balance';
+import { PREFERENCE, SKILL, TRAITS, type Trait } from '../play/balance';
 import { STATS, type Stat, type Stats, minutesToGrow, skillFactor, wageFor } from '../play/Skills';
 import { type Candidate, ITEMS, type Lemonade, TASKS, type Task, type Worker } from '../play/Lemonade';
-import { escapeHtml, formatMoney } from './format';
+import { escapeHtml, formatMoney, percent } from './format';
 import { icon } from './icons';
 import { lw, sprite } from './panel';
+import { portrait, workerPortrait } from './portraits';
 
 type PeopleTab = 'team' | 'hire';
+/** A kid's painted portrait, `size` pixels square; their sprite at `scale` if they have none. */
+const face = (look: string, size: number, scale: number): string => {
+  const name = workerPortrait(look);
+  return name ? portrait(name, size) : sprite(`${look}_a`, scale);
+};
+
 const TABS: readonly [PeopleTab, string, string][] = [
   ['team', 'Team', 'person'],
   ['hire', 'Hire', 'coins'],
@@ -17,6 +24,28 @@ const TASK_TEXT: Record<Task, { name: string; icon: string }> = {
   supply: { name: 'Get supplies', icon: 'crate' },
 };
 const TASK_DOING: Record<Task, string> = { supply: 'fetching ingredients', brew: 'brewing', sell: 'selling' };
+const TRAIT_TEXT: Record<Trait, { name: string; icon: string; effect: string; quote: string }> = {
+  hardWorking: { name: 'Hard-working', icon: 'hammer', effect: `Gets tired ${percent(1 - TRAITS.hardWorking.tires)} slower`, quote: 'Never stops until the job is done.' },
+  quickLearner: { name: 'Quick learner', icon: 'chart', effect: `Gets better ${percent(TRAITS.quickLearner.learns - 1)} faster`, quote: 'Picks up anything after seeing it once.' },
+  cheerful: { name: 'Cheerful', icon: 'star', effect: 'Customers like the cups they sell more', quote: 'Their smile sells half the lemonade.' },
+  dreamy: {
+    name: 'Dreamy',
+    icon: 'bulb',
+    effect: `Works ${percent(1 - TRAITS.dreamy.pace)} slower, asks ${percent(1 - TRAITS.dreamy.wage)} less`,
+    quote: 'Often found staring at the clouds.',
+  },
+};
+
+/** What someone likes doing, and does not: a line with the effect on their speed. */
+function preferences(p: { likes: Task | null; dislikes: Task | null }): string {
+  const parts: string[] = [];
+  if (p.likes) parts.push(`<span class="lp-like">♥ Loves ${TASK_DOING[p.likes]} <small>+${percent(PREFERENCE.liked - 1)}</small></span>`);
+  if (p.dislikes) parts.push(`<span class="lp-dislike">✗ Dislikes ${TASK_DOING[p.dislikes]} <small>−${percent(1 - PREFERENCE.disliked)}</small></span>`);
+  return parts.length > 0 ? `<div class="lp-prefs" title="Works and walks faster at what they love, slower at what they dislike.">${parts.join('')}</div>` : '';
+}
+
+const traitChip = (trait: Trait): string => `<div class="lp-trait" title="${TRAIT_TEXT[trait].effect}">${icon(TRAIT_TEXT[trait].icon, 2)}<b>${TRAIT_TEXT[trait].name}</b><small>${TRAIT_TEXT[trait].effect}</small></div>`;
+
 /** Shown in the order the stand needs them: selling first. */
 const TASK_ORDER: readonly Task[] = ['sell', 'brew', 'supply'];
 
@@ -163,6 +192,15 @@ export const PEOPLE_CSS = `
 .lp-ask { font-size: 17px; font-weight: 600; }
 .lp-ask b { font-size: 26px; }
 .lp-ask small { display: block; font-size: 13px; opacity: 0.75; }
+.lp-trait { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; padding: 6px 10px; background: #eef6dc; border: 2px solid #b9d89a; border-radius: 9px; }
+.lp-trait .lh-icon { grid-row: span 2; width: 24px; }
+.lp-trait b { font-size: 17px; }
+.lp-trait small { font-size: 14px; font-weight: 600; opacity: 0.8; }
+.lp-prefs { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 15px; font-weight: 700; }
+.lp-prefs small { font-weight: 600; opacity: 0.75; }
+.lp-like { color: #3f8f4a; }
+.lp-dislike { color: #b8483c; }
+.lp-task .lp-like, .lp-task .lp-dislike { font-size: 20px; font-weight: 800; }
 .lh .lp-hire-btn { margin-top: 14px; height: 50px; padding: 0 22px; font-size: 20px; box-shadow: inset 0 -4px 0 #d79e24, 0 3px 0 #2e1d12; }
 `;
 
@@ -174,6 +212,8 @@ export class PeopleWindow {
   private tab: PeopleTab = 'team';
   /** Index in `sim.workers` of the worker shown. */
   private picked = 0;
+  /** How many workers there were when the window was last drawn: one more means someone was just hired. */
+  private shownWorkers = 0;
 
   /** A button of this window (`p-tab:...`, `p-pick:...`); returns false if it was not one. */
   act(name: string, arg: string): boolean {
@@ -187,14 +227,14 @@ export class PeopleWindow {
 
   html(sim: Lemonade): string {
     if (this.picked >= sim.workers.length) this.picked = 0;
-    const full = sim.employees.length >= STAFF.max;
     // Just hired: show the newcomer.
-    if (this.tab === 'hire' && full) {
+    if (this.tab === 'hire' && sim.workers.length > this.shownWorkers && this.shownWorkers > 0) {
       this.tab = 'team';
       this.picked = sim.workers.length - 1;
     }
+    this.shownWorkers = sim.workers.length;
     const tabs = TABS.map(
-      ([id, name, ic]) => `<button data-a="p-tab:${id}"${id === this.tab ? ' class="on"' : ''}${id === 'hire' && full ? ' disabled title="Your team is full"' : ''}>${icon(ic, 2)}${name}</button>`,
+      ([id, name, ic]) => `<button data-a="p-tab:${id}"${id === this.tab ? ' class="on"' : ''}>${icon(ic, 2)}${name}</button>`,
     ).join('');
     const head = `<div class="lw-head"><span class="lw-plate">${icon('person', 3)}People</span><div class="lp-tabs">${tabs}</div><span class="lh-grow"></span><button class="lh-close lp-close" data-a="close">×</button></div>`;
     const right = this.tab === 'hire' ? this.hire(sim) : this.member(sim, sim.workers[this.picked], this.picked);
@@ -204,18 +244,19 @@ export class PeopleWindow {
   private team(sim: Lemonade): string {
     const members = sim.workers.map((w, i) => {
       const crown = w === sim.kid ? icon('crown', 2) : '';
-      return `<button class="lp-member${this.tab === 'team' && i === this.picked ? ' on' : ''}" data-a="p-pick:${i}">${sprite(`${w.look}_a`, 4)}<span><b>${w.name}${crown}</b><small>${this.role(sim, w)}</small></span></button>`;
+      return `<button class="lp-member${this.tab === 'team' && i === this.picked ? ' on' : ''}" data-a="p-pick:${i}">${face(w.look, 64, 4)}<span><b>${w.name}${crown}</b><small>${this.role(sim, w)}</small></span></button>`;
     });
-    const open = Array.from({ length: STAFF.max - sim.employees.length }, () => `<button class="lp-open" data-a="p-tab:hire">${icon('person', 3)}<span>Room for a helper:<br>see Hire</span></button>`);
-    return lw('lp-left', `<h4>Your team (${sim.workers.length}/${STAFF.max + 1})</h4>`, lw('lp-team', ...members, ...open));
+    const more = `<button class="lp-open" data-a="p-tab:hire">${icon('person', 3)}<span>Another helper?<br>see Hire</span></button>`;
+    return lw('lp-left', `<h4>Your team (${sim.workers.length})</h4>`, lw('lp-team', ...members, more));
   }
 
   private role(sim: Lemonade, w: Worker): string {
-    return w === sim.kid ? 'Owner · Age 9' : 'Helper';
+    return w === sim.kid ? 'Owner · Age 9' : w.trait ? `Helper · ${TRAIT_TEXT[w.trait].name}` : 'Helper';
   }
 
   private quote(sim: Lemonade, w: Worker): string {
-    return w === sim.kid ? `The mastermind behind ${escapeHtml(sim.villageName)}'s finest lemonade!` : STAT_TEXT[bestStat(w.stats)].quote;
+    if (w === sim.kid) return `The mastermind behind ${escapeHtml(sim.villageName)}'s finest lemonade!`;
+    return w.trait ? TRAIT_TEXT[w.trait].quote : STAT_TEXT[bestStat(w.stats)].quote;
   }
 
   private member(sim: Lemonade, w: Worker, index: number): string {
@@ -229,7 +270,7 @@ export class PeopleWindow {
       : `<div><small>Wage</small><b>${formatMoney(sim.wageOf(w))}</b> <span>/ hour</span><em>${formatMoney(sim.wageToday(w))} earned today (${hours(w.onClock)} open)</em></div>`;
     return lw(
       'lp-top',
-      sprite(`${w.look}_a`, 8),
+      face(w.look, 120, 8),
       `<div class="lp-name"><b>${w.name}${owner ? icon('crown', 3) : ''}</b><div>${this.role(sim, w)}</div><q>${this.quote(sim, w)}</q></div>`,
       `<div class="lp-wage" title="Paid for every hour the stand is open, at bedtime. Better helpers ask more.">${icon('coins', 5)}${wage}${icon('info', 2).replace('lh-icon', 'lh-icon lp-i')}</div>`,
     );
@@ -256,10 +297,12 @@ export class PeopleWindow {
   private job(sim: Lemonade, w: Worker, index: number): string {
     const doing = sim.activity(w).text || w.note || 'Nothing to do';
     const carried = ITEMS.filter((i) => w.carry[i] > 0).map((i) => `${w.carry[i]} ${i}`).join(', ');
+    const feeling = (t: Task): string => (t === w.likes ? '<span class="lp-like">♥</span>' : t === w.dislikes ? '<span class="lp-dislike">✗</span>' : '');
     const tasks = TASK_ORDER.map(
       (t) =>
-        `<button class="lp-task${w.tasks[t] ? ' on' : ''}" data-a="task:${index}:${t}"><span class="lp-check">${w.tasks[t] ? '✓' : ''}</span>${icon(TASK_TEXT[t].icon, 2)}<span>${TASK_TEXT[t].name}</span>${icon('grip', 2).replace('lh-icon', 'lh-icon lp-grip')}</button>`,
+        `<button class="lp-task${w.tasks[t] ? ' on' : ''}" data-a="task:${index}:${t}"><span class="lp-check">${w.tasks[t] ? '✓' : ''}</span>${icon(TASK_TEXT[t].icon, 2)}<span>${TASK_TEXT[t].name}</span>${feeling(t)}${icon('grip', 2).replace('lh-icon', 'lh-icon lp-grip')}</button>`,
     );
+    const personality = w.trait ? `<div class="lp-sub">Personality</div>${traitChip(w.trait)}${preferences(w)}` : '';
     const nobody = TASKS.filter((t) => !sim.workers.some((x) => x.tasks[t]));
     const warn = nobody.length > 0 ? `<div class="lh-warn" style="margin-top:8px">Nobody is ${nobody.map((t) => TASK_DOING[t]).join(' or ')}.</div>` : '';
     return section(
@@ -268,6 +311,7 @@ export class PeopleWindow {
       '<div class="lp-sub">Tasks</div>',
       lw('lp-tasks', ...tasks),
       warn,
+      personality,
     );
   }
 
@@ -294,14 +338,14 @@ export class PeopleWindow {
       'lp-right lp-hiring',
       section(
         'Looking for work today',
-        `<p>Each fetches, brews or sells next to ${sim.kid.name}: you choose. Better kids ask a higher wage. They are paid every night for the hours the stand was open; if there is not enough money, they quit. Others come looking tomorrow.</p>`,
+        `<p>Each fetches, brews or sells next to ${sim.kid.name}: you choose. Better kids ask a higher wage, but the best is not always the best fit: each has their own trait, and works faster at what they love. They are paid every night for the hours the stand was open; if there is not enough money, they quit. Others come looking tomorrow.</p>`,
         lw('lp-cands', ...cards),
       ),
     );
   }
 
   private candidateCard(sim: Lemonade, c: Candidate, index: number): string {
-    const wage = wageFor(c.stats);
+    const wage = wageFor(c.stats, c.trait);
     const rows = STATS.flatMap((s) => [
       icon(STAT_TEXT[s].icon, 2),
       `<span>${STAT_TEXT[s].name}</span>`,
@@ -310,9 +354,11 @@ export class PeopleWindow {
     ]);
     return lw(
       'lp-cand',
-      lw('lp-cand-head', sprite('helper_a', 5), `<div><b>${c.name}</b><small>${levelName(c.stats)}</small></div>`),
+      lw('lp-cand-head', face(c.look, 88, 6), `<div><b>${c.name}</b><small>${levelName(c.stats)}</small></div>`),
       `<p class="lp-desc">${describe(c.stats)}</p>`,
       lw('lp-mini', ...rows),
+      traitChip(c.trait),
+      preferences(c),
       `<div class="lp-ask"><b>${formatMoney(wage)}</b> / hour <small>${formatMoney(sim.dayWage(wage))} a day at today's hours</small></div>`,
       `<button class="lp-hire-btn" data-a="hire:${index}"${sim.canHire(index) ? '' : ' disabled'}>${icon('person', 2)} Hire ${c.name}</button>`,
     );

@@ -6,12 +6,13 @@ import { writeFileSync } from 'node:fs';
 import { makeBuildings } from './assets/buildings.ts';
 import { makeDecor } from './assets/decor.ts';
 import { makeIso } from './assets/iso-models.ts';
+import { makePeople } from './assets/people.ts';
 import { encodePng } from './assets/png.ts';
 import { Img } from './assets/raster.ts';
 import { makeSprites } from './assets/sprites.ts';
 
 const [out, ...names] = process.argv.slice(2);
-const all = new Map([...makeSprites(), ...makeBuildings(), ...makeDecor(), ...makeIso()].map((s) => [s.name, s]));
+const all = new Map([...makeSprites(), ...makeBuildings(), ...makeDecor(), ...makePeople(), ...makeIso()].map((s) => [s.name, s]));
 const picked = names.map((n) => {
   const s = all.get(n);
   if (!s) throw new Error(`No sprite ${n}`);

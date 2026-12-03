@@ -19,6 +19,8 @@ const LAMP = objectKind('lamp');
 const PAINT_LETTERS = 8;
 /** Mum painting her roof: seconds from when she sets out, and how high (art pixels) she stands on the roof. */
 const MUM = { climbFrom: 2, paintFrom: 6, paintUntil: 14, walkIn: 17.5, done: 19.5, roofLift: 30 } as const;
+/** Art pixels above the ground of the lit window in the neighbour's front wall: a ground-floor window's middle. */
+const NEIGHBOUR_WINDOW_LIFT = 11;
 /** How one stored ingredient looks. */
 const LOOK: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket', cup: 'cup' };
 
@@ -160,10 +162,43 @@ export class GameView {
       this.storeActors(sim.shed, cx, cy - ART, CRATE.h, CRATE.w, CRATE.d, actors);
     }
 
+    // --- the girl next door, and what she leaves behind ---
+    this.neighbourActors(sim, time, put);
+    for (const s of sim.spills) put('spilled_cup', wx(s.x), wy(s.y), 0, { bias: -4 });
+
     // --- lamplight at night ---
     const dark = sim.minutes >= 20 * 60 || sim.minutes < 6 * 60 + 30;
     if (dark) for (const l of this.lamps) put('glow', wx(l.x), wy(l.y + 0.3), 0, { overlay: true });
     return actors;
+  }
+
+  /**
+   * The girl next door: her lamp while she is up, tiptoeing to the stand and back (bobbing on her toes), shaking salt
+   * over the cups, her footprints, and a giggle from her window when someone drinks one.
+   */
+  private neighbourActors(sim: Lemonade, time: number, put: (name: string, x: number, y: number, lift?: number, extra?: Partial<Actor>) => void): void {
+    const { town, neighbour: n } = sim;
+    const wx = (x: number): number => town.worldX(x);
+    const wy = (y: number): number => town.worldY(y);
+    for (const f of n.footprints) put(f.left ? 'footprint_l' : 'footprint_r', wx(f.x), wy(f.y), 0, { bias: -4 });
+    if (n.up) {
+      put('window_light', wx(n.window.x), wy(n.window.y), NEIGHBOUR_WINDOW_LIFT, { overlay: true });
+      put('glow', wx(n.window.x - 1), wy(n.window.y + 0.6), 0, { overlay: true });
+    }
+    if (n.giggle > 0 && !n.outside && time % 1.2 < 0.8) put('bubble_giggle', wx(n.window.x), wy(n.window.y), NEIGHBOUR_WINDOW_LIFT + 10, { overlay: true });
+    if (!n.outside) return;
+
+    if (n.prank === 'salting') {
+      put('neighbour_a', wx(n.x), wy(n.y));
+      const shake = Math.round(Math.sin(time * 18) * 1.5);
+      put('salt_shaker', wx(n.x), wy(n.y), 16 + shake, { shift: 5, bias: 2 });
+      if (time % 0.4 < 0.2) put('salt_grains', wx(n.x), wy(n.y), 11, { shift: 5, bias: 2 });
+      return;
+    }
+    // On tiptoe: up on every step.
+    const phase = Math.floor(n.stride * 2.5) % 4;
+    const bob = Math.round(Math.abs(Math.sin(n.stride * Math.PI * 1.25)) * 2);
+    put(`neighbour_${phase % 2 === 0 ? 'b' : 'a'}`, wx(n.x), wy(n.y), bob, { flip: phase === 2 });
   }
 
   /**

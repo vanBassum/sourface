@@ -109,6 +109,26 @@ const HEAD_KID = [
   '..SSSSSS..',
   '...SSSS...',
 ];
+/** A kid without a cap: short hair. */
+const HEAD_KID_SHORT = [
+  '...HHHH...',
+  '..HHHHHH..',
+  '..HHHHHH..',
+  '..HSSSSH..',
+  '..SESSES..',
+  '..SSSSSS..',
+  '...SSSS...',
+];
+/** A kid with long hair. */
+const HEAD_KID_LONG = [
+  '...HHHH...',
+  '..HHHHHH..',
+  '.HHHHHHHH.',
+  '.HSSSSSSH.',
+  '.HSESSESH.',
+  '.HSSSSSSH.',
+  '.H.SSSS.H.',
+];
 const BODY_KID = ['..CCCCCC..', '.SCCCCCCS.', '..CCCCCC..'];
 const LEGS_KID = { a: ['..PP..PP..', '..BB..BB..'], b: ['..PP..BB..', '..BB......'] };
 
@@ -162,6 +182,73 @@ const EYE = hex('#1a1216');
 
 /** Number of villager looks: sprites `person_<i>_a` (standing) and `person_<i>_b` (mid-step). */
 export const PERSON_LOOKS = 8;
+
+/**
+ * The kids who come looking for work, sprites `helper_<i>_a` and `_b`: cap or hair (`hair` colours either), skin, shirt
+ * and trousers. Keep the count in step with `STAFF.looks` in src/game/play/balance.ts.
+ */
+const HELPERS = [
+  { head: HEAD_KID, hair: '#3f8f4a', skin: 2, shirt: '#5fb35a', pants: '#6a4a2e' },
+  { head: HEAD_KID, hair: '#3c6ac8', skin: 0, shirt: '#e8e4d8', pants: '#3a4a6a' },
+  { head: HEAD_KID_LONG, hair: '#6e4a2a', skin: 1, shirt: '#e07a9a', pants: '#3a4a6a' },
+  { head: HEAD_KID_SHORT, hair: '#1e1e24', skin: 3, shirt: '#e0b040', pants: '#5a4a3a' },
+  { head: HEAD_KID_LONG, hair: '#a8482c', skin: 0, shirt: '#3ca0a0', pants: '#2e2e36' },
+  { head: HEAD_KID, hair: '#c8483c', skin: 3, shirt: '#8a58b8', pants: '#3a4a6a' },
+  { head: HEAD_KID_SHORT, hair: '#c89a4a', skin: 1, shirt: '#3c78c8', pants: '#5a4a3a' },
+  { head: HEAD_KID_LONG, hair: '#1e1e24', skin: 2, shirt: '#d87a3c', pants: '#6a3a4a' },
+];
+
+/**
+ * The girl next door, who sneaks out at night to salt the cups on the stand. She must be known at a glance: ginger
+ * pigtails with pink bows sticking out, a grin, a pink nightgown to her ankles, bare feet on tiptoe.
+ */
+const GIRL_HEAD = [
+  '.....HHHH.....',
+  '....HHHHHH....',
+  '.RR.HHHHHH.RR.',
+  '.RRHHSSSSHHRR.',
+  '..HHSESSESHH..',
+  '.HH.SSSSSS.HH.',
+  '.H...SKKS...H.',
+  '.....SSSS.....',
+];
+const GIRL_GOWN = ['....CCCCCC....', '...SCCCCCCS...', '....CCCCCC....', '....CCCCCC....', '...CCCCCCCC...'];
+const GIRL_TIPTOE = { a: ['.....S..S.....', '.....B..B.....'], b: ['....S....S....', '....B....B....'] };
+
+/** Pixel letters for the bubbles with words in them, 3 wide (the ! 1) and 5 high. */
+const LETTERS: Record<string, string[]> = {
+  B: ['KK.', 'K.K', 'KK.', 'K.K', 'KK.'],
+  L: ['K..', 'K..', 'K..', 'K..', 'KKK'],
+  E: ['KKK', 'K..', 'KK.', 'K..', 'KKK'],
+  H: ['K.K', 'K.K', 'KKK', 'K.K', 'K.K'],
+  I: ['KKK', '.K.', '.K.', '.K.', 'KKK'],
+  '!': ['K', 'K', 'K', '.', 'K'],
+};
+
+/** A speech bubble with a word in it, in `ink`. */
+function wordBubble(name: string, word: string, ink: string): Sprite {
+  const glyphs = [...word].map((c) => LETTERS[c]);
+  const textW = glyphs.reduce((w, g) => w + g[0].length, 0) + glyphs.length - 1;
+  const W = textW + 4;
+  const H = 9;
+  const body = new Img(W, H + 3);
+  const white = hex('#fbf8f0');
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const corner = (x === 0 || x === W - 1) && (y === 0 || y === H - 1);
+      if (!corner) body.set(x, y, white);
+    }
+  }
+  const mid = Math.floor(W / 2);
+  for (const [x, y] of [[mid - 1, H], [mid, H], [mid + 1, H], [mid, H + 1]]) body.set(x, y, white);
+  let x = 2;
+  for (const g of glyphs) {
+    body.draw(art(g, { K: hex(ink) }), x, 2);
+    x += g[0].length + 1;
+  }
+  const img = outlined(body, hex('#3a3238'));
+  return { name, img, ax: Math.floor(img.w / 2), ay: img.h };
+}
 
 // --- thought bubbles ---
 
@@ -238,10 +325,12 @@ export function makePeople(): Sprite[] {
   const kid: Palette = { H: hex('#f2cf4a'), S: SKIN[0], C: hex('#e8503c'), P: hex('#3a5a9a'), B: SHOE, E: EYE };
   s.push(person('kid_a', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.a], kid));
   s.push(person('kid_b', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.b], kid));
-  // An employee: built like the kid, in a green cap and shirt.
-  const helper: Palette = { H: hex('#3f8f4a'), S: SKIN[2], C: hex('#5fb35a'), P: hex('#6a4a2e'), B: SHOE, E: EYE };
-  s.push(person('helper_a', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.a], helper));
-  s.push(person('helper_b', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.b], helper));
+  // The kids looking for work: built like the kid, each their own.
+  HELPERS.forEach((h, i) => {
+    const pal: Palette = { H: hex(h.hair), S: SKIN[h.skin], C: hex(h.shirt), P: hex(h.pants), B: SHOE, E: EYE };
+    s.push(person(`helper_${i}_a`, [...h.head, ...BODY_KID, ...LEGS_KID.a], pal));
+    s.push(person(`helper_${i}_b`, [...h.head, ...BODY_KID, ...LEGS_KID.b], pal));
+  });
 
   const mum: Palette = {
     H: hex('#6e4a2a'), S: SKIN[0], C: hex('#8a58b8'), A: hex('#f2ede0'), P: hex('#8a58b8'), B: SHOE, E: EYE, K: OUTLINE,
@@ -253,6 +342,24 @@ export function makePeople(): Sprite[] {
   s.push(figure('mum_paint', MUM_PAINT, mum));
 
   for (const [name, icon] of Object.entries(ICONS)) s.push(bubble(`bubble_${name}`, icon));
+  // A customer with a salted cup, and the girl next door hearing about it.
+  s.push(wordBubble('bubble_bleh', 'BLEH!', '#4a8a2a'));
+  s.push(wordBubble('bubble_giggle', 'HIHI', '#d83c78'));
+
+  const girl: Palette = { H: hex('#d8642c'), R: hex('#e83c78'), S: SKIN[0], C: hex('#f4a8c8'), B: SKIN[1], E: EYE, K: OUTLINE };
+  s.push(person('neighbour_a', [...GIRL_HEAD, ...GIRL_GOWN, ...GIRL_TIPTOE.a], girl));
+  s.push(person('neighbour_b', [...GIRL_HEAD, ...GIRL_GOWN, ...GIRL_TIPTOE.b], girl));
+  const salt: Palette = { W: hex('#f4f4f0'), s: hex('#c8ccd4'), g: hex('#8a8e98') };
+  s.push(tiny('salt_shaker', ['.gg.', 'WWWW', 'WssW', 'WWWW', 'WWWW'], salt));
+  s.push(tiny('salt_grains', ['W..W', '.W..', 'W.W.', '..W.'], salt));
+  // Her trail: small bare feet, left and right.
+  const mud: Palette = { f: [92, 66, 44, 150] };
+  s.push(tiny('footprint_l', ['.f', 'ff', 'ff', '.f'], mud));
+  s.push(tiny('footprint_r', ['f.', 'ff', 'ff', 'f.'], mud));
+  // A salty cup thrown down: on its side in a puddle of lemonade.
+  s.push(
+    tiny('spilled_cup', ['....WWWW...', '..yYWYYWy..', '.yYYWWWWYy.', 'yYYYYYYYYYy', '.yyyyyyyyy.'], { W: hex('#e8f4f8'), Y: hex('#f4dc4a', 200), y: hex('#c8a82c', 160) }),
+  );
 
   const glass: Palette = { W: hex('#e8f4f8'), g: hex('#a8d0e0'), Y: hex('#f4dc4a'), L: hex('#fbee7a'), y: hex('#c8a82c') };
   s.push(tiny('pitcher', ['WWWW..', 'WggWW.', 'WYYW.W', 'WYYWW.', 'WYYW..', 'WYYW..', 'WWWW..'], glass));
@@ -302,5 +409,16 @@ export function makePeople(): Sprite[] {
     }
   }
   s.push({ name: 'glow', img: glow, ax: 20, ay: 10 });
+  // A lamp on behind a window: a bright pane in a soft halo.
+  const lamp = new Img(18, 16);
+  for (let y = 0; y < lamp.h; y++) {
+    for (let x = 0; x < lamp.w; x++) {
+      const pane = Math.abs(x + 0.5 - 9) < 3.5 && Math.abs(y + 0.5 - 8) < 3.5;
+      const d = Math.hypot((x + 0.5 - 9) / 9, (y + 0.5 - 8) / 8);
+      if (pane) lamp.set(x, y, [255, 236, 150, 235]);
+      else if (d < 1) lamp.set(x, y, [255, 214, 120, Math.round(120 * (1 - d) ** 1.3)]);
+    }
+  }
+  s.push({ name: 'window_light', img: lamp, ax: 9, ay: 8 });
   return s;
 }

@@ -2,14 +2,15 @@ import { Rng, clamp } from '@engine';
 import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, type Doing, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE,
-  MAX_VILLAGERS, MINUTES_PER_SECOND, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OCCUPATIONS, type Occupation, OPEN_AT, PATIENCE, PRICE_STEP,
-  ROUTINE_SHIFT, ROUTINES, SAPLING_MINUTES, RECIPE, SHED_GRID, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP, THIRST, TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK,
+  MAX_VILLAGERS, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OCCUPATIONS, type Occupation, OPEN_AT, PATIENCE, PRICE_STEP,
+  PREFERENCE, ROUTINE_SHIFT, ROUTINES, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, type Trait, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP, THIRST, TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK,
 } from './balance';
 import { type Flavour, type Recipe, type SavedRecipe, type Remark, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
+import { Neighbour, type NeighbourSave } from './Neighbour';
 import { Objectives, type ObjectivesSave } from './Objectives';
 import { UPGRADES, cupsSoldEver } from './progression';
-import { type Stat, type Stats, minutesToGrow, skillFactor, startingStats, wageFor } from './Skills';
+import { type Stat, type Stats, minutesToGrow, skillFactor, startingStats, traitEffect, wageFor } from './Skills';
 import type { Town } from './Town';
 
 const HOUR = 60;
@@ -51,7 +52,14 @@ export type Place = 'home' | 'stand' | 'shed' | 'tree0' | 'tree1' | 'well' | 'ma
 /** Where things are bought: so far only the market stall. */
 export type Shop = 'market';
 
-export type Mood = 'love' | 'happy' | 'yuck' | 'angry' | 'pricey' | 'thirsty' | 'wait';
+export type Mood = 'love' | 'happy' | 'yuck' | 'bleh' | 'angry' | 'pricey' | 'thirsty' | 'wait';
+
+/** A cup of salty lemonade someone threw down, in cells; `minutes` until it is gone. */
+export interface Spill {
+  x: number;
+  y: number;
+  minutes: number;
+}
 type Goal = 'home' | 'visit' | 'stroll' | 'queue' | 'work' | 'shop';
 
 export interface Villager {
@@ -170,12 +178,19 @@ interface Step {
 /** The kinds of work the player hands out: fetching and buying ingredients, brewing, serving customers. */
 export type Task = 'supply' | 'brew' | 'sell';
 export const TASKS: readonly Task[] = ['supply', 'brew', 'sell'];
+/** The task a step is part of; resting and sleeping are no work. */
+const TASK_OF: Record<StepKind, Task | null> = { gather: 'supply', buy: 'supply', drop: 'supply', brew: 'brew', serve: 'sell', wait: 'sell', rest: null, sleep: null };
 
 /** Someone working for the business: the kid who owns it, or an employee. */
 export interface Worker {
   name: string;
   /** Sprite, without the walk-cycle suffix. */
   look: string;
+  /** Null for Sam. */
+  trait: Trait | null;
+  /** The task they like doing, and the one they do not (null: no preference). */
+  likes: Task | null;
+  dislikes: Task | null;
   /** Cell in front of the door of the house they sleep in. */
   home: number;
   /** What the player lets them do. */
@@ -219,16 +234,26 @@ export interface Worker {
 /** A kid looking for work: who the player can hire today. */
 export interface Candidate {
   name: string;
+  look: string;
   stats: Stats;
+  trait: Trait;
+  likes: Task;
+  dislikes: Task;
 }
 
-function newWorker(name: string, look: string, home: number, at: Cell, stats: Stats): Worker {
+/** Who someone is, as far as working goes. */
+type Person = Pick<Worker, 'name' | 'look' | 'stats' | 'trait' | 'likes' | 'dislikes'>;
+
+function newWorker(p: Person, home: number, at: Cell): Worker {
   return {
-    name,
-    look,
+    name: p.name,
+    look: p.look,
+    trait: p.trait,
+    likes: p.likes,
+    dislikes: p.dislikes,
     home,
     tasks: { supply: true, brew: true, sell: true },
-    stats,
+    stats: p.stats,
     rises: [],
     onClock: 0,
     log: { walk: 0, work: 0, wait: 0 },
@@ -251,7 +276,7 @@ function newWorker(name: string, look: string, home: number, at: Cell, stats: St
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 10;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -302,6 +327,8 @@ export interface GameSave {
   villagers: Villager[];
   /** Indices into `villagers`, first in line first. */
   queue: number[];
+  neighbour: NeighbourSave;
+  spills: Spill[];
   rng: number;
   wasOpen: boolean;
 }
@@ -452,6 +479,11 @@ export class Lemonade {
   /** Counts over the whole game that the ledgers do not keep: items picked up or bought, batches brewed. */
   readonly totals: Totals = { collected: 0, brewed: 0, bought: 0, tipped: 0, recipesMade: 0 };
   readonly objectives = new Objectives();
+  /** The girl next door, who salts the cups some nights. */
+  readonly neighbour: Neighbour;
+  readonly spills: Spill[] = [];
+  /** The day a customer last spat out a salty cup: the player is told once a day. */
+  private saltNoticedOn = 0;
 
   private readonly rng: Rng;
   private wasOpen = false;
@@ -493,7 +525,8 @@ export class Lemonade {
       if (path) this.distance[place] = path.length;
     }
 
-    this.workers.push(newWorker('Sam', 'kid', this.spots.home, home.door, startingStats()));
+    const sam: Person = { name: 'Sam', look: 'kid', stats: startingStats(), trait: null, likes: null, dislikes: null };
+    this.workers.push(newWorker(sam, this.spots.home, home.door));
 
     const rng = this.rng;
     const doors = layout.doors.map((d) => town.index(d)).filter((d) => town.walkable(town.cellX(d), town.cellY(d)));
@@ -543,16 +576,30 @@ export class Lemonade {
       keeper.worksOutside = true;
     }
     this.candidates = this.rollCandidates();
+    this.neighbour = new Neighbour(town);
   }
 
-  /** One kid per hire tier, with names nobody on the team has. */
+  /** One kid per hire tier, with names and looks nobody on the team has. */
   private rollCandidates(): Candidate[] {
-    const taken = new Set(this.workers.map((w) => w.name));
-    const names = STAFF.names.filter((n) => !taken.has(n));
+    const rng = this.rng;
+    const takenNames = new Set(this.workers.map((w) => w.name));
+    const names = STAFF.names.filter((n) => !takenNames.has(n));
+    const takenLooks = new Set(this.workers.map((w) => w.look));
+    const looks = Array.from({ length: STAFF.looks }, (_, i) => `helper_${i}`).filter((l) => !takenLooks.has(l));
     return SKILL.hireTiers.map(([low, high]) => {
-      const roll = (): number => this.rng.int(low, high + 1);
-      const name = names.splice(this.rng.int(0, names.length), 1)[0] ?? 'Kim';
-      return { name, stats: { charisma: roll(), strength: roll(), craft: roll(), stamina: roll() } };
+      const roll = (): number => rng.int(low, high + 1);
+      const name = names.splice(rng.int(0, names.length), 1)[0] ?? 'Kim';
+      const look = looks.splice(rng.int(0, looks.length), 1)[0] ?? 'helper_0';
+      const likes = TASKS[rng.int(0, TASKS.length)];
+      const others = TASKS.filter((t) => t !== likes);
+      return {
+        name,
+        look,
+        stats: { charisma: roll(), strength: roll(), craft: roll(), stamina: roll() },
+        trait: TRAIT_IDS[rng.int(0, TRAIT_IDS.length)],
+        likes,
+        dislikes: others[rng.int(0, others.length)],
+      };
     });
   }
 
@@ -571,10 +618,10 @@ export class Lemonade {
     return this.workers.slice(1);
   }
 
-  /** Whether candidate `index` can be hired now: its chapter reached, a free place, and money for a full day of their wage. */
+  /** Whether candidate `index` can be hired now: its chapter reached, and money for a full day of their wage. */
   canHire(index: number): boolean {
     const c = this.candidates[index];
-    return !!c && this.objectives.isAvailable('people') && this.employees.length < STAFF.max && this.money >= this.dayWage(wageFor(c.stats));
+    return !!c && this.objectives.isAvailable('people') && this.money >= this.dayWage(wageFor(c.stats, c.trait));
   }
 
   /** What `hourly` comes to for a whole day of the stand's current opening hours, in cents. */
@@ -584,7 +631,7 @@ export class Lemonade {
 
   /** Cents an hour the stand is open: what their stats are worth; the kid owns the business and earns nothing. */
   wageOf(w: Worker): number {
-    return w === this.kid ? 0 : wageFor(w.stats);
+    return w === this.kid ? 0 : wageFor(w.stats, w.trait);
   }
 
   /** What `w` has earned so far today, in cents. */
@@ -595,13 +642,13 @@ export class Lemonade {
   /** Hires candidate `index`: they live in the house nearest to the kid's and come over to work. */
   hire(index: number): boolean {
     if (!this.canHire(index)) return false;
-    const { name, stats } = this.candidates.splice(index, 1)[0];
+    const hired = this.candidates.splice(index, 1)[0];
     const town = this.town;
     const door = town.home.door;
     const doors = town.layout.doors.filter((d) => town.walkable(d.x + 0.5, d.y + 0.5));
     const near = doors.reduce((a, b) => (Math.hypot(b.x - door.x, b.y - door.y) < Math.hypot(a.x - door.x, a.y - door.y) ? b : a), doors[0] ?? door);
-    this.workers.push(newWorker(name, 'helper', town.index(near), near, stats));
-    this.say(`${name} starts working for you`);
+    this.workers.push(newWorker(hired, town.index(near), near));
+    this.say(`${hired.name} starts working for you`);
     return true;
   }
 
@@ -848,6 +895,8 @@ export class Lemonade {
       candidates: this.candidates,
       villagers: this.villagers,
       queue: this.queue.map((v) => this.villagers.indexOf(v)),
+      neighbour: this.neighbour.save(),
+      spills: this.spills,
       rng: this.rng.saveState(),
       wasOpen: this.wasOpen,
     };
@@ -884,6 +933,8 @@ export class Lemonade {
     if (data.candidates) this.candidates = data.candidates;
     this.villagers.splice(0, this.villagers.length, ...data.villagers);
     this.queue.splice(0, this.queue.length, ...data.queue.map((i) => this.villagers[i]));
+    this.neighbour.load(data.neighbour);
+    this.spills.splice(0, this.spills.length, ...data.spills);
     this.rng.restoreState(data.rng);
     this.wasOpen = data.wasOpen;
   }
@@ -899,7 +950,8 @@ export class Lemonade {
   update(seconds: number, speed: number): void {
     if (speed <= 0) return;
     let dt = seconds * speed * MINUTES_PER_SECOND;
-    if (this.night) dt *= NIGHT_SPEED;
+    // While the girl next door is up, the night goes at day speed: there is something to see.
+    if (this.night && !this.neighbour.up) dt *= NIGHT_SPEED;
     const before = this.minutes;
     this.minutes += dt;
     if (before < BEDTIME && this.minutes >= BEDTIME) this.endWorkday();
@@ -918,6 +970,8 @@ export class Lemonade {
       if (v.mood && (v.moodTime -= seconds) <= 0) v.mood = null;
     }
     for (const w of this.workers) this.updateWorker(w, dt);
+    this.neighbour.update(dt, this.minutes, this.town, this.spots.stand, this.output);
+    this.dryUp(dt);
     if (open) for (const w of this.employees) this.clockOn(w, dt);
     this.objectives.update(this);
   }
@@ -948,6 +1002,12 @@ export class Lemonade {
     }
   }
 
+  /** Thrown-down cups soak away. */
+  private dryUp(dt: number): void {
+    for (const s of this.spills) s.minutes -= dt;
+    for (let k = this.spills.length - 1; k >= 0; k--) if (this.spills[k].minutes <= 0) this.spills.splice(k, 1);
+  }
+
   private say(text: string): void {
     this.messages.push(text);
   }
@@ -958,6 +1018,8 @@ export class Lemonade {
     this.history.push(this.today);
     this.summary = this.today;
     this.today = newLedger(this.day + 1);
+    // The girl next door comes with chapter 2, the one that brings recipes.
+    this.neighbour.planNight(this.rng, this.objectives.isAvailable('recipe'));
   }
 
   /** Midnight: mum and the market restock, pocket money, stragglers are sent home. */
@@ -1300,7 +1362,7 @@ export class Lemonade {
       if (loaded) this.practise(w, 'strength', dt);
       this.practise(w, 'stamina', dt * SKILL.staminaShare);
       const strong = loaded ? skillFactor(w.stats.strength) : 1;
-      this.advance(w, dt * KID_SPEED * pace * strong);
+      this.advance(w, dt * KID_SPEED * pace * strong * this.keenness(w, step.kind));
       if (w.step >= w.path.length) {
         w.walking = false;
         this.beginWork(w);
@@ -1348,7 +1410,7 @@ export class Lemonade {
     if (step.kind === 'serve') this.practise(w, 'charisma', dt);
     const skilled = step.kind === 'brew' ? skillFactor(w.stats.craft) : 1;
     if (step.kind === 'brew') this.practise(w, 'craft', dt);
-    w.work += dt * pace * skilled;
+    w.work += dt * pace * skilled * this.keenness(w, step.kind);
     if (w.work < w.workTotal) return;
     w.work = 0;
     switch (step.kind) {
@@ -1379,11 +1441,18 @@ export class Lemonade {
     else this.replan(w);
   }
 
+  /** How fast `w` gets on with a step, walking there included: whether they like that work, and their trait. */
+  private keenness(w: Worker, kind: StepKind): number {
+    const task = TASK_OF[kind];
+    const liking = task === null ? 1 : task === w.likes ? PREFERENCE.liked : task === w.dislikes ? PREFERENCE.disliked : 1;
+    return liking * traitEffect(w.trait).pace;
+  }
+
   /** Doing `minutes` of the work that belongs to `stat` makes one better at it. */
   private practise(w: Worker, stat: Stat, minutes: number): void {
     const before = w.stats[stat];
     if (before >= SKILL.max) return;
-    const after = Math.min(SKILL.max, before + minutes / minutesToGrow(before));
+    const after = Math.min(SKILL.max, before + (minutes * traitEffect(w.trait).learns) / minutesToGrow(before));
     w.stats[stat] = after;
     if (Math.floor(after) <= Math.floor(before)) return;
     w.rises.unshift({ stat, level: Math.floor(after), day: this.day });
@@ -1392,7 +1461,7 @@ export class Lemonade {
   }
 
   private tire(w: Worker, amount: number): void {
-    w.energy = Math.max(0, w.energy - amount / skillFactor(w.stats.stamina));
+    w.energy = Math.max(0, w.energy - (amount * traitEffect(w.trait).tires) / skillFactor(w.stats.stamina));
     if (w.energy === 0 && !w.exhausted) {
       w.exhausted = true;
       this.say(`${w.name} is exhausted and goes ${w === this.kid ? 'home' : 'inside'} to rest`);
@@ -1769,6 +1838,7 @@ export class Lemonade {
     v.bought++;
     this.today.sold++;
     this.today.revenue += this.price;
+    if (cup.salty) return this.spitOut(v);
 
     // How it tasted, and whether it felt like a good deal.
     const taste = tasteOf(cup.recipe ?? this.recipe);
@@ -1796,9 +1866,23 @@ export class Lemonade {
     }
     let score = !feedback ? 0.3 : m > 0.8 ? 1 : m > 0.5 ? 0.3 : -0.8;
     if (this.price < worth * 0.6) score += 0.3;
-    score += SKILL.liking * (charm - 1);
+    score += SKILL.liking * (charm - 1) + traitEffect(seller.trait).cheer;
     this.think(v, score > 0.8 ? 'love' : score > 0 ? 'happy' : 'yuck');
     v.liking = clamp(v.liking + score * 0.3, -1, 1);
+    this.leaveQueue(v);
+  }
+
+  /** A salted cup: one sip, bleh, and the cup goes on the ground. Next door, someone giggles. */
+  private spitOut(v: Villager): void {
+    v.drinking = 0;
+    this.think(v, 'bleh');
+    v.liking = Math.max(-1, v.liking - NEIGHBOUR.dislike);
+    this.spills.push({ x: v.x + v.offX, y: v.y, minutes: NEIGHBOUR.spillMinutes });
+    this.neighbour.laugh();
+    if (this.saltNoticedOn !== this.day) {
+      this.saltNoticedOn = this.day;
+      this.say('Bleh! Someone put salt in the lemonade... and who left those little footprints by the stand?');
+    }
     this.leaveQueue(v);
   }
 

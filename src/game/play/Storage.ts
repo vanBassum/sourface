@@ -17,6 +17,8 @@ const emptyContents = (): Contents => ({ lemons: 0, sugar: 0, water: 0, cup: 0 }
 export interface Thing {
   item: Stored;
   recipe?: Recipe;
+  /** A cup the girl next door put salt in. */
+  salty?: boolean;
 }
 
 /** One thing lying in a storage grid; (x, y) is its top-left cell. */

@@ -160,12 +160,38 @@ export const PATIENCE = 25;
 export const DRINK_MINUTES = 25;
 
 /**
- * Employees: how many can work for the business, and the names of the kids looking for work. Their wage (cents an hour
+ * The girl next door, from chapter 2 on (see Neighbour.ts). Some nights (`chance`, the first time for sure) she gets up
+ * between `getUpFrom` and `getUpUntil`, if there are cups on the stand: her lamp is on `lampMinutes` before she comes out
+ * and after she is back, she tiptoes at `speed` cells a minute and takes `saltMinutes` to salt every cup on the stand.
+ * Footprints every `printEvery` cells, `printSpread` cells either side of her way. She giggles `giggleMinutes` whenever
+ * someone drinks one; that customer likes the stand `dislike` less, and the cup they throw down lies there
+ * `spillMinutes`.
+ */
+export const NEIGHBOUR = {
+  spillMinutes: 180,
+  chance: 0.35,
+  getUpFrom: 22 * 60,
+  getUpUntil: 23 * 60,
+  lampMinutes: 6,
+  speed: 0.7,
+  saltMinutes: 8,
+  printEvery: 0.5,
+  printSpread: 0.12,
+  giggleMinutes: 20,
+  dislike: 0.4,
+};
+
+/**
+ * Employees (as many as the player hires): the names of the kids looking for work. Their wage (cents an hour
  * the stand is open, paid at bedtime) follows their stats, see `SKILL`. Paying for open hours makes long opening hours cost more once there is staff.
  * Measured (at $3.00 a day, before wages were hourly): with one employee the stand serves about 28% more cups when demand
  * is high, but a village of 26 only asks about 45 a day at 50 cents, which the kid nearly manages alone.
  */
-export const STAFF = { max: 1, names: ['Robin', 'Juno', 'Max', 'Lena', 'Noor', 'Tess', 'Finn', 'Mila', 'Bram', 'Ivy'] } as const;
+export const STAFF = {
+  names: ['Robin', 'Juno', 'Max', 'Lena', 'Noor', 'Tess', 'Finn', 'Mila', 'Bram', 'Ivy'],
+  /** How many helper sprites there are (`helper_<i>`): must match HELPERS in scripts/assets/people.ts. */
+  looks: 8,
+} as const;
 
 /**
  * Worker stats (see Skills.ts): levels `min`..`max`. At `min` (where Sam starts) a stat plays as the game did before
@@ -194,6 +220,35 @@ export const SKILL = {
     [10, 20],
   ] as const,
 };
+
+/**
+ * What a personal trait does: `tires` scales the energy work and walking cost, `learns` how fast stats grow, `cheer` is
+ * added to how much a customer likes the cup they are sold, `pace` scales working and walking speed, `wage` what they ask.
+ */
+export interface TraitEffect {
+  tires: number;
+  learns: number;
+  cheer: number;
+  pace: number;
+  wage: number;
+}
+const PLAIN: TraitEffect = { tires: 1, learns: 1, cheer: 0, pace: 1, wage: 1 };
+/** Every kid looking for work has one trait; Sam has none. */
+export const TRAITS = {
+  hardWorking: { ...PLAIN, tires: 0.7 },
+  quickLearner: { ...PLAIN, learns: 1.5 },
+  cheerful: { ...PLAIN, cheer: 0.2 },
+  // The cheap one: slower, but asks less.
+  dreamy: { ...PLAIN, pace: 0.85, wage: 0.75 },
+} satisfies Record<string, TraitEffect>;
+export type Trait = keyof typeof TRAITS;
+export const TRAIT_IDS = Object.keys(TRAITS) as Trait[];
+export const NO_TRAIT: TraitEffect = PLAIN;
+/**
+ * Every kid looking for work likes one task and dislikes another: working at it (walking to it too) goes this much faster
+ * or slower.
+ */
+export const PREFERENCE = { liked: 1.25, disliked: 0.8 };
 
 /**
  * What the player can buy once, in the Develop menu: things to build, and a few skills (`lemonBuying`: lemons may be

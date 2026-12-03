@@ -53,6 +53,8 @@ chapters:
   - title: Finding Your Flavor
     # Selling leads to better recipes. Measured: Sam tops out at 36 a day without upgrades; 40 asks for the big jug
     # and the cup shelf (with them 32-37 in some villages, so it may take a lower price or chapter 3's upgrades too).
+    # From this chapter on the girl next door now and then salts the cups left on the stand at night (Neighbour.ts):
+    # not an item, she just comes.
     objectives:
       - text: Make or adjust a recipe
         metric: recipesMade

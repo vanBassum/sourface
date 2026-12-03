@@ -1,4 +1,4 @@
-import { ITEM_SIZE, STAFF } from '../play/balance';
+import { ITEM_SIZE } from '../play/balance';
 import { ITEMS, type Lemonade, type Store } from '../play/Lemonade';
 import { cupsOf } from '../play/Recipe';
 import type { Stored } from '../play/Storage';
@@ -150,7 +150,7 @@ export class StandWindow {
       : lw('lw-row', `<b>${formatTime(sim.openAt)} – ${formatTime(sim.closeAt)}</b>`, btn('s-hours', '✎'));
     const price = lw('lw-row', stepper('price', `<b>${formatMoney(sim.price)}</b>`));
     // The owner plus the employees there is room for.
-    const staff = lw('lw-row', `<span style="display:flex;align-items:center;gap:4px">${icon('person', 2)}<b>${sim.workers.length} / ${STAFF.max + 1}</b></span>`, btn('show:people', '✎'));
+    const staff = lw('lw-row', `<span style="display:flex;align-items:center;gap:4px">${icon('person', 2)}<b>${sim.workers.length}</b></span>`, btn('show:people', '✎'));
     return lw(
       'ls-cards',
       `<div class="ls-card"><h4>◷ Opening hours</h4>${hours}</div>`,

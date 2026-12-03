@@ -17,6 +17,7 @@ export const PANEL_CSS = `
 .lw-matchbar { flex: 1; height: 18px; border: 2px solid #4a2f1e; border-radius: 9px; background: #e3cf9e; overflow: hidden; }
 .lw-matchbar > i { display: block; height: 100%; background: linear-gradient(#8ad05a, #4f9a3a); }
 .lh-sprite { display: block; image-rendering: pixelated; flex: none; }
+.lh-portrait { display: block; flex: none; border: 3px solid #4a2f1e; border-radius: 10px; background: #fbefd2; }
 `;
 
 /** A div with classes around some cells. */
