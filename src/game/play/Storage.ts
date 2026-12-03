@@ -29,6 +29,10 @@ export interface Placed extends Thing {
 
 const things = (stock: Partial<Contents>): Thing[] => STORED.flatMap((item) => Array.from({ length: stock[item] ?? 0 }, () => ({ item })));
 
+/** Whether a stock fits in an empty grid of a size, by `w,h,lemons,sugar,water,cup`: packing is slow, and planning asks the same few questions all day. */
+const HOLDS = new Map<string, boolean>();
+const UNKNOWN = -1;
+
 /** Biggest first: the order things are packed in when the grid is tidied up. */
 const PACK_ORDER: readonly Stored[] = [...STORED].sort((a, b) => ITEM_SIZE[b].w * ITEM_SIZE[b].h - ITEM_SIZE[a].w * ITEM_SIZE[a].h);
 
@@ -44,6 +48,8 @@ export class Store {
   /** How many of each are in the grid. Change it through `add` and `remove` only. */
   readonly stock: Contents = emptyContents();
   private grid: Int8Array;
+  /** What `spaceFor` answered since the grid last changed, per item in the order of `STORED`; `UNKNOWN` if not asked yet. */
+  private readonly spaceLeft = new Int16Array(STORED.length).fill(UNKNOWN);
 
   constructor(w: number, h: number) {
     this.w = w;
@@ -66,6 +72,7 @@ export class Store {
     this.w = w;
     this.h = h;
     this.tidy();
+    this.spaceLeft.fill(UNKNOWN);
   }
 
   /** Replaces the grid and everything in it (a saved game): every thing lies where it lay. */
@@ -81,14 +88,19 @@ export class Store {
       this.mark(placed, 1);
       this.stock[p.item]++;
     }
+    this.spaceLeft.fill(UNKNOWN);
   }
 
   /** Puts one `item` in (a cup with the `recipe` it was made with); false if it doesn't fit even after tidying up (with it). */
   add(item: Stored, recipe?: Recipe): boolean {
     const thing: Thing = recipe ? { item, recipe } : { item };
-    if (this.place(thing)) return true;
+    if (this.place(thing)) {
+      this.spaceLeft.fill(UNKNOWN);
+      return true;
+    }
     const trial = Store.packed(this.w, this.h, [...this.items, thing]);
     if (!trial) return false;
+    this.spaceLeft.fill(UNKNOWN);
     this.items.splice(0, this.items.length, ...trial.items);
     this.grid = trial.grid;
     Object.assign(this.stock, trial.stock);
@@ -115,20 +127,31 @@ export class Store {
     this.mark(p, 0);
     this.items.splice(k, 1);
     this.stock[p.item]--;
+    this.spaceLeft.fill(UNKNOWN);
     return true;
   }
 
   /** How many more of `item` would fit, tidying allowed. */
   spaceFor(item: Stored): number {
-    const trial = this.clone();
-    let n = 0;
-    while (trial.add(item)) n++;
-    return n;
+    const k = STORED.indexOf(item);
+    if (this.spaceLeft[k] === UNKNOWN) {
+      const trial = this.clone();
+      let n = 0;
+      while (trial.add(item)) n++;
+      this.spaceLeft[k] = n;
+    }
+    return this.spaceLeft[k];
   }
 
   /** Whether all of `stock` fits in an empty grid of this size. */
   holds(stock: Partial<Contents>): boolean {
-    return Store.packed(this.w, this.h, things(stock)) !== null;
+    const key = `${this.w},${this.h},${stock.lemons ?? 0},${stock.sugar ?? 0},${stock.water ?? 0},${stock.cup ?? 0}`;
+    let fits = HOLDS.get(key);
+    if (fits === undefined) {
+      fits = Store.packed(this.w, this.h, things(stock)) !== null;
+      HOLDS.set(key, fits);
+    }
+    return fits;
   }
 
   /** Whether, after taking `out` away, `into` fits as well (tidying allowed). */

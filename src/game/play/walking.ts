@@ -6,7 +6,8 @@ export interface Walker {
   y: number;
   /** Cells walked: drives the walk cycle. */
   stride: number;
-  path: number[];
+  /** May be a list the town gives to others too: never changed in place. */
+  path: readonly number[];
   step: number;
 }
 

@@ -34,7 +34,7 @@ export interface NeighbourSave {
   x: number;
   y: number;
   stride: number;
-  path: number[];
+  path: readonly number[];
   step: number;
   timer: number;
   footprints: Footprint[];
@@ -62,7 +62,7 @@ export class Neighbour implements Walker {
   y: number;
   /** Cells walked: drives the walk cycle. */
   stride = 0;
-  path: number[] = [];
+  path: readonly number[] = [];
   step = 0;
   /** Game minutes left of what she is doing. */
   timer = 0;
