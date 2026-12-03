@@ -105,7 +105,10 @@ export const STANDS = {
 export const SHED_GRID = { w: 8, h: 6 };
 /** The shelf at the stand where poured cups wait for customers: its own grid, apart from the ingredients. */
 export const SHELF = { small: { w: 4, h: 3 }, big: { w: 6, h: 4 } } as const;
-/** What the kid can carry in one go: a basket of lemons, a bucket of water, a bag of sugar, or a crate from the shops. */
+/**
+ * What a worker at the lowest strength carries in one go: a basket of lemons, buckets of water, bags of sugar, or a crate
+ * from the shops; strength raises it up to twice as much (see `SKILL`).
+ */
 export const CARRY = { lemons: 6, water: 2, sugar: 4, crate: 12 };
 
 /** Minutes of work. */
@@ -195,8 +198,8 @@ export const STAFF = {
 
 /**
  * Worker stats (see Skills.ts): levels `min`..`max`. At `min` (where Sam starts) a stat plays as the game did before
- * stats; at `max` it makes one twice as good, and the levels between scale evenly: tips (charisma), walking with goods
- * (strength), brewing (craft) and keeping going (stamina) all go up to 2×; charisma also makes customers up to `liking`
+ * stats; at `max` it makes one twice as good, and the levels between scale evenly: tips (charisma), how much one carries
+ * in one go (strength, of `CARRY`), brewing (craft) and keeping going (stamina) all go up to 2×; charisma also makes customers up to `liking`
  * happier with a cup. A stat grows by doing its work: `minutesPerLevel` of it at level `min`, each level after
  * `slowerPerLevel` of that longer. Stamina grows from all work, at `staminaShare` of the pace.
  * Wage, cents an hour the stand is open: `baseWage` for a helper at `min` in everything, `wagePerLevel` more for every

@@ -63,7 +63,7 @@ function effectOf(stat: Stat, level: number): string {
     case 'charisma':
       return `${extra} tips<br>${extra} customer happiness`;
     case 'strength':
-      return `${extra} carrying speed`;
+      return `${extra} carried in one go`;
     case 'craft':
       return `${extra} brewing speed`;
     case 'stamina':

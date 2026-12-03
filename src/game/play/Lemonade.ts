@@ -1217,10 +1217,15 @@ export class Lemonade {
     return first?.kind === 'gather' && first.item === item ? Math.max(0, (first.want ?? 0) - o.carry[item]) : 0;
   }
 
-  /** Fetch up to `want` of `item` from `from` and bring it to `to`. */
-  private haul(item: Item, from: Place, want: number, to: 'stand' | 'shed'): Step[] {
+  /** How much of `item` (or how many things in a crate from the shops) `w` can carry in one go: more the stronger they are. */
+  carryLimit(w: Worker, item: Item | 'crate'): number {
+    return Math.floor(CARRY[item] * skillFactor(w.stats.strength));
+  }
+
+  /** `w` fetches up to `want` of `item` from `from` and brings it to `to`. */
+  private haul(w: Worker, item: Item, from: Place, want: number, to: 'stand' | 'shed'): Step[] {
     return [
-      { kind: 'gather', place: from, item, want: Math.min(want, CARRY[item]) },
+      { kind: 'gather', place: from, item, want: Math.min(want, this.carryLimit(w, item)) },
       { kind: 'drop', place: to },
     ];
   }
@@ -1263,7 +1268,7 @@ export class Lemonade {
     const urgent = ITEMS.filter((i) => need[i] > 0 && this.stand.stock[i] + this.bringing(w, i, 'stand') < need[i] && standShort(i) > 0);
     for (const item of urgent) {
       const from = this.bestSource(item, true);
-      if (from) return this.haul(item, from, standShort(item), 'stand');
+      if (from) return this.haul(w, item, from, standShort(item), 'stand');
     }
     // Shopping for whatever should be bought, if there is room for it.
     if (!this.taken(w, 'buy', 'market')) {
@@ -1279,14 +1284,14 @@ export class Lemonade {
       if (short <= 0) continue;
       // Fetching from the crate only moves things, so the target does not stop it.
       const from = this.bestSource(item, true);
-      if (from) return this.haul(item, from, from === 'shed' ? standShort(item) : short, 'stand');
+      if (from) return this.haul(w, item, from, from === 'shed' ? standShort(item) : short, 'stand');
     }
     if (this.built.shed) {
       for (const item of ITEMS) {
         const short = Math.min(this.target(this.shed, item) - this.shed.stock[item] - this.bringing(w, item, 'shed'), this.shed.spaceFor(item), wanted(item));
         if (short <= 0) continue;
         const from = this.bestSource(item, false);
-        if (from) return this.haul(item, from, short, 'shed');
+        if (from) return this.haul(w, item, from, short, 'shed');
       }
     }
     return null;
@@ -1361,8 +1366,7 @@ export class Lemonade {
       const loaded = w.crate || stockTotal(w.carry) > 0;
       if (loaded) this.practise(w, 'strength', dt);
       this.practise(w, 'stamina', dt * SKILL.staminaShare);
-      const strong = loaded ? skillFactor(w.stats.strength) : 1;
-      this.advance(w, dt * KID_SPEED * pace * strong * this.keenness(w, step.kind));
+      this.advance(w, dt * KID_SPEED * pace * this.keenness(w, step.kind));
       if (w.step >= w.path.length) {
         w.walking = false;
         this.beginWork(w);
@@ -1506,7 +1510,7 @@ export class Lemonade {
   /** Restocks what should be bought, up to its desired stock: what the shop has, is affordable and fits in the crate and in storage. */
   private buy(w: Worker, shop: Shop): void {
     const wanted = BOUGHT.filter((item) => this.wantsToBuy(item) && this.shopFor(item) === shop);
-    let room = CARRY.crate - stockTotal(w.carry);
+    let room = this.carryLimit(w, 'crate') - stockTotal(w.carry);
     let spent = 0;
     for (let more = true; more && room > 0; ) {
       more = false;
