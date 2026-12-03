@@ -19,10 +19,10 @@ function maker(seed: string): () => Lemonade {
   return make;
 }
 
-/** A new game in which the player has picked the first recipe, so the kid starts brewing. */
+/** A new game in which the player has mixed a first recipe, so the kid starts brewing. */
 function newGame(make: () => Lemonade): Lemonade {
   const sim = make();
-  sim.brewRecipe(0);
+  sim.saveRecipe(0, { lemons: 1, sugar: 1, water: 2 });
   return sim;
 }
 

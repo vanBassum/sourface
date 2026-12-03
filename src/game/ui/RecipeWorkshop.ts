@@ -1,4 +1,5 @@
 import { RECIPE, TASTE } from '../play/balance';
+import { cupsSoldEver } from '../play/progression';
 import type { Lemonade } from '../play/Lemonade';
 import { ITEMS, type Item } from '../play/Storage';
 import { FLAVOURS, type Flavour, REMARKS, type Recipe, type Remark, type Taste, cupsOf, match, mostOf, sameRecipe, score, spaceOf, tasteOf, tipShare } from '../play/Recipe';
@@ -83,7 +84,11 @@ export const WORKSHOP_CSS = `
 .rw-score b.good { color: #3f7a2a; }
 .rw-score .lh-icon { width: 28px; }
 .rw-note { margin-top: 6px; font-size: 13px; opacity: 0.75; text-align: center; white-space: normal; }
-.rw-ask { margin: 10px 12px 0; padding: 8px 12px; background: #f8de7a; border: 3px solid #d79e24; border-radius: 9px; font-size: 15px; font-weight: 700; white-space: normal; }
+.rw-tip { position: relative; margin: 4px 0 14px; padding: 7px 12px; background: #fff; border: 3px solid #4a2f1e; border-radius: 12px; font-size: 14px; font-weight: 700;
+  white-space: normal; box-shadow: 0 3px 0 #2e1d12; animation: rw-bob 1.4s ease-in-out infinite; }
+.rw-tip::after { content: ''; position: absolute; left: var(--at, 28px); bottom: -11px; border: 8px solid transparent; border-top-color: #4a2f1e; border-bottom: 0; }
+.rw-tip.right { --at: calc(100% - 70px); margin: 0 12px 10px; }
+@keyframes rw-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 .rw-foot { display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 6px 10px; background: #fbefd2; border: 3px solid #4a2f1e; border-radius: 9px; }
 .rw-foot > span { flex: 1; font-size: 15px; }
 .lh .rw-foot > button { height: 36px; padding: 0 16px; }
@@ -201,10 +206,17 @@ export class RecipeWorkshop {
       btn('w-new', 'Save as…', sim.recipes.length < RECIPE.maxSaved),
       btn('w-save', '💾 Save recipe', this.draft !== null, 'rw-save'),
     );
-    const ask = sim.recipeChosen
-      ? ''
-      : `<div class="rw-ask">${sim.kid.name} is waiting to start brewing. Pick a recipe with ☆, or change one and save it: ${sim.kid.name} brews it and the customers will tell you what they think.</div>`;
-    return head + ask + `<div class="rw-cols">${this.list(sim, r)}${this.mix(sim, r)}${this.taste(sim, r)}</div>` + foot;
+    const saveTip = this.firstSteps(sim) === 'save' ? `<div class="rw-tip right">Happy with it? Save the recipe and ${sim.kid.name} starts brewing it.</div>` : '';
+    return head + `<div class="rw-cols">${this.list(sim, r)}${this.mix(sim, r)}${this.taste(sim, r)}</div>` + saveTip + foot;
+  }
+
+  /**
+   * Where a new player is in making their first recipe, for the balloons that show the way: mixing it, saving it,
+   * then listening to the first customers. Null once a cup has been sold.
+   */
+  private firstSteps(sim: Lemonade): 'mix' | 'save' | 'listen' | null {
+    if (!sim.recipeChosen) return this.draft === null ? 'mix' : 'save';
+    return cupsSoldEver(sim) === 0 ? 'listen' : null;
   }
 
   private list(sim: Lemonade, r: Recipe): string {
@@ -236,7 +248,10 @@ export class RecipeWorkshop {
       const stepper = `<span class="rw-step">${btn(`w-less:${item}`, '−', r[item] > RECIPE.min[item])}<b>${r[item]}</b>${btn(`w-more:${item}`, '+', r[item] < most)}</span>`;
       return lw('rw-ing', ICON_HTML[ITEM_ICON[item]], `<b>${ITEM_NAME[item]}</b>`, stepper, segments(r[item], mostOf(RECIPE.min, item, sim.jug.holds), ITEM_COLOR[item]));
     }).join('');
-    return lw('lw-panel', lw('rw-top', title, jug), '<div class="rw-sec">Ingredients</div>', rows);
+    const tip = this.firstSteps(sim) === 'mix'
+      ? `<div class="rw-tip">Mix your first lemonade: add lemons, sugar and water with <b>+</b>. Sour, sweet or light, it is up to you: the jug holds ${sim.jug.holds} parts.</div>`
+      : '';
+    return lw('lw-panel', lw('rw-top', title, jug), '<div class="rw-sec">Ingredients</div>', tip, rows);
   }
 
 /**
@@ -252,6 +267,9 @@ export class RecipeWorkshop {
     }).join('');
     const day = sim.today.sold > 0 ? sim.today : (sim.history[sim.history.length - 1] ?? sim.today);
     const said = REMARKS.filter((k) => day.remarks[k] > 0).sort((a, b) => day.remarks[b] - day.remarks[a]);
+    const listen = this.firstSteps(sim) === 'listen'
+      ? `<div class="rw-tip">${sim.kid.name} is brewing it. Every customer says what they think of their cup: watch here, and change the recipe to make it better.</div>`
+      : '';
     const thoughts = said.length === 0
       ? `<div class="rw-note">Nobody tasted it yet. ${sim.kid.name} hears what customers think of every cup.</div>`
       : said.map((k) => lw('rw-thought', `<b>${day.remarks[k]}</b>`, `<span>${day.remarks[k] === 1 ? 'customer' : 'customers'}:</span>`, `<i>“${REMARK_TEXT[k]}”</i>`)).join('');
@@ -261,6 +279,7 @@ export class RecipeWorkshop {
       `<div class="rw-sec" style="margin-top:0">This recipe</div>`,
       rows,
       `<div class="rw-sec">What customers think <small>${day === sim.today ? 'today' : `day ${day.day}`}</small></div>`,
+      listen,
       thoughts,
     );
   }

@@ -67,12 +67,8 @@ export const RECIPE = {
   min: { lemons: 1, sugar: 0, water: 0 },
   space: { lemons: 1, sugar: 1, water: 1 },
   cupsFrom: { lemons: 1, sugar: 0, water: 1 },
-  starters: [
-    { name: 'Lemonade', recipe: { lemons: 1, sugar: 1, water: 2 } },
-    { name: 'Lemon Fresh', recipe: { lemons: 3, sugar: 1, water: 4 } },
-    { name: 'Sweet Lemon', recipe: { lemons: 3, sugar: 3, water: 2 } },
-    { name: 'Sour Kick', recipe: { lemons: 5, sugar: 1, water: 2 } },
-  ],
+  /** The one recipe a game starts with: next to nothing in it, the player mixes it. */
+  first: { name: 'My Lemonade', recipe: { lemons: 1, sugar: 0, water: 0 } },
   /** At most this many saved recipes. */
   maxSaved: 8,
 } as const;

@@ -152,7 +152,7 @@ export class Lemonade {
   /** Cents per cup. */
   price = 50;
   /** The player's recipes; `brewing` is the one the kid makes. Cups remember the recipe they were made with. */
-  readonly recipes: SavedRecipe[] = RECIPE.starters.map((s) => ({ name: s.name, recipe: { ...s.recipe } }));
+  readonly recipes: SavedRecipe[] = [{ name: RECIPE.first.name, recipe: { ...RECIPE.first.recipe } }];
   brewing = 0;
   /** Whether the player has picked what the kid brews: until then the kid only fetches ingredients, and waits. */
   recipeChosen = false;
