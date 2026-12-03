@@ -13,7 +13,8 @@ export type Shop = 'market';
 
 /**
  * One piece of a job: walk to `place`, then work there.
- * gather: pick up `item` (up to `want`) from the place; buy: shop for the shopping list at `shop`;
+ * gather: pick up `item` (up to `want`) from the place; buy: shop for the shopping list at `shop`; sell: sell the lemons
+ * carried to the market stall;
  * drop: put what is carried into the place's store (home: it leaves the business); serve: sell a cup to `customer` (an
  * index into the villagers);
  * wait / rest / sleep last until there is something better.
@@ -21,6 +22,7 @@ export type Shop = 'market';
 export type Step =
   | GatherStep
   | { kind: 'buy'; place: Place; shop: Shop }
+  | { kind: 'sell'; place: 'market' }
   | { kind: 'drop'; place: 'stand' | 'shed' | 'home' }
   | { kind: 'serve'; place: 'stand'; customer: number }
   | { kind: 'brew' | 'wait'; place: 'stand' }
@@ -32,7 +34,7 @@ export type StepKind = Step['kind'];
 export type Task = 'supply' | 'brew' | 'sell';
 export const TASKS: readonly Task[] = ['supply', 'brew', 'sell'];
 /** The task a step is part of; resting and sleeping are no work. */
-export const TASK_OF: Record<StepKind, Task | null> = { gather: 'supply', buy: 'supply', drop: 'supply', brew: 'brew', serve: 'sell', wait: 'sell', rest: null, sleep: null };
+export const TASK_OF: Record<StepKind, Task | null> = { gather: 'supply', buy: 'supply', sell: 'supply', drop: 'supply', brew: 'brew', serve: 'sell', wait: 'sell', rest: null, sleep: null };
 
 /** Someone working for the business: the kid who owns it, or an employee. */
 export interface Worker extends Walker {
@@ -171,6 +173,8 @@ export function activityOf(w: Worker, owner: boolean): Activity {
           : 'Getting sugar',
         progress,
       };
+    case 'sell':
+      return { text: 'Selling lemons', progress };
     case 'buy':
       return { text: 'Shopping', progress };
     case 'drop':

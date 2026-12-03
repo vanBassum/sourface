@@ -36,7 +36,8 @@ chapters:
     # No objective asks for profit (money is for investing), and none for a total that comes by just waiting:
     # each chapter asks for a better day than before, so the player runs into what limits them.
     # A one-day tutorial with nothing to develop (the Develop menu stays hidden): the one tree holds the stand back,
-    # about 10 cups a day; the first day, with the tree full of lemons, 11-18. Measured over 8 villages: reports/chapters.txt.
+    # about 15 cups a day with the watery first recipe. The first day, the tree full of lemons, 21-27 are sold and chapter
+    # 2 comes around noon (in a village where few pass the stand, a day or two later). Measured: reports/chapters.txt.
     objectives:
       - text: Collect your first ingredients
         metric: collected
@@ -53,17 +54,17 @@ chapters:
     items: []
 
   - title: Finding Your Flavor
-    # Selling leads to better recipes. Lemons are still what holds the stand back: one tree gives about 12 cups a day,
-    # a second one about 24 (18-24 in a village whose well is far).
+    # Selling leads to better recipes. Lemons are still what holds the stand back: one tree gives about 12 cups a day with
+    # a recipe to the village's taste, a second one about 24. Asks for a total, so the chapter lasts until the tree bears.
     # From this chapter on the girl next door now and then salts the cups left on the stand at night (Neighbour.ts):
     # not an item, she just comes.
     objectives:
       - text: Make or adjust a recipe
         metric: recipesMade
         goal: 1
-      - text: Sell 20 cups in a single day
-        metric: daySold
-        goal: 20
+      - text: Sell 50 cups
+        metric: chapterSold
+        goal: 50
     items: [recipe, tree]
 
   - title: Small Business
@@ -116,7 +117,7 @@ items:
   tree:
     name: Second lemon tree
     icon: lemon
-    cost: 2500
+    cost: 2000
     text: A young tree for the back yard. Bears fruit after half a day.
   stand:
     name: Bigger stand

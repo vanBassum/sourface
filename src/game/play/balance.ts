@@ -36,8 +36,11 @@ export const YARD_WELL = { capacity: 8, refillMinutes: 40 };
  * sugar they want from her kitchen until she has had enough of it, when the Supplies menu comes: see progression.yaml.)
  */
 export const MARKET = { stock: { lemons: 48, sugar: 36 }, price: { lemons: 15, sugar: 30 } };
-/** Mum tops the cash box up to this many cents every midnight when there is less: enough for a jug or two of sugar. */
-export const MUM_HELPS_UP_TO = 200;
+/**
+ * What the market stall pays for a lemon: less than it asks. A kid without the money for sugar picks lemons and sells
+ * them, so working always earns the money back.
+ */
+export const LEMON_SELL_PRICE = 10;
 
 // --- recipe and equipment ---
 export const PRICE_STEP = 10;
@@ -60,7 +63,7 @@ export const RECIPE = {
   space: { lemons: 1, sugar: 1, water: 1 },
   cupsFrom: { lemons: 1, sugar: 0, water: 1 },
   starters: [
-    { name: 'Lemonade', recipe: { lemons: 3, sugar: 2, water: 3 } },
+    { name: 'Lemonade', recipe: { lemons: 1, sugar: 1, water: 2 } },
     { name: 'Lemon Fresh', recipe: { lemons: 3, sugar: 1, water: 4 } },
     { name: 'Sweet Lemon', recipe: { lemons: 3, sugar: 3, water: 2 } },
     { name: 'Sour Kick', recipe: { lemons: 5, sugar: 1, water: 2 } },

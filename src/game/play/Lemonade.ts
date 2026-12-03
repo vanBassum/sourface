@@ -3,7 +3,7 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, CUP_SCORE, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, LIKING, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
   NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, PREFERENCE, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP,
-  MUM_HELPS_UP_TO, THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH, YARD_WELL,
+  LEMON_SELL_PRICE, THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH, YARD_WELL,
 } from './balance';
 import { type Ledger, newLedger } from './Ledger';
 import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
@@ -693,13 +693,11 @@ export class Lemonade {
   }
 
   /**
-   * Midnight: the market restocks, villagers get pocket money, stragglers are sent home. A kid who spent everything
-   * gets a little from mum, or with no money for sugar the stand could never sell again.
+* Midnight: the market restocks, villagers get pocket money, stragglers are sent home.
    */
   private newDay(): void {
     this.day++;
     if (this.market) Object.assign(this.market, MARKET.stock);
-    this.money = Math.max(this.money, MUM_HELPS_UP_TO);
     for (const w of this.workers) w.log = { walk: 0, work: 0, wait: 0 };
     this.candidates = this.rollCandidates();
     this.queue.length = 0;
@@ -928,10 +926,34 @@ export class Lemonade {
     return this.haul(w, spare, 'stand', this.spareOnStand(spare), to);
   }
 
+  /**
+   * Short of sugar for the next jug and of the money to buy it (after an upgrade took it all, say): pick lemons and sell
+   * them at the market, so the stand can always earn its way out. Null if there is no need, or someone is at it already.
+   */
+  private earnSugarMoney(w: Worker): Step[] | null {
+    const sugarShort = this.jugNeeds.sugar - this.owned('sugar');
+    const moneyShort = sugarShort * this.priceOf('sugar') - this.money;
+    if (sugarShort <= 0 || moneyShort <= 0 || this.shopFor('sugar') === null || this.taken(w, 'sell')) return null;
+    if (w.carry.lemons > 0) return [{ kind: 'sell', place: 'market' }];
+    const from = this.bestSource('lemons', true);
+    if (!from) return null;
+    const want = Math.min(Math.ceil(moneyShort / LEMON_SELL_PRICE), this.carryLimit(w, 'lemons'));
+    return [{ kind: 'gather', place: from, item: 'lemons', want }, { kind: 'sell', place: 'market' }];
+  }
+
+  /** The market stall buys the lemons `w` carries. That money comes back off what ingredients cost today. */
+  private sellLemons(w: Worker): void {
+    const earned = w.carry.lemons * LEMON_SELL_PRICE;
+    w.carry.lemons = 0;
+    this.money += earned;
+    this.today.supplies -= earned;
+    this.say(`No money for sugar: ${w.name} sold lemons at the market`);
+  }
+
   /** Fetching and buying ingredients: what the stand needs first, then shopping, then topping up the stand and the crate. */
   private planSupply(w: Worker): Step[] | null {
-    const clearing = this.makeRoomOnStand(w);
-    if (clearing) return clearing;
+    const unstuck = this.makeRoomOnStand(w) ?? this.earnSugarMoney(w);
+    if (unstuck) return unstuck;
     const need = this.jugNeeds;
     const standShort = (i: Item): number => Math.min(this.target(this.stand, i) - this.stand.stock[i] - this.bringing(w, i, 'stand'), this.stand.spaceFor(i));
     // Not enough at the stand for the next jug: fetch it, from anywhere free.
@@ -1001,6 +1023,7 @@ export class Lemonade {
         w.workTotal = step.place === 'shed' ? WORK.take : step.place === 'home' ? WORK.kitchen : step.item === 'water' ? WORK.draw : WORK.pick;
         break;
       case 'buy':
+      case 'sell':
         w.workTotal = WORK.buy;
         break;
       case 'drop':
@@ -1092,6 +1115,9 @@ export class Lemonade {
       case 'gather':
         if (this.gather(w, step)) return;
         return this.finishGather(w);
+      case 'sell':
+        this.sellLemons(w);
+        break;
       case 'buy':
         this.buy(w, step.shop);
         break;
@@ -1176,21 +1202,25 @@ export class Lemonade {
     const wanted = BOUGHT.filter((item) => this.wantsToBuy(item) && this.shopFor(item) === shop);
     let room = this.carryLimit(w, 'crate') - stockTotal(w.carry);
     let spent = 0;
+    /** Buys one `item` if the crate, the stall, the money and the storage allow it, up to `upTo` owned. */
+    const takeOne = (item: Bought, upTo: number): boolean => {
+      const price = this.priceOf(item);
+      const left = this.market?.[item] ?? 0;
+      if (room <= 0 || this.owned(item) >= upTo || left <= 0 || this.money < price || this.storageFor(item) - this.carried(item) <= 0) return false;
+      this.money -= price;
+      spent += price;
+      if (this.market) this.market[item]--;
+      w.carry[item]++;
+      this.totals.collected++;
+      this.totals.bought++;
+      room--;
+      return true;
+    };
+    // What the next jug lacks comes first: with little money, lemons bought while there is no sugar leave the stand stuck.
+    for (const item of wanted) while (takeOne(item, this.jugNeeds[item])) {}
     for (let more = true; more && room > 0; ) {
       more = false;
-      for (const item of wanted) {
-        const price = this.priceOf(item);
-        const left = this.market?.[item] ?? 0;
-        if (room <= 0 || this.owned(item) >= this.goal[item] || left <= 0 || this.money < price || this.storageFor(item) - this.carried(item) <= 0) continue;
-        this.money -= price;
-        spent += price;
-        if (this.market) this.market[item]--;
-        w.carry[item]++;
-        this.totals.collected++;
-        this.totals.bought++;
-        room--;
-        more = true;
-      }
+      for (const item of wanted) more = takeOne(item, this.goal[item]) || more;
     }
     this.today.supplies += spent;
     w.crate = true;
