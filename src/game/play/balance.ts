@@ -149,28 +149,21 @@ export const STOCK = {
 export const ENERGY = { walk: 1 / 650, work: 1 / 550, breather: 1 / 600, rest: 1 / 120, tired: 0.25, tiredPace: 0.7, recovered: 0.5 };
 
 // --- villagers' days: they live their own lives, the stand or not ---
-/**
- * What a villager is doing: at home (asleep too), at work, on their lunch break (out to the market or the square),
- * shopping on the way home (the market, then home), or their free time (walks, visits, the stand).
- */
-export type Doing = 'home' | 'work' | 'lunch' | 'shopping' | 'free';
 export type Occupation = 'worker' | 'shopkeeper' | 'farmer' | 'retired';
 /**
- * Each occupation's day: from which hour on they do what (the first part starts at midnight). Villagers set out when a
- * part of their day begins; once home after shopping or work they stay in until the next part.
+ * A villager's day has no timetable, so customers come at any hour instead of in rushes. Each villager gets up and goes
+ * to bed at a time of their own (minutes past midnight, drawn once from these ranges); in between they are at home for
+ * a while (`home`, minutes), then out: to work for a stretch if they have a job (`work` of their outings, for
+ * `workMinutes`), or to the market, the square, a neighbour or the stand. After each stop they go home (`goHome`) or on.
  */
-export const ROUTINES: Record<Occupation, readonly (readonly [hour: number, doing: Doing])[]> = {
-  // Works in a shop or workshop round the square: the lunch break brings them out at noon.
-  worker: [[0, 'home'], [8, 'work'], [12, 'lunch'], [13, 'work'], [17, 'shopping'], [19, 'free'], [21.5, 'home']],
-  // Keeps the market stall or a shop: early in, late out, eats at work.
-  shopkeeper: [[0, 'home'], [7.5, 'work'], [18, 'home'], [19, 'free'], [21.5, 'home']],
-  // Up first, lunch at home, early to bed.
-  farmer: [[0, 'home'], [6, 'work'], [11.5, 'home'], [12.5, 'work'], [17, 'home'], [18.5, 'free'], [20.5, 'home']],
-  // A morning walk, lunch at the market, a nap, out again in the afternoon.
-  retired: [[0, 'home'], [8.5, 'free'], [12, 'lunch'], [13, 'home'], [15, 'free'], [21, 'home']],
-};
-/** Every villager keeps their occupation's day up to this many minutes earlier or later. */
-export const ROUTINE_SHIFT = 30;
+export const VILLAGER_DAY = {
+  wake: [6.5 * 60, 9 * 60],
+  bedtime: [20.5 * 60, 22 * 60],
+  home: [140, 360],
+  work: 0.4,
+  workMinutes: [60, 180],
+  goHome: 0.45,
+} as const;
 /** Share of the villagers in each occupation; the rest are `worker`s. Without farms, farmers work in town too. */
 export const OCCUPATIONS = { retired: 0.2, farmer: 0.2, shopkeeper: 0.15 };
 

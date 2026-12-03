@@ -84,9 +84,9 @@ chapters:
     items: [supplies, finances, lemonBuying, shelf, jug, shed]
 
   - title: Growing Business
-    # Sam alone sells about 45 a day; one helper about 74, two with the bigger stand (two can serve at once) about 84.
+    # Sam alone sells about 45 a day; one helper about 81, two with the bigger stand (two can serve at once) about 89.
     # Where few pass the stand, the sign on the square brings the village to it (one village: 39 to 62); where the well
-    # is far, the yard well saves walks. What is left: the lunch rush, and a village that simply has no more thirst.
+    # is far, the yard well saves walks. What is left: a village that simply has no more thirst.
     objectives:
       - text: Sell 60 cups in a single day
         metric: daySold

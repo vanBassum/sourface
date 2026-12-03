@@ -58,7 +58,7 @@ export interface Spill {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {

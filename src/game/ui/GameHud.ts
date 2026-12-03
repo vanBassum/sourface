@@ -151,16 +151,16 @@ function villagerDoing(v: Villager): string {
   if (v.state === 'queue') return 'Waiting in line';
   if (v.drinking > 0) return 'Enjoying a lemonade';
   const walking = v.state === 'walk';
-  switch (v.doing) {
+  switch (v.goal) {
     case 'work':
       return walking ? 'On the way to work' : 'Working';
-    case 'lunch':
-      return 'Lunch break';
-    case 'shopping':
-      return walking && v.goal === 'home' ? 'Going home' : 'Shopping';
+    case 'shop':
+      return 'Shopping';
     case 'home':
       return 'Going home';
-    case 'free':
+    case 'visit':
+    case 'stroll':
+    case 'queue':
       return walking ? 'Out for a walk' : 'Hanging around';
   }
 }

@@ -1,10 +1,8 @@
 import type { Rng } from '@engine';
-import { type Doing, MAX_VILLAGERS, OCCUPATIONS, type Occupation, ROUTINE_SHIFT, ROUTINES, STAND_VISIT, THIRST } from './balance';
+import { MAX_VILLAGERS, OCCUPATIONS, type Occupation, STAND_VISIT, THIRST, VILLAGER_DAY } from './balance';
 import { type Remark, type Taste, personalTaste } from './Recipe';
 import type { Town } from './Town';
 import type { Walker } from './walking';
-
-const HOUR = 60;
 
 export type Mood = 'love' | 'happy' | 'yuck' | 'bleh' | 'angry' | 'pricey' | 'thirsty' | 'wait';
 /** What a villager is walking for; `queue`: to their place in line at the stand. */
@@ -20,10 +18,9 @@ export interface Villager extends Walker {
   /** Cell they work at: a door they go in at, or a spot outside (a farm, the market stall); -1 for the retired. */
   work: number;
   worksOutside: boolean;
-  /** Minutes this villager keeps their occupation's day later (or earlier, below 0). */
-  shift: number;
-  /** The part of their day they are acting on. */
-  doing: Doing;
+  /** When they get up and when they go to bed: minutes past midnight. */
+  wakesAt: number;
+  sleepsAt: number;
   /** Small fixed offset, so people on the same road do not walk in one line. */
   offX: number;
   offY: number;
@@ -99,28 +96,19 @@ function besidePen(town: Town, pen: { x0: number; y0: number; x1: number; y1: nu
   return -1;
 }
 
-type Job = Pick<Villager, 'occupation' | 'work' | 'worksOutside' | 'shift'>;
+type Job = Pick<Villager, 'occupation' | 'work' | 'worksOutside'>;
 
 function chooseJob(rng: Rng, home: number, places: Workplaces): Job {
-  const shift = Math.round(rng.range(-ROUTINE_SHIFT, ROUTINE_SHIFT));
   const r = rng.next();
-  if (r < OCCUPATIONS.retired) return { occupation: 'retired', work: -1, worksOutside: false, shift };
+  if (r < OCCUPATIONS.retired) return { occupation: 'retired', work: -1, worksOutside: false };
   if (r < OCCUPATIONS.retired + OCCUPATIONS.farmer && places.farms.length > 0) {
-    return { occupation: 'farmer', work: places.farms[rng.int(0, places.farms.length)], worksOutside: true, shift };
+    return { occupation: 'farmer', work: places.farms[rng.int(0, places.farms.length)], worksOutside: true };
   }
   const occupation = r < OCCUPATIONS.retired + OCCUPATIONS.farmer + OCCUPATIONS.shopkeeper ? 'shopkeeper' : 'worker';
   // Not at their own front door, if there is another.
   const k = rng.int(0, places.centre.length);
   const work = places.centre[k] === home && places.centre.length > 1 ? places.centre[(k + 1) % places.centre.length] : places.centre[k];
-  return { occupation, work, worksOutside: false, shift };
-}
-
-/** The part of the day a villager is in at `minutes` past midnight: their occupation's day, moved by their shift. */
-function doingAt(v: Villager, minutes: number): Doing {
-  const day = ROUTINES[v.occupation];
-  let doing = day[0][1];
-  for (const [hour, d] of day) if (minutes >= hour * HOUR + v.shift) doing = d;
-  return doing;
+  return { occupation, work, worksOutside: false };
 }
 
 /**
@@ -154,7 +142,8 @@ export class VillageLife {
         look: rng.int(0, 8),
         home: door,
         ...chooseJob(jobRng, door, workplaces),
-        doing: 'home',
+        wakesAt: jobRng.range(...VILLAGER_DAY.wake),
+        sleepsAt: jobRng.range(...VILLAGER_DAY.bedtime),
         x: town.cellX(door) + 0.5,
         y: town.cellY(door) + 0.5,
         offX: rng.range(-0.3, 0.3),
@@ -199,27 +188,24 @@ export class VillageLife {
   }
 
   /**
-   * Time passes for a villager who is somewhere (at home, inside or standing about, not on their way): until a new
-   * part of their day begins, or they have been there long enough, and they set out again.
+   * Time passes for a villager who is somewhere (at home, inside or standing about, not on their way): once they have
+   * been there long enough they set out again, and at their bedtime they go home and stay there until they get up.
    */
   passTime(v: Villager, dt: number, minutes: number, standOpen: boolean): void {
-    const doing = doingAt(v, minutes);
-    if (doing !== v.doing) {
-      v.doing = doing;
-      this.setOut(v, standOpen);
-      return;
-    }
-    if (v.state !== 'home') {
+    const awake = minutes >= v.wakesAt && minutes < v.sleepsAt;
+    if (v.state === 'home') {
+      // A glass of water from their own tap.
+      if (v.thirst > THIRST.tapAt) v.thirst = THIRST.afterTap;
+      if (!awake) return;
       v.timer -= dt;
-      if (v.timer <= 0) this.moveOn(v, standOpen);
+      if (v.timer <= 0) this.setOut(v, standOpen);
       return;
     }
-    // A glass of water from their own tap.
-    if (v.thirst > THIRST.tapAt) v.thirst = THIRST.afterTap;
-    // Free time is for going out now and then; otherwise, once home, they stay in.
-    if (v.doing !== 'free') return;
+    if (!awake) return this.walkTo(v, v.home, 'home');
     v.timer -= dt;
-    if (v.timer <= 0) this.setOut(v, standOpen);
+    if (v.timer > 0) return;
+    if (this.rng.next() < VILLAGER_DAY.goHome) this.walkTo(v, v.home, 'home');
+    else this.setOut(v, standOpen);
   }
 
   /** Midnight: everybody is at home again, with new pocket money. */
@@ -227,7 +213,6 @@ export class VillageLife {
     const rng = this.rng;
     for (const v of this.villagers) {
       v.state = 'home';
-      v.doing = 'home';
       v.x = this.town.cellX(v.home) + 0.5;
       v.y = this.town.cellY(v.home) + 0.5;
       v.timer = rng.range(10, 150);
@@ -238,47 +223,18 @@ export class VillageLife {
     }
   }
 
-  /** Sets out for what this part of their day is for. */
+  /** Out of the house: to the stand when thirsty for it, to work now and then, otherwise somewhere in the village. */
   private setOut(v: Villager, standOpen: boolean): void {
     const { town, rng } = this;
-    const market = this.marketSpot;
-    const square = town.plaza.length > 0 ? town.plaza : town.roads;
     v.decided = false;
-    switch (v.doing) {
-      case 'home':
-        return this.walkTo(v, v.home, 'home');
-      case 'work':
-        return v.work >= 0 ? this.walkTo(v, v.work, 'work') : this.walkTo(v, v.home, 'home');
-      case 'shopping':
-        return market >= 0 ? this.walkTo(v, market, 'shop') : this.walkTo(v, v.home, 'home');
-      case 'lunch':
-        if (this.wantsADrink(v, standOpen)) return this.walkTo(v, this.standLine(), 'stroll');
-        if (market >= 0 && rng.next() < 0.5) return this.walkTo(v, market, 'stroll');
-        return this.walkTo(v, square[rng.int(0, square.length)], 'stroll');
-      case 'free': {
-        if (this.wantsADrink(v, standOpen)) return this.walkTo(v, this.standLine(), 'stroll');
-        const r = rng.next();
-        if (r < 0.35) return this.walkTo(v, square[rng.int(0, square.length)], 'stroll');
-        if (r < 0.7) return this.walkTo(v, this.villagers[rng.int(0, this.villagers.length)].home, 'visit');
-        return this.walkTo(v, town.roads[rng.int(0, town.roads.length)], 'stroll');
-      }
-    }
-  }
-
-  /** Done where they are (its timer ran out): on to what this part of their day asks next. */
-  private moveOn(v: Villager, standOpen: boolean): void {
-    switch (v.doing) {
-      case 'work':
-        v.timer = 30;
-        return;
-      case 'lunch':
-        return this.setOut(v, standOpen);
-      case 'free':
-        return this.rng.next() < 0.45 ? this.walkTo(v, v.home, 'home') : this.setOut(v, standOpen);
-      case 'shopping':
-      case 'home':
-        return this.walkTo(v, v.home, 'home');
-    }
+    if (this.wantsADrink(v, standOpen)) return this.walkTo(v, this.standLine(), 'stroll');
+    if (v.work >= 0 && rng.next() < VILLAGER_DAY.work) return this.walkTo(v, v.work, 'work');
+    const square = town.plaza.length > 0 ? town.plaza : town.roads;
+    const r = rng.next();
+    if (this.marketSpot >= 0 && r < 0.2) return this.walkTo(v, this.marketSpot, 'shop');
+    if (r < 0.45) return this.walkTo(v, square[rng.int(0, square.length)], 'stroll');
+    if (r < 0.75) return this.walkTo(v, this.villagers[rng.int(0, this.villagers.length)].home, 'visit');
+    return this.walkTo(v, town.roads[rng.int(0, town.roads.length)], 'stroll');
   }
 
   /**
@@ -319,7 +275,7 @@ export class VillageLife {
     switch (v.goal) {
       case 'home':
         v.state = 'home';
-        v.timer = rng.range(40, 160);
+        v.timer = rng.range(...VILLAGER_DAY.home);
         return;
       case 'visit':
         v.state = 'inside';
@@ -327,11 +283,11 @@ export class VillageLife {
         return;
       case 'stroll':
         v.state = 'idle';
-        v.timer = v.doing === 'lunch' ? rng.range(15, 35) : rng.range(4, 25);
+        v.timer = rng.range(4, 25);
         return;
       case 'work':
         v.state = v.worksOutside ? 'idle' : 'inside';
-        v.timer = 30;
+        v.timer = rng.range(...VILLAGER_DAY.workMinutes);
         return;
       case 'shop':
         v.state = 'idle';
