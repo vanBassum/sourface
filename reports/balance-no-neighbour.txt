@@ -45,3 +45,66 @@ helpers                no upgrades            all upgrades
 1              28.2         -$5.54     32.6         -$2.83
 2              29.8        -$19.71     33.3        -$16.74
 3              29.6        -$31.10     33.4        -$27.68
+
+CUSTOMERS WHO WENT WITHOUT (thirsty passers-by a day; unmet: their share of everyone who wanted a cup)
+set-up           sold sold out too dear left line    unmet
+nothing          27.6      2.6      0.0       0.8      11%
+jug               7.2     26.8      0.0       0.0      79%
+shelf            28.2      0.6      0.3       0.4       5%
+crate            27.2      2.4      0.0       0.6      10%
+tree             27.6      2.6      0.0       0.8      11%
+stand            30.2      6.6      0.2       0.4      19%
+lemons           27.7      2.3      0.2       0.6      10%
+all              32.1      1.7      0.0       0.2       6%
+1 helper         28.2      0.1      0.1       0.6       3%
+all + 1          32.6      0.0      0.0       0.3       1%
+2 helpers        29.8      0.2      0.0       0.0       1%
+all + 2          33.3      0.0      0.0       0.1       0%
+3 helpers        29.6      0.1      0.0       0.0       0%
+all + 3          33.4      0.0      0.0       0.0       0%
+
+THE JUG (share of opening hours: being filled, or why not)
+set-up        brewing  enough shelf full no ingredients no hands
+nothing            7%     32%        42%            14%       6%
+jug                2%      6%        91%             1%       0%
+shelf              7%     69%         0%            18%       5%
+crate              7%     31%        46%             9%       6%
+tree               7%     32%        42%            14%       6%
+stand              8%     28%        41%            13%      10%
+lemons             7%     35%        43%             9%       6%
+all                6%     82%         0%             5%       7%
+1 helper           7%     38%        49%             4%       1%
+all + 1            6%     92%         0%             2%       0%
+2 helpers          7%     39%        49%             4%       0%
+all + 2            7%     93%         0%             0%       0%
+3 helpers          7%     41%        49%             2%       0%
+all + 3            7%     93%         0%             0%       0%
+
+THE WORKERS (share of opening hours; busy: everything but waiting and time off; Sam first, then the helpers)
+set-up      who         walk  fetch   brew   sell   wait    off   busy
+nothing     Sam          38%    13%     7%    22%    20%     0%    80%
+jug         Sam           8%     3%     2%     6%    80%     0%    20%
+shelf       Sam          39%    13%     7%    22%    18%     0%    82%
+crate       Sam          39%    13%     7%    22%    19%     0%    81%
+tree        Sam          38%    13%     7%    22%    20%     0%    80%
+stand       Sam          40%    13%     8%    29%    10%     0%    90%
+lemons      Sam          38%    12%     7%    23%    19%     0%    81%
+all         Sam          31%    10%     6%    33%    20%     0%    80%
+1 helper    Sam          25%     8%     3%    23%    40%     0%    60%
+            helper 1     29%    10%     4%     5%    53%     0%    47%
+all + 1     Sam          20%     6%     2%    35%    37%     0%    63%
+            helper 1     25%     9%     4%     4%    58%     0%    42%
+2 helpers   Sam          19%     6%     3%    25%    47%     0%    53%
+            helper 1     23%     7%     4%     4%    62%     0%    38%
+            helper 2     23%     9%     0%     2%    66%     0%    34%
+all + 2     Sam          14%     4%     2%    37%    43%     0%    57%
+            helper 1     18%     7%     4%     3%    67%     0%    33%
+            helper 2     19%     8%     0%     2%    71%     0%    29%
+3 helpers   Sam          14%     4%     4%    25%    53%     0%    47%
+            helper 1     20%     6%     3%     3%    68%     0%    32%
+            helper 2     19%     7%     0%     1%    73%     0%    27%
+            helper 3     16%     7%     0%     3%    74%     0%    26%
+all + 3     Sam          12%     4%     2%    37%    46%     0%    54%
+            helper 1     15%     6%     4%     3%    73%     0%    28%
+            helper 2     14%     5%     0%     1%    80%     0%    20%
+            helper 3     16%     5%     0%     1%    78%     0%    22%

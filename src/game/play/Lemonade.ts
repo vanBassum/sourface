@@ -115,6 +115,9 @@ export interface GameSave {
   saltNoticedOn: number;
 }
 
+/** How many full jugs of a recipe fit in an empty grid (at least 1), by `w,h,lemons,sugar,water`: planning asks every minute. */
+const JUGS_THAT_FIT = new Map<string, number>();
+
 const STAT_NAME: Record<Stat, string> = { charisma: 'selling', strength: 'carrying', craft: 'brewing', stamina: 'keeping going' };
 
 const NAME_START = ['Lemon', 'Sun', 'Honey', 'Mill', 'Brook', 'Oak', 'Clover', 'Amber', 'Willow', 'Hazel', 'Harbour', 'Bramble'];
@@ -728,10 +731,15 @@ export class Lemonade {
 
   /** How many of `item` a store should hold: as many full jugs as fit in its grid. */
   private target(store: Store, item: Item): number {
-    const need = this.jugNeeds;
-    let jugs = 1;
-    const times = (n: number): Stock => ({ lemons: need.lemons * n, sugar: need.sugar * n, water: need.water * n });
-    while (jugs < 50 && store.holds(times(jugs + 1))) jugs++;
+    const need = this.recipe;
+    const key = `${store.w},${store.h},${need.lemons},${need.sugar},${need.water}`;
+    let jugs = JUGS_THAT_FIT.get(key);
+    if (jugs === undefined) {
+      jugs = 1;
+      const times = (n: number): Stock => ({ lemons: need.lemons * n, sugar: need.sugar * n, water: need.water * n });
+      while (jugs < 50 && store.holds(times(jugs + 1))) jugs++;
+      JUGS_THAT_FIT.set(key, jugs);
+    }
     return need[item] * jugs;
   }
 

@@ -11,7 +11,7 @@ import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
 import { UPGRADES, chapterOf, isUpgrade } from './play/progression';
 import { Lemonade } from './play/Lemonade';
 import { activityOf } from './play/Worker';
-import { Town } from './play/Town';
+import { Town, surveyGround } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { deleteSave, lastPlayedSeed, readSave, writeSave } from './saves';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
@@ -265,7 +265,8 @@ export class MainGame implements Game {
       // The game needs a home for the player, a well (the only water) and a market (the only shop) on the square.
       if (!layout?.home || !layout.well || !layout.market) continue;
       const home = layout.home;
-      const newGame = (): Lemonade => new Lemonade(new Town(this.local, layout, home), seed);
+      const ground = surveyGround(this.local, layout);
+      const newGame = (): Lemonade => new Lemonade(new Town(layout, home, ground), seed);
       const sim = newGame();
       const saved = readSave(seed);
       if (!saved) return sim;
