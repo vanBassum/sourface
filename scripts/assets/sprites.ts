@@ -3,6 +3,7 @@
  * Every sprite is anchored at its base (where it touches the ground); 16 art pixels = 1 local tile.
  */
 import { Rng } from '../../src/engine/math/Rng.ts';
+import type { IsoFace, V3 } from './iso.ts';
 import { type RGBA, type Ramp, Img, clamp, hex, line, outlineLayer, ramp, shadeRamp, shadow } from './raster.ts';
 
 export interface Sprite {
@@ -16,6 +17,8 @@ export interface Sprite {
    * 3D (see iso.ts). Without it the sprite is a flat cut-out standing upright at its anchor.
    */
   depth?: Float32Array;
+  /** The 3D faces the sprite was drawn from, and its anchor point; only while IsoCanvas.recordFaces is on. */
+  model?: { faces: IsoFace[]; anchor: V3 };
 }
 
 const LIGHT = (() => {

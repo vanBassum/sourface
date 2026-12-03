@@ -47,30 +47,58 @@ function outlined(src: Img, colour: RGBA = OUTLINE): Img {
 }
 
 // --- people ---
+// Grown-ups (the customers) and kids (the business) must never be mixed up: grown-ups are tall, with a small head,
+// a neck, long arms and long legs; kids are small, with a big round head on a short body and a cap.
 
 const HEAD_SHORT = [
   '...HHHH...',
-  '..HHHHHH..',
   '..HHHHHH..',
   '..HSSSSH..',
   '..SESSES..',
   '..SSSSSS..',
   '...SSSS...',
+  '....SS....',
 ];
-const BODY_PANTS = ['..CCCCCC..', '.CCCCCCCC.', '.CCCCCCCC.', '.SCCCCCCS.', '..CCCCCC..', '..PPPPPP..'];
-const LEGS_PANTS = { a: ['..PP..PP..', '..PP..PP..', '..BB..BB..'], b: ['..PP..PP..', '..PP..BB..', '..BB......'] };
+/** Short hair with a moustache. */
+const HEAD_MOUSTACHE = [
+  '...HHHH...',
+  '..HHHHHH..',
+  '..HSSSSH..',
+  '..SESSES..',
+  '..SHHHHS..',
+  '...SSSS...',
+  '....SS....',
+];
+/** Short hair with glasses. */
+const HEAD_GLASSES = [
+  '...HHHH...',
+  '..HHHHHH..',
+  '..HSSSSH..',
+  '..LELLEL..',
+  '..SSSSSS..',
+  '...SSSS...',
+  '....SS....',
+];
+const BODY_PANTS = ['..CCCCCC..', '.CCCCCCCC.', '.CCCCCCCC.', '.CCCCCCCC.', '.SCCCCCCS.', '.S.PPPP.S.'];
+const LEGS_PANTS = {
+  a: ['...PPPP...', '...P..P...', '...P..P...', '...P..P...', '...P..P...', '..BB..BB..'],
+  b: ['...PPPP...', '...P..P...', '...P...P..', '..P....P..', '..P....BB.', '.BB.......'],
+};
 
 const HEAD_LONG = [
   '...HHHH...',
   '..HHHHHH..',
-  '.HHHHHHHH.',
   '.HHSSSSHH.',
   '.HSESSESH.',
   '.HSSSSSSH.',
-  '.H.SSSS.H.',
+  '.HHSSSSHH.',
+  '.HH.SS.HH.',
 ];
-const BODY_SKIRT = ['..CCCCCC..', '.CCCCCCCC.', '.SCCCCCCS.', '..CCCCCC..', '..PPPPPP..', '.PPPPPPPP.'];
-const LEGS_SKIRT = { a: ['...S..S...', '...S..S...', '...B..B...'], b: ['...S..S...', '...S..B...', '...B......'] };
+const BODY_SKIRT = ['..CCCCCC..', '.CCCCCCCC.', '.CCCCCCCC.', '.SCCCCCCS.', '.SCCCCCCS.', '..PPPPPP..', '..PPPPPP..', '.PPPPPPPP.', '.PPPPPPPP.'];
+const LEGS_SKIRT = {
+  a: ['...S..S...', '...S..S...', '..BB..BB..'],
+  b: ['...S..S...', '...S...S..', '..BB...BB.'],
+};
 
 const HEAD_KID = [
   '...HHHH...',
@@ -94,11 +122,42 @@ function person(name: string, rows: readonly string[], pal: Palette): Sprite {
   return { name, img, ax: o.w / 2, ay: o.h - 1 };
 }
 
+/**
+ * Mum: a grown-up in a long purple dress and a white apron, hair in a bun, frowning. Walking (a, b), from behind
+ * on a ladder (climb), and with a paintbrush raised (paint).
+ */
+const MUM_HEAD = ['....HH....', '...HHHH...', '..HHHHHH..', '..HKSSKH..', '..SESSES..', '..SSKKSS..', '...SSSS...', '....SS....'];
+const MUM_BODY = [
+  '..CCCCCC..', '.CCAAAACC.', '.CCAAAACC.', '.CCAAAACC.', '.SCAAAACS.', '.S.AAAA.S.',
+  '..CCCCCC..', '..CCCCCC..', '.CCCCCCCC.', '.CCCCCCCC.',
+];
+const MUM_LEGS = { a: ['...S..S...', '...S..S...', '..BB..BB..'], b: ['...S..S...', '...S...S..', '..BB...BB.'] };
+const MUM_CLIMB = [
+  '....HH....', '...HHHH...', '..HHHHHH..', 'S.HHHHHH.S', 'S.HHHHHH.S', 'S..HHHH..S', 'C...SS...C', 'CCCCCCCCCC',
+  '.CCCCCCCC.', '.CCCAACCC.', '.CCCCCCCC.', '..CCCCCC..', '..CCCCCC..', '.CCCCCCCC.', '.CCCCCCCC.',
+  '...S..S...', '...S..S...', '..BB..BB..',
+];
+const MUM_PAINT = [
+  '....HH...W.', '...HHHH..W.', '..HHHHHH.n.', '..HKSSKH.n.', '..SESSES.S.', '..SSKKSS.S.', '...SSSS..S.', '....SS...S.',
+  '..CCCCCCCS.', '.CCAAAACC..', '.CCAAAACC..', '.CCAAAACC..', '.SCAAAAC...', '.S.AAAA....',
+  '..CCCCCC...', '..CCCCCC...', '.CCCCCCCC..', '.CCCCCCCC..',
+  '...S..S....', '...S..S....', '..BB..BB...',
+];
+
+/** A figure without a shadow under it (for someone up a ladder or on a roof). */
+function figure(name: string, rows: readonly string[], pal: Palette): Sprite {
+  const body = art(rows, pal);
+  rimShade(body);
+  const img = outlined(body);
+  return { name, img, ax: img.w / 2, ay: img.h - 1 };
+}
+
 const SKIN = ['#f2c8a0', '#e0a878', '#b87a50', '#8a5a3a'].map((h) => hex(h));
 const HAIR = ['#3a2a1c', '#6e4a2a', '#c89a4a', '#8a8a90', '#1e1e24', '#a8482c'].map((h) => hex(h));
 const SHIRT = ['#c8483c', '#3c78c8', '#48a05a', '#e0b040', '#8a58b8', '#e8e4d8', '#d87a3c', '#3ca0a0'].map((h) => hex(h));
 const LOWER = ['#3a4a6a', '#5a4a3a', '#2e2e36', '#6a3a4a'].map((h) => hex(h));
 const SHOE = hex('#2a2024');
+const LENS = hex('#d8ecf4');
 const EYE = hex('#1a1216');
 
 /** Number of villager looks: sprites `person_<i>_a` (standing) and `person_<i>_b` (mid-step). */
@@ -149,13 +208,27 @@ function tiny(name: string, rows: readonly string[], pal: Palette): Sprite {
   return { name, img, ax: Math.floor(img.w / 2), ay: img.h };
 }
 
+/** A ladder against a wall that faces east: the rails 6 pixels apart, the south one 3 pixels lower, rungs between. */
+function sideLadder(): Sprite {
+  const H = 34;
+  const img = new Img(8, H + 3);
+  const rail = hex('#7a5232');
+  const rung = hex('#a8784a');
+  for (let y = 0; y < H; y++) {
+    img.set(6, y, rail);
+    img.set(1, y + 3, rail);
+  }
+  for (let y = 2; y < H; y += 4) for (let x = 2; x <= 5; x++) img.set(x, y + Math.round((6 - x) / 2), rung);
+  return { name: 'ladder', img, ax: 4, ay: img.h };
+}
+
 /** All gameplay sprites. */
 export function makePeople(): Sprite[] {
   const s: Sprite[] = [];
   for (let i = 0; i < PERSON_LOOKS; i++) {
     const long = i % 2 === 1;
-    const pal: Palette = { H: HAIR[(i * 5 + 1) % HAIR.length], S: SKIN[(i * 3) % SKIN.length], C: SHIRT[i % SHIRT.length], P: LOWER[(i * 3 + 1) % LOWER.length], B: SHOE, E: EYE };
-    const head = long ? HEAD_LONG : HEAD_SHORT;
+    const pal: Palette = { H: HAIR[(i * 5 + 1) % HAIR.length], S: SKIN[(i * 3) % SKIN.length], C: SHIRT[i % SHIRT.length], P: LOWER[(i * 3 + 1) % LOWER.length], B: SHOE, E: EYE, L: LENS };
+    const head = long ? HEAD_LONG : i % 4 === 0 ? HEAD_MOUSTACHE : i % 4 === 2 ? HEAD_GLASSES : HEAD_SHORT;
     const body = long ? BODY_SKIRT : BODY_PANTS;
     const legs = long ? LEGS_SKIRT : LEGS_PANTS;
     s.push(person(`person_${i}_a`, [...head, ...body, ...legs.a], pal));
@@ -165,6 +238,19 @@ export function makePeople(): Sprite[] {
   const kid: Palette = { H: hex('#f2cf4a'), S: SKIN[0], C: hex('#e8503c'), P: hex('#3a5a9a'), B: SHOE, E: EYE };
   s.push(person('kid_a', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.a], kid));
   s.push(person('kid_b', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.b], kid));
+  // An employee: built like the kid, in a green cap and shirt.
+  const helper: Palette = { H: hex('#3f8f4a'), S: SKIN[2], C: hex('#5fb35a'), P: hex('#6a4a2e'), B: SHOE, E: EYE };
+  s.push(person('helper_a', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.a], helper));
+  s.push(person('helper_b', [...HEAD_KID, ...BODY_KID, ...LEGS_KID.b], helper));
+
+  const mum: Palette = {
+    H: hex('#6e4a2a'), S: SKIN[0], C: hex('#8a58b8'), A: hex('#f2ede0'), P: hex('#8a58b8'), B: SHOE, E: EYE, K: OUTLINE,
+    W: hex('#fbf7ec'), n: hex('#a8784a'),
+  };
+  s.push(person('mum_a', [...MUM_HEAD, ...MUM_BODY, ...MUM_LEGS.a], mum));
+  s.push(person('mum_b', [...MUM_HEAD, ...MUM_BODY, ...MUM_LEGS.b], mum));
+  s.push(figure('mum_climb', MUM_CLIMB, mum));
+  s.push(figure('mum_paint', MUM_PAINT, mum));
 
   for (const [name, icon] of Object.entries(ICONS)) s.push(bubble(`bubble_${name}`, icon));
 
@@ -187,6 +273,25 @@ export function makePeople(): Sprite[] {
   s.push(tiny('sugar_bag', ['.KK.', 'KssK', 'sssS', 'sssS', 'sssS', 'SSSS'], goods));
   s.push(tiny('water_bucket', ['GKKKKG', 'gBBbbg', 'gbbbbg', 'gbbbbg', 'gbbbbg', '.gggg.'], goods));
   // A board on a post: the stand is closed.
+  // Mum has had enough of Sam taking her sugar: a sign with the sugar bag crossed out, and a mousetrap baited with a
+  // sugar cube in front of her door.
+  // Mum's ladder against the east end of the house (seen side-on, so the rungs slope): it stays there once she used it.
+  s.push(sideLadder());
+  s.push(
+    tiny(
+      'mousetrap',
+      [
+        '.........SS.',
+        '..GGGGGG.Ss.',
+        '..G....G.ss.',
+        'KKKKKKKKKKKK',
+        'KWWWWWWWWWWK',
+        'KwwwwwwwwwwK',
+        '.KKKKKKKKKK.',
+      ],
+      { ...goods, S: hex('#ffffff'), s: hex('#cfc8bc') },
+    ),
+  );
   s.push(tiny('sign_closed', ['KKKKKKKK', 'KrrrrrrK', 'KrsssssK', 'KrrrrrrK', 'KKKKKKKK', '...ww...', '...ww...', '...ww...'], { ...goods, r: hex('#c8483c') }));
   // A pool of lamp light (soft, see-through).
   const glow = new Img(40, 20);

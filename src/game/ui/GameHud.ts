@@ -1,9 +1,15 @@
-import { JUGS, UPGRADES, type UpgradeId } from '../play/balance';
-import { ITEMS, type Item, type Lemonade, type Ledger, type Place, type Villager } from '../play/Lemonade';
+import type { Occupation, UpgradeId } from '../play/balance';
+import { type Lemonade, type Ledger, type Place, type Task, type Villager, spent } from '../play/Lemonade';
 import { formatMoney, formatTime, percent } from './format';
+import { DEVELOPMENT_CSS, DevelopmentWindow } from './DevelopmentWindow';
 import { ICON_HTML } from './icons';
+import { INSIGHTS_CSS, InsightsWindow } from './InsightsWindow';
+import type { ObjectiveEvent } from '../play/Objectives';
+import { OBJECTIVES_CSS, ObjectivesPanel } from './ObjectivesPanel';
 import { PANEL_CSS } from './panel';
-import { RecipeWorkshop } from './RecipeWorkshop';
+import { PEOPLE_CSS, PeopleWindow } from './PeopleWindow';
+import { playChapterDone, playObjectiveDone } from './sound';
+import { REMARK_TEXT, RecipeWorkshop, WORKSHOP_CSS } from './RecipeWorkshop';
 import { STAND_CSS, StandWindow } from './StandWindow';
 import { SUPPLY_CSS, SupplyWindow } from './SupplyWindow';
 
@@ -12,16 +18,42 @@ export { formatMoney } from './format';
 /** The menus of the toolbar, plus windows about one thing in the world. */
 export type WindowId = 'stand' | 'recipe' | 'people' | 'market' | 'finances' | 'build' | 'villager';
 /** Windows shown big, in the middle of the screen. */
-const WIDE: readonly WindowId[] = ['stand', 'recipe', 'market'];
+const WIDE: readonly WindowId[] = ['stand', 'recipe', 'people', 'market', 'finances', 'build'];
 
 const MENUS: readonly [WindowId, string, string][] = [
   ['stand', 'Stand', 'stand'],
   ['recipe', 'Recipe', 'cup'],
   ['people', 'People', 'person'],
   ['market', 'Supplies', 'crate'],
-  ['finances', 'Finances', 'coin'],
-  ['build', 'Build', 'hammer'],
+  ['finances', 'Insights', 'coin'],
+  ['build', 'Develop', 'hammer'],
 ];
+
+/** Menus come one by one, with the chapters of progression.yaml (Finances is bought); the others are always there. */
+function hasWindow(sim: Lemonade, id: WindowId): boolean {
+  switch (id) {
+    case 'recipe':
+      return sim.objectives.isAvailable('recipe');
+    case 'market':
+      return sim.objectives.isAvailable('supplies');
+    case 'people':
+      return sim.objectives.isAvailable('people');
+    case 'finances':
+      return sim.built.finances;
+    default:
+      return true;
+  }
+}
+
+
+/** The label above one worker's head. */
+interface Label {
+  root: HTMLDivElement;
+  text: HTMLElement;
+  bar: HTMLElement;
+  shownText: string;
+  shownProgress: number;
+}
 
 const SPEEDS: readonly [number, string][] = [[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']];
 
@@ -48,7 +80,7 @@ const CSS = `
 .lh-it.water { background: #a9d5f2; border-color: #3a74aa; }
 .lh-it.cup { background: #fdf3cf; border-color: #c08a2a; }
 .lh-it .lh-icon { width: 18px; }
-.lh-it.water .lh-icon { width: 34px; }
+.lh-it.water .lh-icon { width: 20px; }
 .lh button { font: inherit; font-weight: 800; min-width: 28px; height: 26px; padding: 0 7px; color: inherit; background: #f6c94a; border: 3px solid #4a2f1e; border-radius: 7px; box-shadow: inset 0 -3px 0 #d79e24; cursor: pointer; }
 .lh button:hover { background: #fbdc72; }
 .lh button:active { box-shadow: inset 0 3px 0 #d79e24; }
@@ -94,13 +126,31 @@ function meter(fraction: number, kind: boolean | string = false): string {
 
 
 
-function stars(n: number): string {
-  return '★'.repeat(n) + '☆'.repeat(5 - n);
-}
 
 const btn = (action: string, label: string, enabled = true): string => `<button data-a="${action}"${enabled ? '' : ' disabled'}>${label}</button>`;
 const row = (...cells: string[]): string => `<div class="lh-row">${cells.join('')}</div>`;
 const grow = '<span class="lh-grow"></span>';
+
+const OCCUPATION_TEXT: Record<Occupation, string> = { worker: 'Works in town', shopkeeper: 'Shopkeeper', farmer: 'Farmer', retired: 'Retired' };
+
+/** What a villager out of doors is up to. */
+function villagerDoing(v: Villager): string {
+  if (v.state === 'queue') return 'Waiting in line';
+  if (v.drinking > 0) return 'Enjoying a lemonade';
+  const walking = v.state === 'walk';
+  switch (v.doing) {
+    case 'work':
+      return walking ? 'On the way to work' : 'Working';
+    case 'lunch':
+      return 'Lunch break';
+    case 'shopping':
+      return walking && v.goal === 'home' ? 'Going home' : 'Shopping';
+    case 'home':
+      return 'Going home';
+    case 'free':
+      return walking ? 'Out for a walk' : 'Hanging around';
+  }
+}
 
 /**
  * The lemonade game's interface, after RollerCoaster Tycoon: a compact bar on top (money, day, time, speed),
@@ -115,10 +165,18 @@ export class GameHud {
   private readonly bottom: HTMLDivElement;
   private readonly help: HTMLDivElement;
   private readonly summary: HTMLDivElement;
-  /** Label above the kid: what they are doing, with a progress bar. */
-  private readonly kid: HTMLDivElement;
-  private readonly kidBar: HTMLElement;
-  private shownProgress = -2;
+  private readonly goals: HTMLDivElement;
+  private goalsHtml = '';
+  /** The message for a finished chapter. */
+  private readonly cheer: HTMLDivElement;
+  /** The speed to go on at once the chapter message is closed; null while none is open. */
+  private resumeSpeed: number | null = null;
+  private speed = 1;
+  private readonly setSpeed: (speed: number) => void;
+  /** Labels above the workers: what they are doing, with a progress bar. */
+  private readonly labels: Label[] = [];
+  private readonly parent: HTMLElement;
+  private visible = true;
   private readonly fields = new Map<string, HTMLElement>();
   private readonly shown = new Map<string, string>();
   private readonly speedButtons = new Map<number, HTMLButtonElement>();
@@ -134,29 +192,44 @@ export class GameHud {
   private readonly workshop = new RecipeWorkshop();
   private readonly standWindow = new StandWindow();
   private readonly supplyWindow = new SupplyWindow();
+  private readonly insightsWindow = new InsightsWindow();
+  private readonly peopleWindow = new PeopleWindow();
+  private readonly developmentWindow = new DevelopmentWindow();
+  private readonly objectivesPanel = new ObjectivesPanel();
 
-  constructor(setSpeed: (speed: number) => void, parent: HTMLElement = document.body) {
+  constructor(setSpeed: (speed: number) => void, reset: () => void, parent: HTMLElement = document.body) {
+    this.setSpeed = setSpeed;
     this.style = document.createElement('style');
-    this.style.textContent = CSS + PANEL_CSS + STAND_CSS + SUPPLY_CSS;
+    this.style.textContent = CSS + PANEL_CSS + STAND_CSS + SUPPLY_CSS + PEOPLE_CSS + INSIGHTS_CSS + OBJECTIVES_CSS + DEVELOPMENT_CSS + WORKSHOP_CSS;
     document.head.append(this.style);
 
     this.top = el('lh lh-box lh-top');
-    this.top.innerHTML = `<span class="lh-money" data-f="money"></span><span class="lh-clock" data-f="clock"></span><span class="lh-badge" data-f="badge"></span><span data-f="speeds"></span>`;
+    this.top.innerHTML = `<span class="lh-money" data-f="money"></span><span class="lh-clock" data-f="clock"></span><span class="lh-badge" data-f="badge"></span><span data-f="speeds"></span><button data-f="reset" title="Start over from nothing">↺</button>`;
     this.tools = el('lh lh-box lh-tools');
     this.win = el('lh lh-box lh-win');
     this.win.style.display = 'none';
     this.bottom = el('lh lh-bottom');
     this.bottom.innerHTML = `<span class="lh-toast" data-f="toast" style="opacity:0"></span>`;
-    this.kid = el('lh lh-kid');
-    this.kid.innerHTML = `<div data-f="activity"></div><div class="lh-bar"><i></i></div>`;
-    this.kidBar = this.kid.querySelector('.lh-bar') as HTMLElement;
     this.help = el('lh lh-help');
     this.help.textContent = 'Drag / WASD: camera · wheel: zoom · click people and things · space: pause · 1 2 3: speed · M: map';
     this.summary = el('lh lh-box lh-summary');
     this.summary.style.opacity = '0';
-    parent.append(this.kid, this.top, this.tools, this.win, this.bottom, this.help, this.summary);
+    this.goals = el('lh lh-box lh-goals');
+    this.goals.addEventListener('click', (e) => {
+      if (!(e.target as HTMLElement).closest('[data-goals="toggle"]')) return;
+      this.objectivesPanel.collapsed = !this.objectivesPanel.collapsed;
+      this.renderGoals();
+    });
+    this.cheer = el('lh lh-box lh-cheer');
+    this.cheer.style.opacity = '0';
+    this.cheer.addEventListener('pointerdown', (e) => e.preventDefault());
+    this.cheer.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-cheer]')) this.closeCheer();
+    });
+    this.parent = parent;
+    parent.append(this.top, this.goals, this.tools, this.win, this.bottom, this.help, this.summary, this.cheer);
 
-    for (const root of [this.top, this.bottom, this.kid]) {
+    for (const root of [this.top, this.bottom]) {
       for (const f of root.querySelectorAll<HTMLElement>('[data-f]')) this.fields.set(f.dataset.f ?? '', f);
     }
     const speeds = this.fields.get('speeds');
@@ -168,6 +241,10 @@ export class GameHud {
       this.speedButtons.set(speed, b);
       speeds?.append(b);
     }
+    const resetButton = this.fields.get('reset') as HTMLButtonElement;
+    this.bind(resetButton, () => {
+      if (confirm('Start over from nothing? This game is lost.')) reset();
+    });
     for (const [id, label, ic] of MENUS) {
       const b = document.createElement('button');
       b.innerHTML = `${ICON_HTML[ic]}${label}`;
@@ -181,14 +258,6 @@ export class GameHud {
       this.pressing = true;
     });
     window.addEventListener('pointerup', () => (this.pressing = false));
-    // The workshop's sliders: the window follows while dragging, and is rebuilt when let go.
-    this.win.addEventListener('input', (e) => {
-      const s = e.target as HTMLInputElement;
-      if (!s.dataset.r || !this.sim) return;
-      s.value = String(this.workshop.slide(this.sim, s.dataset.r as Item, Number(s.value)));
-      s.style.setProperty('--p', `${((Number(s.value) - Number(s.min)) / (Number(s.max) - Number(s.min))) * 100}%`);
-      this.workshop.patch(this.win, this.sim);
-    });
     this.win.addEventListener('change', (e) => {
       const t = e.target as HTMLSelectElement;
       if (t.dataset.sel === 'brew') this.sim?.brewRecipe(Number(t.value));
@@ -200,9 +269,6 @@ export class GameHud {
     this.win.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-a]');
       if (b && !b.disabled) this.act(b.dataset.a ?? '');
-      // A row of the stock table picks that item.
-      const row = b ? null : (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
-      if (row) this.act(`ss-pick:${row.dataset.pick}`);
     });
   }
 
@@ -220,6 +286,7 @@ export class GameHud {
 
   /** Shows a window (null closes it). */
   show(id: WindowId | null, villager: Villager | null = null): void {
+    if (id && this.sim && !hasWindow(this.sim, id)) return;
     if (id === 'recipe' && this.open !== 'recipe') this.workshop.reset(this.sim);
     this.open = id;
     this.villager = villager;
@@ -231,8 +298,8 @@ export class GameHud {
   }
 
   /** A click in the world on something of the game. */
-  inspect(target: { kind: 'kid' } | { kind: 'villager'; villager: Villager } | { kind: 'place'; place: Place }): void {
-    if (target.kind === 'kid') this.show('people');
+  inspect(target: { kind: 'worker' } | { kind: 'villager'; villager: Villager } | { kind: 'place'; place: Place }): void {
+    if (target.kind === 'worker') this.show(this.sim && hasWindow(this.sim, 'people') ? 'people' : 'stand');
     else if (target.kind === 'villager') this.show('villager', target.villager);
     else if (target.place === 'stand') this.show('stand');
     else this.show('market');
@@ -244,7 +311,7 @@ export class GameHud {
     if (!sim) return;
     const [name, arg = '', arg2 = ''] = action.split(':');
     const n = Number(arg2 || arg);
-    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name) || this.supplyWindow.act(sim, name, arg, n)) {
+    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name) || this.supplyWindow.act(sim, name, arg, n) || this.insightsWindow.act(name, arg) || this.peopleWindow.act(name, arg) || this.developmentWindow.act(sim, name, arg)) {
       this.winHtml = '';
       this.renderWindow();
       return;
@@ -266,6 +333,14 @@ export class GameHud {
       case 'build':
         sim.build(arg as UpgradeId);
         break;
+      case 'hire':
+        sim.hire(n);
+        break;
+      case 'task': {
+        const w = sim.workers[Number(arg)];
+        if (w) sim.toggleTask(w, arg2 as Task);
+        break;
+      }
       default:
     }
     this.winHtml = '';
@@ -281,25 +356,75 @@ export class GameHud {
 
   setVisible(visible: boolean): void {
     const display = visible ? '' : 'none';
-    for (const e of [this.top, this.tools, this.bottom, this.help, this.summary, this.kid]) e.style.display = display;
+    this.visible = visible;
+    for (const e of [this.top, this.goals, this.tools, this.bottom, this.help, this.summary, this.cheer, ...this.labels.map((l) => l.root)]) e.style.display = display;
     this.win.style.display = visible && this.open ? '' : 'none';
   }
 
   update(sim: Lemonade, speed: number, seconds: number): void {
     this.sim = sim;
+    this.speed = speed;
     const sun = sim.minutes >= 6 * 60 && sim.minutes < 20 * 60 ? '☀' : '☾';
     this.set('clock', `${sun} Day ${sim.day} · ${formatTime(sim.minutes)}`);
     this.set('money', formatMoney(sim.money));
     this.set('badge', sim.open ? 'Open' : 'Closed');
     this.fields.get('badge')?.classList.toggle('on', sim.open);
     for (const [s, b] of this.speedButtons) b.classList.toggle('on', s === speed);
+    for (const [m, b] of this.menuButtons) b.style.display = hasWindow(sim, m) ? '' : 'none';
+    if (this.open && !hasWindow(sim, this.open)) this.show(null);
 
     if (this.toastTimer > 0 && (this.toastTimer -= seconds) <= 0) (this.fields.get('toast') as HTMLElement).style.opacity = '0';
     if (this.summaryTimer > 0 && (this.summaryTimer -= seconds) <= 0) this.summary.style.opacity = '0';
     if ((this.winTimer -= seconds) <= 0) {
       this.winTimer = 0.25;
       this.renderWindow();
+      this.renderGoals();
     }
+    this.celebrate(sim.objectives.events.splice(0));
+  }
+
+  /**
+   * Reached objectives flash in the panel with a chime; a finished chapter gets a fanfare and a big message, and the
+   * game waits (paused) until the player closes it.
+   */
+  private celebrate(events: ObjectiveEvent[]): void {
+    if (events.length === 0) return;
+    this.renderGoals();
+    let chapterDone = false;
+    for (const event of events) {
+      if (event.kind === 'objective') {
+        this.objectivesPanel.flash(this.goals, event.index);
+        continue;
+      }
+      chapterDone = true;
+      this.cheer.innerHTML = this.objectivesPanel.chapterHtml(event);
+      this.cheer.style.opacity = '1';
+      // Restarts the pop-in animation.
+      this.cheer.classList.remove('show');
+      void this.cheer.offsetWidth;
+      this.cheer.classList.add('show');
+      if (this.resumeSpeed === null) {
+        this.resumeSpeed = this.speed > 0 ? this.speed : 1;
+        this.setSpeed(0);
+      }
+    }
+    if (chapterDone) playChapterDone();
+    else playObjectiveDone();
+  }
+
+  private closeCheer(): void {
+    this.cheer.style.opacity = '0';
+    this.cheer.classList.remove('show');
+    this.setSpeed(this.resumeSpeed ?? 1);
+    this.resumeSpeed = null;
+  }
+
+  private renderGoals(): void {
+    if (!this.sim) return;
+    const html = this.objectivesPanel.html(this.sim);
+    if (html === this.goalsHtml) return;
+    this.goalsHtml = html;
+    this.goals.innerHTML = html;
   }
 
   /** Redraws the open window if its content changed (not while a button in it is being pressed). */
@@ -323,123 +448,66 @@ export class GameHud {
       case 'recipe':
         return this.workshop.html(sim);
       case 'people':
-        return title('person', 'People') + this.peopleHtml(sim);
+        return this.peopleWindow.html(sim);
       case 'market':
         return this.supplyWindow.html(sim);
       case 'finances':
-        return title('coin', 'Finances') + this.financesHtml(sim);
+        return this.insightsWindow.html(sim);
       case 'build':
-        return title('hammer', 'Build') + this.buildHtml(sim);
+        return this.developmentWindow.html(sim);
       case 'villager':
         return this.villager ? title('person', this.villager.name) + this.villagerHtml(sim, this.villager) : '';
     }
   }
 
-  private peopleHtml(sim: Lemonade): string {
-    const k = sim.kid;
-    const act = sim.activity();
-    const mood = k.exhausted ? 'Exhausted' : k.energy < 0.25 ? 'Tired and slow' : k.energy < 0.6 ? 'Busy' : sim.today.sold > 10 ? 'Proud' : 'Cheerful';
-    const carried = ITEMS.filter((i) => k.carry[i] > 0).map((i) => `${k.carry[i]} ${i}`).join(', ') || 'nothing';
-    const log = sim.workLog;
-    const h = (m: number): string => `${(m / 60).toFixed(1)}h`;
-    const fans = sim.villagers.filter((v) => v.liking > 0.3).length;
-    const unhappy = sim.villagers.filter((v) => v.liking < -0.2).length;
-    return [
-      `<div class="lh-card">`,
-      row(`<b>${k.name}</b>`, grow, '<span class="lh-dim">owner · age 9</span>'),
-      row('Doing', grow, act.text),
-      row('Energy', meter(k.energy, k.energy < 0.25)),
-      row('Mood', grow, mood),
-      row('Carrying', grow, carried),
-      row('Walking', grow, stars(3)),
-      row('Brewing', grow, stars(2)),
-      row('Stamina', grow, stars(2)),
-      `<div class="lh-dim">Today: ${h(log.walk)} walking, ${h(log.work)} working, ${h(log.wait)} waiting</div>`,
-      `</div>`,
-      row(btn('hire', 'Hire a friend', false), '<span class="lh-dim">Friends will be able to help later.</span>'),
-      '<h3>Customers</h3>',
-      row('Villagers', grow, `<b>${sim.villagers.length}</b>`),
-      row('Fans of the stand', grow, `<b>${fans}</b>`),
-      row('Unhappy', grow, `<b${unhappy > 0 ? ' class="lh-warn"' : ''}>${unhappy}</b>`),
-      `<div class="lh-dim">Click someone in the village to see what they think.</div>`,
-    ].join('');
-  }
-
-  private financesHtml(sim: Lemonade): string {
-    const days = [...sim.history.slice(-6), sim.today];
-    const income = (l: Ledger): number => l.revenue + l.tips;
-    const profit = (l: Ledger): number => income(l) - l.supplies - l.building;
-    const max = Math.max(1, ...days.map((l) => Math.max(income(l), l.supplies + l.building)));
-    const bars = days
-      .map((l) => {
-        const h = (v: number): number => Math.round((v / max) * 60);
-        return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;flex:1"><div style="display:flex;align-items:flex-end;gap:2px;height:60px"><i style="display:block;width:9px;height:${h(income(l))}px;background:#6fae3e"></i><i style="display:block;width:9px;height:${h(l.supplies + l.building)}px;background:#d0703c"></i></div><span class="lh-dim">${l.day}</span></div>`;
-      })
-      .join('');
-    const rows = days
-      .slice()
-      .reverse()
-      .map((l) => {
-        const p = profit(l);
-        return `<tr><td>${l === sim.today ? 'Today' : `Day ${l.day}`}</td><td>${l.sold}</td><td>${formatMoney(income(l))}</td><td>${formatMoney(l.supplies + l.building)}</td><td${p < 0 ? ' class="lh-warn"' : ''}>${formatMoney(p)}</td></tr>`;
-      })
-      .join('');
-    const t = sim.today;
-    return [
-      row('Cash', grow, `<b style="font-size:20px">${formatMoney(sim.money)}</b>`),
-      '<h3>Today</h3>',
-      row('Sales', grow, formatMoney(t.revenue)),
-      row('Tips', grow, formatMoney(t.tips)),
-      row('Ingredients', grow, formatMoney(-t.supplies)),
-      row('Building', grow, formatMoney(-t.building)),
-      row('<b>Profit</b>', grow, `<b>${formatMoney(profit(t))}</b>`),
-      `<h3>Last days <span class="lh-dim">· green in, orange out</span></h3>`,
-      `<div style="display:flex;gap:4px;margin:4px 0">${bars}</div>`,
-      `<table><tr><th></th><th>Cups</th><th>In</th><th>Out</th><th>Profit</th></tr>${rows}</table>`,
-    ].join('');
-  }
-
-  private buildHtml(sim: Lemonade): string {
-    const order: UpgradeId[] = ['jug', 'shed', 'shelf', 'tree', 'stand'];
-    return order
-      .map((id) => {
-        const u = UPGRADES[id];
-        const action = sim.built[id] ? '<b style="color:#4f8a36">Built ✓</b>' : btn(`build:${id}`, `Build ${formatMoney(u.cost)}`, sim.canBuild(id));
-        return `<div class="lh-card">${row(`<b>${u.name}</b>`, grow, action)}<div class="lh-dim">${u.text}</div></div>`;
-      })
-      .join('') + `<div class="lh-dim">Now: a ${sim.stand.w}×${sim.stand.h} stand, a jug of ${sim.built.jug ? JUGS.big.holds : JUGS.small.holds} parts.</div>`;
-  }
-
   private villagerHtml(sim: Lemonade, v: Villager): string {
-    const doing =
-      v.state === 'queue' ? 'Waiting in line' : v.state === 'home' ? 'At home' : v.state === 'inside' ? 'Visiting someone' : v.drinking > 0 ? 'Enjoying a lemonade' : v.state === 'idle' ? 'Hanging around' : 'Walking';
     const opinion = v.liking > 0.5 ? 'Loves your stand' : v.liking > 0.15 ? 'Likes your stand' : v.liking < -0.4 ? 'Avoids your stand' : v.liking < -0.1 ? 'Not a fan' : 'No opinion yet';
     const t = v.taste;
     const likes = [t.sour > 0.5 ? 'very sour' : t.sour > 0.38 ? 'sour' : 'mild', t.sweet > 0.32 ? 'very sweet' : t.sweet > 0.2 ? 'sweet' : 'not too sweet'];
     if (t.light > 0.4) likes.push('light');
     else if (t.light < 0.25) likes.push('strong');
     return [
-      row('Doing', grow, doing),
+      row('Job', grow, OCCUPATION_TEXT[v.occupation]),
+      row('Doing', grow, villagerDoing(v)),
       row('Thirst', meter(v.thirst, v.thirst > 0.7)),
       row('Opinion', meter((v.liking + 1) / 2, v.liking < 0), `<span class="lh-dim">${opinion}</span>`),
       row('Pocket money', grow, `<b>${formatMoney(v.money)}</b>`),
-      row('Likes it', grow, likes.join(', ')),
       row('Cups bought', grow, `<b>${v.bought}</b>`),
-      v.lastMatch === null ? '' : row('Last cup', meter(v.lastMatch, v.lastMatch < 0.5), `<span class="lh-dim">${percent(v.lastMatch)} to their taste</span>`),
+      v.lastRemark === null ? '' : row('Thinks', grow, `<i>“${REMARK_TEXT[v.lastRemark]}”</i>`),
+      // What they like exactly takes market research.
+      sim.built.marketResearch ? row('Likes it', grow, likes.join(', ')) : '',
+      sim.built.marketResearch && v.lastMatch !== null ? row('Last cup', meter(v.lastMatch, v.lastMatch < 0.5), `<span class="lh-dim">${percent(v.lastMatch)} to their taste</span>`) : '',
       `<div class="lh-dim">Would pay about ${formatMoney(Math.round(sim.worth(v) / 10) * 10)} for a cup right now.</div>`,
     ].join('');
   }
 
-  /** Puts the kid's label at screen point (x, y) in CSS pixels: the bottom centre of the label. */
-  setActivity(text: string, progress: number | null, x: number, y: number): void {
-    this.set('activity', text);
-    this.kid.style.left = `${Math.round(x)}px`;
-    this.kid.style.top = `${Math.round(y)}px`;
-    const p = progress === null ? -1 : Math.round(progress * 100);
-    if (p === this.shownProgress) return;
-    this.shownProgress = p;
-    this.kidBar.style.display = p < 0 ? 'none' : '';
-    (this.kidBar.firstElementChild as HTMLElement).style.width = `${Math.max(0, p)}%`;
+  /** One label per worker, its bottom centre at screen point (x, y) in CSS pixels. */
+  setActivities(activities: readonly { text: string; progress: number | null; x: number; y: number }[]): void {
+    while (this.labels.length < activities.length) this.labels.push(this.newLabel());
+    while (this.labels.length > activities.length) this.labels.pop()?.root.remove();
+    activities.forEach((a, i) => {
+      const label = this.labels[i];
+      label.root.style.left = `${Math.round(a.x)}px`;
+      label.root.style.top = `${Math.round(a.y)}px`;
+      if (label.shownText !== a.text) {
+        label.shownText = a.text;
+        label.text.textContent = a.text;
+      }
+      const p = a.progress === null ? -1 : Math.round(a.progress * 100);
+      if (p === label.shownProgress) return;
+      label.shownProgress = p;
+      label.bar.style.display = p < 0 ? 'none' : '';
+      (label.bar.firstElementChild as HTMLElement).style.width = `${Math.max(0, p)}%`;
+    });
+  }
+
+  private newLabel(): Label {
+    const root = el('lh lh-kid');
+    root.innerHTML = '<div></div><div class="lh-bar"><i></i></div>';
+    root.style.display = this.visible ? '' : 'none';
+    // Before the rest of the interface, so windows and panels cover the labels.
+    this.parent.insertBefore(root, this.top);
+    return { root, text: root.firstElementChild as HTMLElement, bar: root.querySelector('.lh-bar') as HTMLElement, shownText: '', shownProgress: -2 };
   }
 
   toast(text: string): void {
@@ -451,9 +519,10 @@ export class GameHud {
   }
 
   showSummary(s: Ledger): void {
-    const lines = [`${s.sold} cups sold`, `${formatMoney(s.revenue + s.tips)} in, ${formatMoney(s.supplies + s.building)} out`];
+    const lines = [`${s.sold} cups sold`, `${formatMoney(s.revenue + s.tips)} in, ${formatMoney(spent(s))} out`];
     if (s.tips > 0) lines.push(`${formatMoney(s.tips)} of it in tips`);
-    if (s.sold > 0) lines.push(`${percent(s.liked / s.sold)} to people's taste`);
+    // Taste only counts from chapter 2 on; before that `liked` stays 0.
+    if (s.liked > 0) lines.push(`${percent(s.liked / s.sold)} to people's taste`);
     if (s.missed > 0) lines.push(`${s.missed}× found it sold out`);
     if (s.pricey > 0) lines.push(`${s.pricey}× found it too pricey`);
     if (s.angry > 0) lines.push(`${s.angry} angry ${s.angry === 1 ? 'customer' : 'customers'}`);
@@ -463,7 +532,7 @@ export class GameHud {
   }
 
   dispose(): void {
-    for (const e of [this.style, this.top, this.tools, this.win, this.bottom, this.help, this.summary, this.kid]) e.remove();
+    for (const e of [this.style, this.top, this.goals, this.tools, this.win, this.bottom, this.help, this.summary, this.cheer, ...this.labels.map((l) => l.root)]) e.remove();
   }
 }
 

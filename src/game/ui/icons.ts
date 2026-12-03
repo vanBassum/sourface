@@ -5,6 +5,7 @@ const ICON_COLORS: Record<string, string> = {
   k: '#3a2a1c', y: '#f4cf3a', Y: '#fff2a0', o: '#d49a1c', g: '#4f9a3a', G: '#8ac35a',
   w: '#f6ecda', W: '#ffffff', s: '#d6c3a4', b: '#4a9be0', B: '#b2ddff', d: '#2f6fb0',
   r: '#c8483c', R: '#e8705c', n: '#8c6644', N: '#a88458', m: '#5a4030', p: '#f2c8a0', c: '#3c78c8', i: '#8a8e98', I: '#c8ccd4',
+  P: '#d89a6a', q: '#e070c0', Q: '#f6a8e0',
 };
 const ICONS: Record<string, readonly string[]> = {
   lemon: ['.......gg.', '....kkkgk.', '..kkYyyyk.', '.kYYyyyyyk', 'kYyyyyyyok', 'kyyyyyyyok', '.kyyyyyook', '.kkyyoook.', '...kkkkk..'],
@@ -28,6 +29,15 @@ const ICONS: Record<string, readonly string[]> = {
   grid: ['kkk.kkk', 'kkk.kkk', 'kkk.kkk', '.......', 'kkk.kkk', 'kkk.kkk', 'kkk.kkk'],
   list: ['kk.kkkkk', 'kk.kkkkk', '........', 'kk.kkkkk', 'kk.kkkkk', '........', 'kk.kkkkk', 'kk.kkkkk'],
   pin: ['..kkkk..', '.krRRrk.', 'krRWWrrk', 'krRWWrrk', 'krrrrrrk', '.krrrrk.', '..krrk..', '...kk...'],
+  star: ['.....k.....', '....kyk....', '....kYk....', 'kkkkyYykkkk', 'kYYyyyyyyok', '.kyyyyyyok.', '..kyyyyyk..', '.kyyokyyok.', '.kyok.kook.', '.kkk...kkk.'],
+  arm: ['...kkk....', '..kpppk...', '..kpPpk...', '...kpk.kk.', '...kpkkppk', '..kpppppPk', '.kpppppPk.', 'kpppppPk..', 'kPPPPPk...', '.kkkkk....'],
+  flask: ['..kkkkk..', '...kWk...', '...kwk...', '...kwk...', '..kwwwk..', '.kwQQQwk.', 'kwQqqqqwk', 'kQqqqqqqk', 'kqqqqqqqk', '.kkkkkkk.'],
+  crown: ['k....k....k', 'kk..kyk..kk', 'kyk.kyk.kyk', 'kyykyyykyyk', 'kyyyyRyyyyk', 'kyyyyyyyyok', 'koooooooook', 'kkkkkkkkkkk'],
+  info: ['..kkkkk..', '.k.....k.', 'k...k...k', 'k.......k', 'k...k...k', 'k...k...k', 'k...k...k', '.k.....k.', '..kkkkk..'],
+  chart: ['.......kkk', '.......kGk', '....kkkkGk', '....kGkkGk', '.kkkkGkkGk', '.kGkkGkkGk', '.kGkkGkkGk', '.kgkkgkkgk', 'kkkkkkkkkk'],
+  grip: ['ii.ii', 'ii.ii', '.....', 'ii.ii', 'ii.ii', '.....', 'ii.ii', 'ii.ii'],
+  heart: ['.kk.kk.', 'kRrkRrk', 'kRrrrrk', 'krrrrrk', '.krrrk.', '..krk..', '...k...'],
+  lock: ['..kkkk..', '.k....k.', '.k....k.', 'kkkkkkkk', 'kNNNNNNk', 'kNNkkNNk', 'kNNkkNNk', 'kNNNNNNk', 'kkkkkkkk'],
   hammer: ['.kkkkkk...', 'kIIIIIIk..', 'kiiiiiik..', '.kkkknk...', '....knk...', '....knk...', '....knk...', '....knk...', '....knk...', '....kkk...'],
 };
 

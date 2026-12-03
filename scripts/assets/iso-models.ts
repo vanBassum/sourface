@@ -426,8 +426,9 @@ function house(name: string, seed: number, style: HouseStyle, turn = 0): Sprite 
     c.quad([x0 - o, o, eaveZ], [0, -(D + 2 * o), 0], [0, 0, -2], lit(BEAM[1], WEST));
   } else {
     const ox = 3;
-    // Gable ends: the upper wall material, with an attic vent.
-    for (const [gx, light] of [[xm, EAST], [x0, WEST]] as const) c.quad([gx, -D, H], [0, D, 0], [0, D / 2, st.rise + 3], (_u, _v, _U, _V, p) => {
+    // Gable ends: the upper wall material, with an attic vent. The peak is the ridge (eaveZ + rise): any higher and
+    // the wall pokes up through the roof.
+    for (const [gx, light] of [[xm, EAST], [x0, WEST]] as const) c.quad([gx, -D, H], [0, D, 0], [0, D / 2, ridgeZ - H], (_u, _v, _U, _V, p) => {
       const z = Math.floor(p[2]);
       const along = Math.floor(p[1] + D);
       const mid = Math.abs(p[1] + D / 2);
@@ -957,9 +958,87 @@ function hedge(mask: number): Sprite {
 const FACING_SUFFIX = ['', '_e', '_n', '_w'];
 
 /** A house facing each of the four ways. */
+/** Letters for paint on a roof, 5 rows high. */
+const PAINT_FONT: Record<string, readonly string[]> = {
+  N: ['1...1', '11..1', '1.1.1', '1..11', '1...1'],
+  O: ['111', '1.1', '1.1', '1.1', '111'],
+  S: ['111', '1..', '111', '..1', '111'],
+  U: ['1.1', '1.1', '1.1', '1.1', '111'],
+  G: ['111', '1..', '1.1', '1.1', '111'],
+  A: ['111', '1.1', '111', '1.1', '1.1'],
+  R: ['11.', '1.1', '11.', '1.1', '1.1'],
+  '!': ['1', '1', '1', '.', '1'],
+};
+const PAINT_LINES = ['NO', 'SUGAR!'];
+/** Letters painted, in the order mum paints them. */
+export const PAINT_LETTERS = PAINT_LINES.join('').length;
+
+/**
+ * What mum paints on the front slope of the player's home (`house_0`, facing south) once she has had enough of Sam
+ * taking her sugar: the first `letters` letters of NO SUGAR!, in runny white paint. Only the paint is drawn, on the
+ * slope exactly where the roof is (same anchor and depth as the house), so the game lays it over the house.
+ */
+function roofPaint(name: string, style: HouseStyle, letters: number): Sprite {
+  const rise = Math.round(Math.max(style.rise, ((style.depth * T) / 2 + EAVE) * MIN_PITCH));
+  const W = style.tiles * T;
+  const D = style.depth * T;
+  const run = D / 2 + EAVE;
+  const eaveZ = style.wallH - 3;
+  const ox = 3;
+  const along: V3 = [W + 2 * ox, 0, 0];
+  const up: V3 = [0, -run, rise];
+  const U = Math.round(Math.hypot(...along));
+  const V = Math.round(Math.hypot(...up));
+
+  // The text as a bitmap, top row first, every font pixel 2 × 2; runs of paint drip down from some bottom edges.
+  const scale = 2;
+  const lineW = (line: string): number => [...line].reduce((w, ch) => w + PAINT_FONT[ch][0].length + 1, -1) * scale;
+  const textH = (PAINT_LINES.length * 5 + (PAINT_LINES.length - 1) * 2) * scale;
+  const top = Math.floor((V - textH) / 2) + 2;
+  const paint = new Set<string>();
+  const rng = new Rng(77);
+  let n = 0;
+  PAINT_LINES.forEach((line, li) => {
+    let x = Math.floor((U - lineW(line)) / 2);
+    const y0 = top + li * 7 * scale;
+    for (const ch of line) {
+      const glyph = PAINT_FONT[ch];
+      if (n++ < letters) {
+        glyph.forEach((row, gy) => {
+          for (let gx = 0; gx < row.length; gx++) {
+            if (row[gx] !== '1') continue;
+            for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) paint.add(`${x + gx * scale + dx},${y0 + gy * scale + dy}`);
+            const bottom = gy === glyph.length - 1 || glyph[gy + 1][gx] !== '1';
+            if (bottom && rng.next() < 0.45) {
+              const drip = 1 + Math.floor(rng.next() * 4);
+              for (let k = 0; k < drip; k++) paint.add(`${x + gx * scale + (k % 2)},${y0 + (gy + 1) * scale + k}`);
+            }
+          }
+        });
+      }
+      x += (glyph[0].length + 1) * scale;
+    }
+  });
+
+  const c = new IsoCanvas(0);
+  const light = slopeLight(along, up);
+  const white = [hex('#fbf7ec'), hex('#ebe4d2')];
+  c.quad([-W / 2 - ox, EAVE, eaveZ], along, up, (u, v) => {
+    const row = V - 1 - v;
+    return paint.has(`${u},${row}`) ? lit(white[(u * 7 + row * 3) % 5 === 0 ? 1 : 0], light) : null;
+  });
+  return c.sprite(name, [0, 0, 0]);
+}
+
 function facings(name: string, seed: number, st: HouseStyle): Sprite[] {
   return FACING_SUFFIX.map((suffix, turn) => house(name + suffix, seed, st, turn));
 }
+
+/** The player's home (and a common village house): half-timbered under red tiles. */
+const HOME_STYLE: HouseStyle = {
+  wallH: 24, rise: 24, boxes: 0.6, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BROWN,
+  shutters: SHUTTER_GREEN, chimney: 0.15,
+};
 
 /** All isometric models. Names are the contract with the game (see vegetation.ts and village.ts). */
 export function makeIso(): Sprite[] {
@@ -968,8 +1047,8 @@ export function makeIso(): Sprite[] {
   const two = { wallH: 38, split: 20, rise: 26, boxes: 0.8 } as const;
   const low = { wallH: 18, rise: 17, boxes: 0.5 } as const;
   return [
-    // The player's home (and a common village house): half-timbered under red tiles.
-    ...facings('house_0', 2000, { ...one, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: WALL_CREAM, roof: ROOF_RED, roofKind: 'tile', door: DOOR_BROWN, shutters: SHUTTER_GREEN, chimney: 0.15 }),
+    ...facings('house_0', 2000, HOME_STYLE),
+    ...Array.from({ length: PAINT_LETTERS }, (_, k) => roofPaint(`roof_paint_${k + 1}`, HOME_STYLE, k + 1)),
     // A thatched cottage with a hipped roof and a dormer.
     ...facings('house_1', 2001, { ...one, wallH: 20, rise: 26, tiles: 4, depth: 3, doorCell: 1, lower: 'timber', plaster: PLASTER_OCHRE, roof: ROOF_THATCH, roofKind: 'thatch', hip: true, dormer: true, door: DOOR_GREEN, shutters: null, chimney: null, boxes: 0.4 }),
     // Stone under slate.

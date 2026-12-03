@@ -1,4 +1,4 @@
-import { ITEM_SIZE, SHED_GRID, SHELF, STANDS, UPGRADES } from '../play/balance';
+import { ITEM_SIZE, STAFF } from '../play/balance';
 import { ITEMS, type Lemonade, type Store } from '../play/Lemonade';
 import { cupsOf } from '../play/Recipe';
 import type { Stored } from '../play/Storage';
@@ -23,8 +23,6 @@ export const STAND_CSS = `
 .ls-pill { display: flex; align-items: center; font-weight: 800; height: 28px; padding: 0 16px; border-radius: 9px; font-size: 18px; color: #fff; background: #5aa83a; border: 3px solid #2e5a1e; box-shadow: inset 0 -3px 0 #3d7a26; }
 .ls-pill.closed { background: #c8483c; border-color: #7a2a1e; box-shadow: inset 0 -3px 0 #8a3020; }
 .ls-sub { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 4px; font-weight: 800; }
-.ls-buy { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px 8px; background: #fff6df; border: 2px dashed #c4a06a; border-radius: 8px; font-size: 13px; }
-.ls-buy b { display: block; font-size: 14px; }
 .ls-right { display: flex; flex-direction: column; gap: 10px; }
 .ls-recipe { display: flex; align-items: center; gap: 10px; }
 .ls-recipe select { flex: 1; min-width: 0; height: 36px; padding: 0 8px; font: inherit; font-size: 19px; font-weight: 800; color: #3a2a1c; background: #fff6df;
@@ -106,33 +104,24 @@ export class StandWindow {
     return `<div class="ls-scene">${parts.join('')}</div>`;
   }
 
+  /** The stand and the storage crate are separate stores: the crate is only nearer to refill the stand from. */
   private inventory(sim: Lemonade): string {
-    const stores = sim.built.shed ? [sim.stand, sim.shed] : [sim.stand];
-    const used = stores.reduce((s, x) => s + x.used, 0);
-    const cells = stores.reduce((s, x) => s + x.cells, 0);
-
-    // More room: the crate, and the bigger stand.
-    const offers: string[] = [];
-    if (!sim.built.shed) {
-      offers.push(lw('ls-buy', sprite('storage_crate', 2), `<div style="flex:1"><b>Storage crate</b>${SHED_GRID.w}×${SHED_GRID.h} more cells</div>`, btn('build:shed', formatMoney(UPGRADES.shed.cost), sim.canBuild('shed'))));
-    }
-    if (!sim.built.stand) {
-      offers.push(lw('ls-buy', sprite('stand_big', 1), `<div style="flex:1"><b>Bigger stand</b>${STANDS.big.grid.w}×${STANDS.big.grid.h} cells</div>`, btn('build:stand', formatMoney(UPGRADES.stand.cost), sim.canBuild('stand'))));
-    }
-    return lw(
-      'lw-panel',
-      `<div class="lw-banner"><span style="display:flex;align-items:center;gap:8px">${icon('crate', 2)}Inventory</span><small style="opacity:.8">${used} / ${cells}</small></div>`,
-      this.grids(sim),
-      ...offers,
-    );
-  }
-
-  private grids(sim: Lemonade): string {
-    const part = (name: string, store: Store): string => `<div class="ls-sub">${name}<span class="lh-dim">${store.used} / ${store.cells}</span></div>${gridHtml(sim, store)}`;
-    return part('Stand', sim.stand) + (sim.built.shed ? part('Storage crate', sim.shed) : '');
+    const panel = (ic: string, name: string, store: Store, note: string): string =>
+      lw(
+        'lw-panel',
+        `<div class="lw-banner"><span style="display:flex;align-items:center;gap:8px">${icon(ic, 2)}${name}</span><small style="opacity:.8">${store.used} / ${store.cells}</small></div>`,
+        gridHtml(sim, store),
+        note,
+      );
+    const stand = panel('stand', 'Stand', sim.stand, '');
+    if (!sim.built.shed) return stand;
+    const crate = panel('crate', 'Storage crate', sim.shed, `<div class="lh-dim" style="margin-top:6px">Next to the stand: ${sim.kid.name} refills the stand from here instead of walking to the trees or the well.</div>`);
+    return lw('ls-right', stand, crate);
   }
 
   private recipe(sim: Lemonade): string {
+    // Before the Recipe menu comes, there is only the one recipe to show.
+    if (!sim.objectives.isAvailable('recipe')) return lw('lw-panel', lw('ls-recipe', bottle(sim.recipe, 3), `<b>${escapeHtml(sim.recipes[sim.brewing].name)}</b>`));
     const options = sim.recipes.map((r, i) => `<option value="${i}"${i === sim.brewing ? ' selected' : ''}>${escapeHtml(r.name)}</option>`).join('');
     return lw('lw-panel', lw('ls-recipe', bottle(sim.recipe, 3), `<select data-sel="brew" title="The recipe ${sim.kid.name} brews">${options}</select>`, btn('show:recipe', '✎ Recipes')));
   }
@@ -152,10 +141,7 @@ export class StandWindow {
     const bar = b ? `<span class="lw-matchbar" style="display:block"><i style="width:${b.progress * 100}%"></i></span>` : '';
     const head = lw('lw-row', `<span class="ls-big">+${cups}</span>`, icon('cup', 2), '<span class="lh-grow"></span>', status);
     const shelf = `<div class="ls-sub">Cup shelf<span class="lh-dim">${sim.cups} / ${sim.output.cells}</span></div>${gridHtml(sim, sim.output, SHELF_CELL, 'ls-grid-shelf')}`;
-    const offer = sim.built.shelf
-      ? ''
-      : lw('ls-buy', icon('cup', 3), `<div style="flex:1"><b>${UPGRADES.shelf.name}</b>${SHELF.big.w}×${SHELF.big.h} cups</div>`, btn('build:shelf', formatMoney(UPGRADES.shelf.cost), sim.canBuild('shelf')));
-    return lw('lw-panel', lw('ls-prod', sprite(sim.built.jug ? 'pitcher_big' : 'pitcher', sim.built.jug ? 5 : 6), `<div>${head}${bar}${shelf}</div>`), offer);
+    return lw('lw-panel', lw('ls-prod', sprite(sim.built.jug ? 'pitcher_big' : 'pitcher', sim.built.jug ? 5 : 6), `<div>${head}${bar}${shelf}</div>`));
   }
 
   private cards(sim: Lemonade): string {
@@ -163,12 +149,13 @@ export class StandWindow {
       ? `<div class="lw-row">${stepper('open', formatTime(sim.openAt))}</div><div class="lw-row">${stepper('close-at', formatTime(sim.closeAt))}</div>${lw('lw-row', '<span></span>', btn('s-hours', 'Done'))}`
       : lw('lw-row', `<b>${formatTime(sim.openAt)} – ${formatTime(sim.closeAt)}</b>`, btn('s-hours', '✎'));
     const price = lw('lw-row', stepper('price', `<b>${formatMoney(sim.price)}</b>`));
-    const staff = lw('lw-row', `<span style="display:flex;align-items:center;gap:4px">${icon('person', 2)}<b>1 / 1</b></span>`, btn('hire', '+', false));
+    // The owner plus the employees there is room for.
+    const staff = lw('lw-row', `<span style="display:flex;align-items:center;gap:4px">${icon('person', 2)}<b>${sim.workers.length} / ${STAFF.max + 1}</b></span>`, btn('show:people', '✎'));
     return lw(
       'ls-cards',
       `<div class="ls-card"><h4>◷ Opening hours</h4>${hours}</div>`,
       `<div class="ls-card"><h4>${icon('coin', 2)}Price per cup</h4>${price}</div>`,
-      `<div class="ls-card" title="Friends will be able to help later."><h4>${icon('person', 2)}Staff</h4>${staff}</div>`,
+      sim.objectives.isAvailable('people') ? `<div class="ls-card"><h4>${icon('person', 2)}Staff</h4>${staff}</div>` : '',
     );
   }
 
@@ -190,8 +177,9 @@ export class StandWindow {
       `<div class="lw-banner">📈 Today</div>`,
       lw('lw-row', icon('cup', 2), '<span class="lh-grow">Sold</span>', `<b>${t.sold}</b>`),
       lw('lw-row', icon('coins', 2), '<span class="lh-grow">Sales</span>', `<b>${formatMoney(t.revenue)}</b>`),
-      lw('lw-row', icon('coin', 2), '<span class="lh-grow">Tips</span>', `<b>${formatMoney(t.tips)}</b>`),
-      lw('lw-row', '<span style="font-size:20px;color:#e8a81c">★</span>', '<span class="lh-grow">To people\'s taste</span>', bar),
+      // Taste, and the tips it earns, only count once the player can change the recipe.
+      sim.objectives.isAvailable('recipe') ? lw('lw-row', icon('coin', 2), '<span class="lh-grow">Tips</span>', `<b>${formatMoney(t.tips)}</b>`) : '',
+      sim.objectives.isAvailable('recipe') ? lw('lw-row', '<span style="font-size:20px;color:#e8a81c">★</span>', '<span class="lh-grow">To people\'s taste</span>', bar) : '',
       lost.length > 0 ? `<div class="lh-dim lh-warn" style="margin-top:4px">${lost.join(' · ')}</div>` : '',
     );
   }

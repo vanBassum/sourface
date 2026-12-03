@@ -1,4 +1,4 @@
-import type { Lemonade, Place, Villager } from './play/Lemonade';
+import type { Lemonade, Place, Villager, Worker } from './play/Lemonade';
 import { ITEM_SIZE } from './play/balance';
 import type { Store, Stored } from './play/Storage';
 import type { GameAssets } from './render/assets';
@@ -15,8 +15,17 @@ const CRATE = { w: 20, d: 10, h: 9 } as const;
 /** Where the ripe lemons hang in a tree: art pixels right of and above the foot of the trunk. */
 const LEMON_SPOTS: readonly [number, number][] = [[-4, 18], [2, 19], [-1, 15], [4, 15], [-5, 13], [0, 11]];
 const LAMP = objectKind('lamp');
+/** Frames `roof_paint_1..n` of NO SUGAR! on the home's roof (see scripts/assets/iso-models.ts). */
+const PAINT_LETTERS = 8;
+/** Mum painting her roof: seconds from when she sets out, and how high (art pixels) she stands on the roof. */
+const MUM = { climbFrom: 2, paintFrom: 6, paintUntil: 14, walkIn: 17.5, done: 19.5, roofLift: 30 } as const;
 /** How one stored ingredient looks. */
 const LOOK: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket', cup: 'cup' };
+
+/** Where a worker is drawn, in cells: employees stand a little aside, so two at the same spot do not overlap. */
+export function workerSpot(w: Worker, index: number): { x: number; y: number } {
+  return index === 0 ? { x: w.x, y: w.y } : { x: w.x + 0.45, y: w.y - 0.2 };
+}
 
 type RGB = readonly [number, number, number];
 /** Light over the day: [minute, colour]. */
@@ -44,7 +53,7 @@ export function daylight(minutes: number): RGB {
 }
 
 /** What a click in the world hit. */
-export type Pick = { kind: 'kid' } | { kind: 'villager'; villager: Villager } | { kind: 'place'; place: Place };
+export type Pick = { kind: 'worker'; worker: Worker } | { kind: 'villager'; villager: Villager } | { kind: 'place'; place: Place };
 
 /**
  * The game as sprites: everybody who walks around, what they carry and feel, and every piece of the business
@@ -54,6 +63,10 @@ export class GameView {
   private readonly assets: GameAssets;
   /** Lamps of the village, in cells. */
   private readonly lamps: { x: number; y: number }[] = [];
+  /** Whether mum still gave her sugar away at some point while this view was showing. */
+  private mumWasGiving = false;
+  /** When (in `time`) mum set out to paint her roof; null if that was not seen (before, or not yet). */
+  private paintStart: number | null = null;
 
   constructor(assets: GameAssets, sim: Lemonade) {
     this.assets = assets;
@@ -64,7 +77,7 @@ export class GameView {
   }
 
   actors(sim: Lemonade, time: number): Actor[] {
-    const { town, kid } = sim;
+    const { town } = sim;
     const sprite = this.assets.sprite;
     const actors: Actor[] = [];
     const wx = (x: number): number => town.worldX(x);
@@ -78,13 +91,16 @@ export class GameView {
       actors.push({ sprite: sprite(`${name}_${phase % 2 === 0 ? 'b' : 'a'}`), x: wx(x), y: wy(y), flip: phase === 2 });
     };
 
-    // --- the kid, and what they carry ---
-    if (!kid.inside) {
-      walker('kid', kid.x, kid.y, kid.stride, kid.walking);
-      const carried = sim.carrying();
-      if (carried) put(`carry_${carried}`, wx(kid.x), wy(kid.y), 6, { shift: 4, bias: 0.5 });
-      if (kid.exhausted || kid.energy < 0.25) put('bubble_tired', wx(kid.x), wy(kid.y), 19, { overlay: true });
-    }
+    // --- the workers, and what they carry ---
+    sim.workers.forEach((w, i) => {
+      if (w.inside) return;
+      const { x, y } = workerSpot(w, i);
+      walker(w.look, x, y, w.stride, w.walking);
+      const carried = sim.carrying(w);
+      if (carried) put(`carry_${carried}`, wx(x), wy(y), 6, { shift: 4, bias: 0.5 });
+      // Workers are kids, shorter than the grown-ups: their bubble sits lower.
+      if (w.exhausted || w.energy < 0.25) put('bubble_tired', wx(x), wy(y), 15, { overlay: true });
+    });
 
     // --- villagers ---
     for (const v of sim.villagers) {
@@ -92,8 +108,8 @@ export class GameView {
       const x = v.x + v.offX;
       const y = v.y + (v.state === 'queue' ? 0 : v.offY);
       walker(`person_${v.look}`, x, y, v.stride, v.state === 'walk');
-      if (v.drinking > 0) put('cup', wx(x), wy(y), 7, { shift: 5, bias: 0.5 });
-      if (v.mood) put(`bubble_${v.mood}`, wx(x), wy(y), 19, { overlay: true });
+      if (v.drinking > 0) put('cup', wx(x), wy(y), 10, { shift: 5, bias: 0.5 });
+      if (v.mood) put(`bubble_${v.mood}`, wx(x), wy(y), 22, { overlay: true });
     }
 
     const home = town.home;
@@ -105,8 +121,13 @@ export class GameView {
       for (let k = 0; k < t.ripe && k < LEMON_SPOTS.length; k++) put('lemon', x, y, LEMON_SPOTS[k][1], { shift: LEMON_SPOTS[k][0], bias: 1 });
     });
 
-    // --- the yard well shows whether there is water ---
-    put(sim.yardWell.water > 0 ? 'well_yard' : 'well_yard_dry', wx(home.well.x + 0.5), wy(home.well.y + 0.8));
+    // --- mum has had enough of Sam taking her sugar ---
+    if (sim.mumGivesSugar) this.mumWasGiving = true;
+    else {
+      if (this.mumWasGiving && this.paintStart === null) this.paintStart = time;
+      this.mumActors(sim, time, put, walker);
+    }
+
 
     // --- the stand and what is on it (the anchor is the middle of the counter's front edge) ---
     const big = sim.built.stand;
@@ -117,16 +138,17 @@ export class GameView {
     // The stand's grid as laid out, at the back of the counter; poured cups in a row along its front.
     this.storeActors(sim.stand, sx, sy - 3 * ART, counter.h, counter.w - 6, counter.d - 4, actors);
     this.storeActors(sim.output, sx, sy - 1.5 * ART, counter.h, counter.w - 6, 1, actors);
-    const step = kid.steps[0];
-    const brewing = !kid.walking && step?.kind === 'brew';
+    const brewing = sim.workerAt('brew') !== null;
     const jugX = sx + (counter.w / 2 - 4) * ART;
     if (sim.cups > 0 || brewing) put(sim.built.jug ? 'pitcher_big' : 'pitcher', jugX, sy - 2 * ART, counter.h);
     if (brewing) put('spoon', jugX + 2 * ART, sy - 1 * ART, counter.h + 6 + Math.round(Math.sin(time * 12) * 1.5));
     // A cup on its way over the counter while serving.
-    if (!kid.walking && step?.kind === 'serve' && kid.workTotal > 0 && kid.work > 0) {
+    const server = sim.workerAt('serve');
+    if (server && server.workTotal > 0 && server.work > 0) {
       const slot = home.queue[0];
-      const t = Math.min(1, kid.work / kid.workTotal);
-      put('cup', wx(kid.x + (slot.x + 0.5 - kid.x) * t), sy - (1 - t) * counter.d * ART, counter.h + 2);
+      const t = Math.min(1, server.work / server.workTotal);
+      const from = workerSpot(server, sim.workers.indexOf(server)).x;
+      put('cup', wx(from + (slot.x + 0.5 - from) * t), sy - (1 - t) * counter.d * ART, counter.h + 2);
     }
     if (!sim.open) put('sign_closed', sx + (counter.w / 2 + 6) * ART, sy + 2 * ART);
 
@@ -142,6 +164,54 @@ export class GameView {
     const dark = sim.minutes >= 20 * 60 || sim.minutes < 6 * 60 + 30;
     if (dark) for (const l of this.lamps) put('glow', wx(l.x), wy(l.y + 0.3), 0, { overlay: true });
     return actors;
+  }
+
+  /**
+   * Mum, once she stops giving her sugar away: a mousetrap baited with a sugar cube in front of her door, her ladder
+   * against the house and NO SUGAR! painted on the roof. Seen as it happens, she first carries the ladder out, climbs
+   * onto the roof, paints it letter by letter (fuming) and goes back in; the ladder stays.
+   */
+  private mumActors(
+    sim: Lemonade,
+    time: number,
+    put: (name: string, x: number, y: number, lift?: number, extra?: Partial<Actor>) => void,
+    walker: (name: string, x: number, y: number, stride: number, moving: boolean) => void,
+  ): void {
+    const { town } = sim;
+    const { door, house, ladder } = town.home;
+    const wx = (x: number): number => town.worldX(x);
+    const wy = (y: number): number => town.worldY(y);
+    put('mousetrap', wx(door.x + 0.5), wy(door.y + 0.55));
+    put('ladder', wx(ladder.x), wy(ladder.y), 0, { bias: 1 });
+
+    const s = this.paintStart === null ? Infinity : time - this.paintStart;
+    const letters = Math.max(0, Math.min(PAINT_LETTERS, Math.floor(((s - MUM.paintFrom) / (MUM.paintUntil - MUM.paintFrom)) * PAINT_LETTERS) + 1));
+    if (s >= MUM.paintFrom) put(`roof_paint_${s >= MUM.paintUntil ? PAINT_LETTERS : letters}`, wx(house.x), wy(house.y), 0, { bias: 1 });
+    if (s >= MUM.done) return;
+
+    const at = (from: number, to: number): number => Math.max(0, Math.min(1, (s - from) / (to - from)));
+    const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+    const doorX = door.x + 0.5;
+    const roofFrom = house.x - 1.3;
+    const roofTo = house.x + 0.9;
+    const onRoof = (x: number, lift: number, sprite: string): void => put(sprite, wx(x), wy(house.y), lift, { bias: 2 });
+    if (s < MUM.climbFrom) {
+      walker('mum', lerp(doorX, ladder.x, at(0, MUM.climbFrom)), lerp(door.y + 0.3, ladder.y + 0.15, at(0, MUM.climbFrom)), time * 3, true);
+    } else if (s < MUM.paintFrom - 0.5) {
+      put('mum_climb', wx(ladder.x), wy(ladder.y + 0.15), Math.round(lerp(0, MUM.roofLift - 4, at(MUM.climbFrom, MUM.paintFrom - 1))), { bias: 2 });
+    } else if (s < MUM.paintFrom) {
+      onRoof(lerp(ladder.x, roofFrom, at(MUM.paintFrom - 0.5, MUM.paintFrom)), MUM.roofLift, 'mum_a');
+    } else if (s < MUM.paintUntil) {
+      const x = lerp(roofFrom, roofTo, at(MUM.paintFrom, MUM.paintUntil));
+      onRoof(x, MUM.roofLift + Math.round(Math.sin(time * 14)), 'mum_paint');
+      if (s % 3 < 1.5) put('bubble_angry', wx(x), wy(house.y), MUM.roofLift + 24, { overlay: true });
+    } else if (s < MUM.paintUntil + 1) {
+      onRoof(lerp(roofTo, ladder.x, at(MUM.paintUntil, MUM.paintUntil + 1)), MUM.roofLift, 'mum_b');
+    } else if (s < MUM.walkIn) {
+      put('mum_climb', wx(ladder.x), wy(ladder.y + 0.15), Math.round(lerp(MUM.roofLift - 4, 0, at(MUM.paintUntil + 1, MUM.walkIn))), { bias: 2 });
+    } else {
+      walker('mum', lerp(ladder.x, doorX, at(MUM.walkIn, MUM.done)), lerp(ladder.y + 0.15, door.y + 0.3, at(MUM.walkIn, MUM.done)), time * 3, true);
+    }
   }
 
   /**
@@ -170,8 +240,10 @@ export class GameView {
       return Math.abs(p.x) < w && p.y > -down && p.y < up;
     };
     const person = (x: number, y: number): boolean => box(x, y, 7, 26, 4);
-    const k = sim.kid;
-    if (!k.inside && person(k.x, k.y)) return { kind: 'kid' };
+    for (const [i, w] of sim.workers.entries()) {
+      const at = workerSpot(w, i);
+      if (!w.inside && person(at.x, at.y)) return { kind: 'worker', worker: w };
+    }
     let best: Villager | null = null;
     for (const v of sim.villagers) {
       if (v.state === 'home' || v.state === 'inside') continue;
@@ -184,12 +256,11 @@ export class GameView {
       c !== null && box(c.x + 0.5, c.y + 0.8, w * 16, (h - 0.2) * 16, 4);
     if (thing(home.stand, sim.built.stand ? 1.7 : 1.3, sim.built.stand ? 2.6 : 2.1)) return { kind: 'place', place: 'stand' };
     if (sim.built.shed && thing(home.shed, 1.1, 1.2)) return { kind: 'place', place: 'shed' };
-    if (thing(home.well, 0.6, 1.6)) return { kind: 'place', place: 'yardWell' };
     if (thing(home.tree, 1, 3)) return { kind: 'place', place: 'tree0' };
     if (sim.trees.length > 1 && thing(home.tree2, 1, 3)) return { kind: 'place', place: 'tree1' };
     const layout = sim.town.layout;
     if (thing(layout.market, 1, 2)) return { kind: 'place', place: 'market' };
-    if (thing(layout.well, 0.8, 1.7)) return { kind: 'place', place: 'squareWell' };
+    if (thing(layout.well, 0.8, 1.7)) return { kind: 'place', place: 'well' };
     return null;
   }
 }

@@ -19,6 +19,20 @@ export type V3 = readonly [number, number, number];
  */
 export type FaceShader = (u: number, v: number, U: number, V: number, p: V3) => RGBA | null;
 
+/**
+ * One face as drawn (already turned), with its colour per face pixel, for the editor's 3D viewer.
+ * `texels` is U×V RGBA, row v, column u; a fully transparent texel is a hole in the face.
+ */
+export interface IsoFace {
+  o: V3;
+  a: V3;
+  b: V3;
+  tri: boolean;
+  U: number;
+  V: number;
+  texels: Uint8ClampedArray;
+}
+
 const MARGIN = 160;
 const SIZE = 2 * MARGIN;
 
@@ -64,6 +78,12 @@ export class IsoCanvas {
   private faces = 0;
   /** Quarter turns the whole model is drawn with (see `turned`). */
   readonly turn: number;
+  /**
+   * When on, every face is also kept in 3D (for the editor). Off for asset generation: sampling the shaders again
+   * draws extra random numbers, which would change the sprites.
+   */
+  static recordFaces = false;
+  private readonly faces3d: IsoFace[] = [];
 
   constructor(turn = 0) {
     this.turn = turn & 3;
@@ -111,6 +131,7 @@ export class IsoCanvas {
     const y1 = Math.min(SIZE - 1, Math.ceil(Math.max(...ys)) + 1);
     const U = Math.max(1, Math.round(Math.hypot(a[0], a[1], a[2])));
     const V = Math.max(1, Math.round(Math.hypot(b[0], b[1], b[2])));
+    if (IsoCanvas.recordFaces) this.faces3d.push({ o: to, a: ta, b: tb, tri, U, V, texels: sampleFace(o, a, b, U, V, shader, relight) });
     const eps = 1e-4;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -147,7 +168,8 @@ export class IsoCanvas {
     shade: { top: FaceShader | RGBA; south: FaceShader | RGBA; east: FaceShader | RGBA; north?: FaceShader | RGBA; west?: FaceShader | RGBA },
   ): void {
     const [x, y, z] = p;
-    if (this.turn !== 0) {
+    // Hidden from the game's view, but the editor's 3D viewer looks at the model from all sides.
+    if (this.turn !== 0 || IsoCanvas.recordFaces) {
       this.quad([x, y, z + h], [w, 0, 0], [0, 0, -h], shade.north ?? dim(shade.south, LIGHT.north / LIGHT.south));
       this.quad([x, y, z + h], [0, d, 0], [0, 0, -h], shade.west ?? dim(shade.east, LIGHT.west / LIGHT.east));
     }
@@ -219,8 +241,25 @@ export class IsoCanvas {
         }
       }
     }
-    return { name, img: out, ax: axs - minX, ay: ays - minY, depth: dep };
+    const model = IsoCanvas.recordFaces ? { faces: this.faces3d, anchor: ta } : undefined;
+    return { name, img: out, ax: axs - minX, ay: ays - minY, depth: dep, model };
   }
+}
+
+/** The face's colour at the centre of each face pixel, shaded and relit as the rasterizer does it. */
+function sampleFace(o: V3, a: V3, b: V3, U: number, V: number, shader: FaceShader | RGBA, relight: number): Uint8ClampedArray {
+  const texels = new Uint8ClampedArray(U * V * 4);
+  for (let v = 0; v < V; v++) {
+    for (let u = 0; u < U; u++) {
+      const s = (u + 0.5) / U;
+      const t = (v + 0.5) / V;
+      const c = typeof shader === 'function' ? shader(u, v, U, V, [o[0] + s * a[0] + t * b[0], o[1] + s * a[1] + t * b[1], o[2] + s * a[2] + t * b[2]]) : shader;
+      if (!c || c[3] === 0) continue;
+      const shaded = relight === 1 ? c : lit(c, relight);
+      texels.set(shaded, (v * U + u) * 4);
+    }
+  }
+  return texels;
 }
 
 /** Marks the pixels whose centres are inside a convex screen polygon. */

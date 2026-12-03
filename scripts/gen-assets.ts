@@ -82,6 +82,6 @@ function writeDepth(s: Sprite, x0: number, y0: number): void {
   }
 }
 const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
-writeFileSync(out('sprites.json'), JSON.stringify({ sprites: sorted }, null, 2) + '\n');
+writeFileSync(out('sprites.json'), JSON.stringify({ width: atlas.w, height: atlas.h, sprites: sorted }, null, 2) + '\n');
 
 console.log(`terrain ${terrain.w}x${terrain.h}, sprites ${atlas.w}x${atlas.h} (${sprites.length})`);

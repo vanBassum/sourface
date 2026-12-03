@@ -51,14 +51,16 @@ export interface Cell {
 
 /** The player's home: a house with a front yard on the road and a hedged back yard. Cells are grid cells. */
 export interface HomePlot {
+  /** The middle of the house's front wall at the ground (where its sprite is anchored), in cells. */
+  house: { x: number; y: number };
+  /** Where mum's ladder leans against the east end of the house, in cells. */
+  ladder: { x: number; y: number };
   /** In front of the front door. */
   door: Cell;
   /** The lemon tree in the back yard. */
   tree: Cell;
   /** Where a second lemon tree can be planted. */
   tree2: Cell;
-  /** The small well in the back yard. */
-  well: Cell;
   /** The lemonade stand in the front yard, facing the road (drawn by the game, not by the layout). */
   stand: Cell;
   /** Where a storage crate can go, next to the stand. */
@@ -477,10 +479,11 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
     put(R, s.y - 3, YARD_FLOWERS[2]);
     put(left - 1, top - 2, YARD_FLOWERS[1]);
     v.home = {
+      house: { x: left + HOME.w / 2, y: bottom + 1 },
+      ladder: { x: left + HOME.w + 0.3, y: bottom + 0.4 },
       door: { x: doorX, y: bottom + 1 },
       tree,
       tree2: { x: left + 1, y: top - 4 },
-      well: { x: left - 1, y: top - 4 },
       stand,
       shed: { x: standX + 2, y: s.y - 2 },
       queue: Array.from({ length: QUEUE_LENGTH }, (_, k) => ({ x: stand.x + k, y: s.y })),

@@ -5,13 +5,14 @@ import { type GameAssets, loadAssets } from './render/assets';
 import { ViewMode, colorizeWorld } from './render/colorize';
 import { type DetailChunk, DetailRenderer } from './render/DetailRenderer';
 import { OCEAN_DEEP } from './render/palette';
-import { GameView, daylight } from './GameView';
+import { GameView, daylight, workerSpot } from './GameView';
 import { ambientActors } from './render/Ambience';
 import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
-import { UPGRADES, type UpgradeId } from './play/balance';
+import { UPGRADES, chapterOf, isUpgrade } from './play/progression';
 import { Lemonade } from './play/Lemonade';
 import { Town } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
+import { deleteSave, lastPlayedSeed, readSave, writeSave } from './saves';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
 import { GameHud, type WindowId } from './ui/GameHud';
 import { Hud } from './ui/Hud';
@@ -42,6 +43,8 @@ const VILLAGE_VIEW_SPAN = 4.5;
 /** Zoom in CSS pixels per world tile when the game starts. */
 const PLAY_ZOOM = 1024;
 const ART = 1 / ART_PER_WORLD;
+/** Real seconds between automatic saves of the game. */
+const SAVE_SECONDS = 5;
 /** CSS pixels the pointer may move between press and release for it to count as a click. */
 const CLICK_SLOP = 6;
 
@@ -79,6 +82,8 @@ export class MainGame implements Game {
   /** Playing (game HUD and simulation) or looking at the map. */
   private playing = false;
   private speed = 1;
+  /** Real seconds the game ran unpaused: the clock of things moving in the world, which stand still in a pause. */
+  private playTime = 0;
   private actors: Actor[] = [];
   /** Animals and other village life that needs no simulation. */
   private ambient: Actor[] = [];
@@ -86,6 +91,8 @@ export class MainGame implements Game {
   private canvas!: HTMLCanvasElement;
   /** Pointer press being tracked for a click: distance moved since, in device pixels. */
   private press: { moved: number } | null = null;
+  private saveTimer = SAVE_SECONDS;
+  private startingOver = false;
 
   async init(ctx: EngineContext): Promise<void> {
     this.camera.projection = ISOMETRIC;
@@ -96,9 +103,11 @@ export class MainGame implements Game {
     this.sprites = new SpriteRenderer(gl, this.assets);
     this.hud = new Hud();
     this.canvas = gl.canvas as HTMLCanvasElement;
-    this.gameHud = new GameHud((speed) => (this.speed = speed));
+    this.gameHud = new GameHud((speed) => (this.speed = speed), () => this.startOver());
     this.camera.setViewport(ctx.renderer.width, ctx.renderer.height);
-    this.regenerate(readSeedFromUrl() ?? randomSeed());
+    // Without a seed in the URL, the world played last continues.
+    this.regenerate(readSeedFromUrl() ?? lastPlayedSeed() ?? randomSeed());
+    window.addEventListener('pagehide', () => this.saveGame());
 
     const cam = readCameraFromUrl();
     if (cam) {
@@ -144,14 +153,40 @@ export class MainGame implements Game {
       this.gameHud.showSummary(sim.summary);
       sim.summary = null;
     }
-    const { kid, town } = sim;
     this.gameHud.update(sim, this.speed, dt);
-    // The label floats above the kid's head (above the door while they are inside).
-    const foot = this.camera.worldToScreen(town.worldX(kid.x), town.worldY(kid.y));
-    const head = { x: foot.x, y: foot.y - (kid.inside ? 30 : 24) * ART * this.camera.zoom };
-    const act = sim.activity();
-    this.gameHud.setActivity(act.text, act.progress, head.x / dpr(), head.y / dpr());
-    this.actors = this.view?.actors(sim, this.time) ?? [];
+    this.gameHud.setActivities(this.workerLabels(sim));
+    if (this.speed > 0) this.playTime += dt;
+    this.actors = this.view?.actors(sim, this.playTime) ?? [];
+    if ((this.saveTimer -= dt) <= 0) this.saveGame();
+  }
+
+  /** What each worker is doing, floating above their head (above the door while they are inside); a label that would cover another goes up. */
+  private workerLabels(sim: Lemonade): { text: string; progress: number | null; x: number; y: number }[] {
+    const { town } = sim;
+    const labels: { text: string; progress: number | null; x: number; y: number }[] = [];
+    sim.workers.forEach((w, i) => {
+      const at = workerSpot(w, i);
+      const foot = this.camera.worldToScreen(town.worldX(at.x), town.worldY(at.y));
+      const x = foot.x / dpr();
+      let y = (foot.y - (w.inside ? 30 : 24) * ART * this.camera.zoom) / dpr();
+      while (labels.some((l) => Math.abs(l.x - x) < 120 && Math.abs(l.y - y) < 24)) y -= 26;
+      const act = sim.activity(w);
+      labels.push({ text: act.text, progress: act.progress, x, y });
+    });
+    return labels;
+  }
+
+  private saveGame(): void {
+    this.saveTimer = SAVE_SECONDS;
+    if (this.sim && !this.startingOver) writeSave(this.world.seed, this.sim.save());
+  }
+
+  /** Throws the saved game away and reloads the page, which then starts this world afresh. */
+  private startOver(): void {
+    // The reload's pagehide would save the game again.
+    this.startingOver = true;
+    deleteSave(this.world.seed);
+    location.reload();
   }
 
   /** A short press without dragging is a click on whatever is under the pointer; the cursor shows what can be clicked. */
@@ -199,22 +234,43 @@ export class MainGame implements Game {
     }
   }
 
-  /** Starts a new lemonade game in the first village that has room for the player's home. */
+  /**
+   * Starts the lemonade game in the first village that has room for the player's home: the saved game of this
+   * world if there is one (`?new` throws it away), otherwise a new one.
+   */
   private startGame(): void {
     this.sim = null;
     this.view = null;
+    const params = new URLSearchParams(location.search);
+    const seed = this.world.seed;
+    if (params.has('new')) deleteSave(seed);
     for (const site of this.world.villages) {
       const layout = this.local.villageAt(Math.floor(site.x * LOCAL_SCALE), Math.floor(site.y * LOCAL_SCALE));
-      if (!layout?.home) continue;
-      this.sim = new Lemonade(new Town(this.local, layout, layout.home), this.world.seed);
+      // The game needs a home for the player, a well (the only water) and a market (the only shop) on the square.
+      if (!layout?.home || !layout.well || !layout.market) continue;
+      const home = layout.home;
+      const newGame = (): Lemonade => new Lemonade(new Town(this.local, layout, home), seed);
+      this.sim = newGame();
+      const saved = readSave(seed);
+      if (saved) {
+        try {
+          this.sim.load(saved);
+        } catch (e) {
+          console.warn('[save] could not continue the saved game, starting a new one', e);
+          this.sim = newGame();
+        }
+      }
       this.view = new GameView(this.assets, this.sim);
       break;
     }
-    // Development aids: ?build=jug,shed,... builds for free; ?skip=<game minutes> starts the game that much later.
-    for (const id of new URLSearchParams(location.search).get('build')?.split(',') ?? []) {
-      if (!this.sim || !(id in UPGRADES)) continue;
-      this.sim.money += UPGRADES[id as UpgradeId].cost;
-      this.sim.build(id as UpgradeId);
+    // Development aids: ?build=jug,shed,... builds for free (moving on to the upgrade's chapter if it comes later);
+    // ?skip=<game minutes> starts the game that much later.
+    for (const id of params.get('build')?.split(',') ?? []) {
+      if (!this.sim || !isUpgrade(id) || this.sim.built[id]) continue;
+      const goals = this.sim.objectives;
+      goals.chapter = Math.max(goals.chapter, chapterOf(id));
+      this.sim.money += UPGRADES[id].cost;
+      this.sim.build(id);
     }
     for (let left = (readIntParam('skip', 0, 100000) ?? 0) * 30; this.sim && left > 0; left--) this.sim.update(1 / 60, 1);
     this.speed = 1;
@@ -358,6 +414,8 @@ export class MainGame implements Game {
   }
 
   private regenerate(seed: string): void {
+    // The game in the old world stays where it was.
+    if (this.sim) this.saveGame();
     const size = readIntParam('size', 64, 2048) ?? undefined;
     const t0 = performance.now();
     const { world, timings } = generateWorld(seed, size ? { width: size, height: size } : {});

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pleps 3D test</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #1b1d22; color: #2a2016; font: 13px system-ui, sans-serif; overflow: hidden; }
+      #view { display: block; width: 100vw; height: 100vh; }
+      #view.pixel { image-rendering: pixelated; }
+      #bar { position: absolute; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #f4e6c8ee; border: 2px solid #6b4a2e; border-radius: 6px; padding: 6px 10px; }
+      #bar select, #bar input[type='range'] { font: inherit; }
+      #timeLabel { display: inline-block; width: 3em; font-variant-numeric: tabular-nums; }
+      #hint { position: absolute; bottom: 8px; left: 10px; color: #fff; text-shadow: 0 1px 2px #000; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="bar">
+      <label>style
+        <select id="style">
+          <option value="1">smooth low-poly</option>
+          <option value="3">pixel 3D (3×)</option>
+          <option value="5">pixel 3D (5×)</option>
+        </select>
+      </label>
+      <label>camera
+        <select id="camera">
+          <option value="iso">isometric</option>
+          <option value="perspective">perspective</option>
+        </select>
+      </label>
+      <label>time <input id="time" type="range" min="4" max="22" step="0.05" value="10" /> <span id="timeLabel"></span></label>
+      <label><input id="play" type="checkbox" /> run clock</label>
+      <label><input id="shadows" type="checkbox" checked /> shadows</label>
+    </div>
+    <div id="hint">drag: rotate · right-drag: pan · wheel: zoom</div>
+    <script type="module" src="/src/scene/main.ts"></script>
+  </body>
+</html>

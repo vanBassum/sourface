@@ -26,7 +26,7 @@ export const FLAVOURS: readonly Flavour[] = ['sour', 'sweet', 'light'];
 
 export const sameRecipe = (a: Recipe, b: Recipe): boolean => a.lemons === b.lemons && a.sugar === b.sugar && a.water === b.water;
 
-/** The taste of a recipe: a bucket of water weighs as much as two lemons or two bags of sugar. */
+/** The taste of a recipe: each ingredient's share of the drink. */
 export function tasteOf(r: Recipe): Taste {
   const sour = r.lemons * TASTE.weight.lemons;
   const sweet = r.sugar * TASTE.weight.sugar;
@@ -40,6 +40,22 @@ export function match(cup: Taste, liked: Taste): number {
   // Half the summed differences: how much of the cup is "wrong", 0..1.
   const off = (Math.abs(cup.sour - liked.sour) + Math.abs(cup.sweet - liked.sweet) + Math.abs(cup.light - liked.light)) / 2;
   return clamp(1 - off / TASTE.tolerance, 0, 1);
+}
+
+/** What a customer thinks of a cup, after Roller Coaster Tycoon's guest thoughts: what they would change, or that it is just right. */
+export type Remark = 'perfect' | 'lessSour' | 'moreSour' | 'lessSweet' | 'moreSweet' | 'lessLight' | 'moreLight';
+export const REMARKS: readonly Remark[] = ['perfect', 'moreSour', 'lessSour', 'moreSweet', 'lessSweet', 'moreLight', 'lessLight'];
+const REMARK_FOR: Record<Flavour, [over: Remark, under: Remark]> = {
+  sour: ['lessSour', 'moreSour'],
+  sweet: ['lessSweet', 'moreSweet'],
+  light: ['lessLight', 'moreLight'],
+};
+
+/** A cup close enough to someone's taste is just right; otherwise they name what is furthest off. */
+export function remarkOn(cup: Taste, liked: Taste): Remark {
+  if (match(cup, liked) >= TASTE.perfect) return 'perfect';
+  const worst = FLAVOURS.reduce((a, b) => (Math.abs(cup[b] - liked[b]) > Math.abs(cup[a] - liked[a]) ? b : a));
+  return REMARK_FOR[worst][cup[worst] > liked[worst] ? 0 : 1];
 }
 
 /** What someone would say is wrong with a cup: the flavour there is most too much of, or null if it is about right. */
@@ -64,11 +80,40 @@ function normalized(sour: number, sweet: number, light: number): Taste {
   return { sour: s / total, sweet: w / total, light: l / total };
 }
 
-/** What a village likes on average: every village has its own taste, the player has to find out what it is. */
-export function villageTaste(rng: Rng): Taste {
+/**
+ * What a village likes on average: every village has its own taste, the player has to find out what it is.
+ * It is exactly the taste of some recipe that fits a jug of `jugHolds` parts, so a village can be pleased (and tip)
+ * without a bigger jug.
+ */
+export function villageTaste(rng: Rng, jugHolds: number): Taste {
   const sour = rng.range(TASTE.village.sour[0], TASTE.village.sour[1]);
   const sweet = rng.range(TASTE.village.sweet[0], TASTE.village.sweet[1]);
-  return normalized(sour, sweet, 1 - sour - sweet);
+  return closestTaste(normalized(sour, sweet, 1 - sour - sweet), jugHolds);
+}
+
+/**
+ * The taste nearest to `wanted` that a recipe fitting a jug of `jugHolds` parts makes. Only recipes with some of
+ * everything: a villager always likes a bit of each (see `normalized`), so a village liking none of something could
+ * never be pleased.
+ */
+function closestTaste(wanted: Taste, jugHolds: number): Taste {
+  let best = tasteOf({ lemons: 1, sugar: 1, water: 1 });
+  let bestOff = Infinity;
+  for (let lemons = 1; lemons <= jugHolds; lemons++) {
+    for (let sugar = 1; sugar <= jugHolds; sugar++) {
+      for (let water = 1; water <= jugHolds; water++) {
+        const recipe = { lemons, sugar, water };
+        if (spaceOf(recipe) > jugHolds) break;
+        const taste = tasteOf(recipe);
+        const off = FLAVOURS.reduce((sum, f) => sum + Math.abs(taste[f] - wanted[f]), 0);
+        if (off < bestOff) {
+          best = taste;
+          bestOff = off;
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /** One villager's taste: close to their village's, with a personal twist. */
@@ -77,9 +122,9 @@ export function personalTaste(village: Taste, rng: Rng): Taste {
   return normalized(village.sour + rng.range(-n, n), village.sweet + rng.range(-n, n), village.light + rng.range(-n, n));
 }
 
-/** A flavour on the 0..10 scale the player sees. */
+/** A flavour as the player sees it: its share of the drink in percent (3 lemons of 4 parts is 75% sour). */
 export function score(taste: Taste, f: Flavour): number {
-  return clamp((taste[f] / TASTE.full[f]) * 10, 0, 10);
+  return clamp(taste[f] * 100, 0, 100);
 }
 
 /** Part of the price an average spender tips for a cup that matches their taste this much. */
@@ -91,8 +136,9 @@ export function tipShare(m: number): number {
 export class TasteNotes {
   /** Customers heard. */
   n = 0;
-  private readonly sum: Taste = { sour: 0, sweet: 0, light: 0 };
-  private readonly sumSq: Taste = { sour: 0, sweet: 0, light: 0 };
+  /** Sums of what was heard, and of its squares; change them through `hear` only (or when loading a game). */
+  readonly sum: Taste = { sour: 0, sweet: 0, light: 0 };
+  readonly sumSq: Taste = { sour: 0, sweet: 0, light: 0 };
 
   hear(t: Taste): void {
     this.n++;
@@ -102,24 +148,32 @@ export class TasteNotes {
     }
   }
 
-  /** The average taste heard, or null if nobody said anything yet. */
+  /** Whether enough customers were heard to show `f` (see `TASTE.reveal`). */
+  knows(f: Flavour): boolean {
+    return this.n >= TASTE.reveal[f];
+  }
+
+  /** The average taste heard, or null until every flavour shows. */
   mean(): Taste | null {
-    if (this.n === 0) return null;
+    if (!FLAVOURS.every((f) => this.knows(f))) return null;
     return { sour: this.sum.sour / this.n, sweet: this.sum.sweet / this.n, light: this.sum.light / this.n };
   }
 
   /**
-   * What the village seems to like for one flavour, on the 0..10 scale: the average heard (`best`) and a range around it,
-   * from how much people differ plus how unsure a few answers still are. Null if nobody said anything yet.
+   * What the village seems to like for one flavour, in percent (see `score`): the average heard (`best`) and a range around it.
+   * The range is at least as wide as a cup may be off in this flavour and still earn the average customer a tip (see
+   * `match` and `tipShare`), wider when people differ a lot or only a few answers were heard. Null until enough customers
+   * were heard to show this flavour.
    */
   range(f: Flavour): { lo: number; best: number; hi: number } | null {
-    if (this.n === 0) return null;
-    const toScale = 10 / TASTE.full[f];
+    if (!this.knows(f)) return null;
+    const toScale = 100;
     const mean = this.sum[f] / this.n;
     const spread = Math.sqrt(Math.max(0, this.sumSq[f] / this.n - mean * mean)) * toScale;
-    const half = Math.max(0.5, spread + 2 / Math.sqrt(this.n));
-    const best = clamp(mean * toScale, 0, 10);
-    return { lo: clamp(best - half, 0, 10), best, hi: clamp(best + half, 0, 10) };
+    const tipWidth = TASTE.tolerance * (1 - TASTE.tipFrom) * toScale;
+    const half = Math.max(tipWidth, spread + TASTE.guess / Math.sqrt(this.n));
+    const best = clamp(mean * toScale, 0, 100);
+    return { lo: clamp(best - half, 0, 100), best, hi: clamp(best + half, 0, 100) };
   }
 }
 

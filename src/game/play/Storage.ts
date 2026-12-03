@@ -66,6 +66,21 @@ export class Store {
     this.tidy();
   }
 
+  /** Replaces the grid and everything in it (a saved game): every thing lies where it lay. */
+  load(w: number, h: number, items: readonly Placed[]): void {
+    this.w = w;
+    this.h = h;
+    this.grid = new Int8Array(w * h);
+    this.items.length = 0;
+    for (const item of STORED) this.stock[item] = 0;
+    for (const p of items) {
+      const placed = { ...p };
+      this.items.push(placed);
+      this.mark(placed, 1);
+      this.stock[p.item]++;
+    }
+  }
+
   /** Puts one `item` in (a cup with the `recipe` it was made with); false if it doesn't fit even after tidying up (with it). */
   add(item: Stored, recipe?: Recipe): boolean {
     const thing: Thing = recipe ? { item, recipe } : { item };

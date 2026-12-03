@@ -39,6 +39,15 @@ export class Rng {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
+  /** Where the stream is now, to continue it later with `restoreState` (saved games). */
+  saveState(): number {
+    return this.state;
+  }
+
+  restoreState(state: number): void {
+    this.state = state >>> 0;
+  }
+
   range(min: number, max: number): number {
     return min + (max - min) * this.next();
   }

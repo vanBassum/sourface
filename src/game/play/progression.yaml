@@ -1,0 +1,145 @@
+# The player's way through the game: chapters, their objectives, and every upgrade and new feature, in one place.
+# The game reads this file (through progression.ts); the Develop menu in the game draws it, a row per chapter.
+#
+# Each chapter is a row: its `items` can be bought or used from the moment the player reaches that chapter.
+# Finishing a chapter's objectives moves the player to the next chapter. Only the last chapter may have no
+# objectives yet: the player then stays there.
+#
+# A chapter brings one new thing to do, with its menu (a feature); upgrades only grow what the player has, or teach
+# a skill, and are bought with money. Nothing a later chapter brings works before it: no recipes of your own before
+# `recipe`, mum's sugar is free until `supplies`, nothing is bought in shops before that, no staff before `people`.
+# Chapters are short: they introduce, they are not a grind.
+#
+# objective.metric: a number the game measures, see METRICS in progression.ts:
+#   collected     items picked up or bought, ever
+#   brewed        batches brewed, ever
+#   bought        ingredients bought in shops, ever
+#   tipped        cups that earned a tip, ever
+#   recipesMade   recipes the player made or changed in the recipe workshop, ever
+#   cupsSold      cups sold, ever
+#   chapterSold   cups sold since this chapter began
+#   daySold       cups sold today (starts at 0 every day): reached once a single day gets there
+# An objective is reached once its metric is at least its goal, and stays reached.
+#
+# items: what the code knows how to do is listed in code (UPGRADE_IDS in balance.ts, FEATURE_IDS in progression.ts);
+# this file decides in which chapter each comes and how it is presented. Every one of them must be in exactly one
+# chapter. Upgrades have a cost in cents; features have none. `icon` is a name from ui/icons.ts.
+# The numbers in upgrade texts are written out here: keep them in step with balance.ts (JUGS, SHED_GRID, SHELF, STANDS).
+# The chapter message shows the text of a chapter's first item: put the feature first.
+
+version: 2
+
+chapters:
+  - title: The Lemonade Stand
+    # Lemons from the tree, water from the well, sugar from mum, one fixed recipe: just make it and sell it.
+    # No objective asks for profit (money is for investing), and none for a total that comes by just waiting:
+    # each chapter asks for a better day than before, so the player runs into what limits them.
+    # Measured (3 villages): the first day sells 23 or more.
+    objectives:
+      - text: Collect your first ingredients
+        metric: collected
+        goal: 1
+      - text: Produce your first lemonade
+        metric: brewed
+        goal: 1
+      - text: Make your first sale
+        metric: cupsSold
+        goal: 1
+      - text: Sell 15 cups in a single day
+        metric: daySold
+        goal: 15
+    items: [tree]
+
+  - title: Finding Your Flavor
+    # Selling leads to better recipes. Measured: Sam tops out at 36 a day without upgrades; 40 asks for the big jug
+    # and the cup shelf (with them 32-37 in some villages, so it may take a lower price or chapter 3's upgrades too).
+    objectives:
+      - text: Make or adjust a recipe
+        metric: recipesMade
+        goal: 1
+      - text: Sell 35 cups in a single day
+        metric: daySold
+        goal: 35
+    items: [recipe, jug, shelf]
+
+  - title: Small Business
+    # Mum gets cross and her sugar is no longer free: from now on it is bought, and shopping takes time.
+    # Measured: Sam alone tops out at 36 a day without upgrades; with the big jug, the cup shelf, the crate and
+    # bought lemons 39-47 (a village with little demand needs a lower price too). No objective asks for an upgrade:
+    # the player should find out that investing is what gets them there. Asks for a total, not a day: counted from the
+    # start of this chapter.
+    objectives:
+      - text: Buy your first ingredients
+        metric: bought
+        goal: 1
+      - text: Sell 100 cups
+        metric: chapterSold
+        goal: 100
+    items: [supplies, finances, shed]
+
+  - title: Growing Business
+    # Measured: Sam alone with every upgrade reaches 40-44 on most days; with an employee 44-60.
+    objectives:
+      - text: Sell 50 cups in a single day
+        metric: daySold
+        goal: 50
+    items: [people, stand, lemonBuying]
+
+  # To do: what this chapter is about, and its objectives.
+  - title: To Do
+    objectives: []
+    items: [marketResearch]
+
+items:
+  jug:
+    name: Big jug
+    icon: pitcher
+    cost: 4500
+    text: 'Takes 16 parts instead of 8: bigger batches for the same work, and finer recipes.'
+  shed:
+    name: Storage crate
+    icon: crate
+    cost: 3000
+    text: 'An 8×6 grid for ingredients right next to the stand: refilling the stand takes a few steps instead of a walk to the trees or the well.'
+  shelf:
+    name: Cup shelf
+    icon: cup
+    cost: 2000
+    text: Room for 24 poured cups instead of 12.
+  tree:
+    name: Second lemon tree
+    icon: lemon
+    cost: 1200
+    text: A young tree for the back yard. Bears fruit after half a day.
+  stand:
+    name: Bigger stand
+    icon: stand
+    cost: 15000
+    text: A 8×6 grid for ingredients, serves faster and is seen from further away.
+  recipe:
+    name: Recipes
+    icon: bulb
+    text: Mix your own lemonade in the Recipe menu. Find what the village likes; a cup to someone's taste earns a tip.
+  supplies:
+    name: Supplies
+    icon: sugar
+    text: "Mum is fed up: Sam keeps taking all her sugar. From now on sugar is bought at the market. Set it up in the Supplies menu."
+  lemonBuying:
+    name: Buying lemons
+    icon: basket
+    cost: 5000
+    text: Lemons from the market stall too, not only from your own trees. They show up in the Supplies menu.
+  marketResearch:
+    name: Market research
+    icon: list
+    cost: 4000
+    text: 'Learn what the village really likes: how sour, sweet and light, how well your recipe matches and the tips it should bring.'
+  finances:
+    name: Finances
+    icon: coin
+    cost: 3500
+    text: A Finances menu that shows where the money goes, day by day.
+  people:
+    name: People
+    icon: person
+    text: "Help at last: hire someone who fetches, brews or sells next to Sam, for an hourly wage. In the People menu."
