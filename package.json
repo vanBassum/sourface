@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "assets": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gen-assets.ts",
-    "preview-sprites": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/preview-sprites.ts"
+    "preview-sprites": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/preview-sprites.ts",
+    "simulate": "node scripts/simulate.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
