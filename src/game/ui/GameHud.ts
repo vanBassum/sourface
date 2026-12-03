@@ -1,15 +1,16 @@
-import type { Occupation, UpgradeId } from '../play/balance';
+import { NIGHT_UNTIL, type Occupation, SUN_DOWN } from '../play/balance';
+import { isUpgrade } from '../play/progression';
 import { type Ledger, spent } from '../play/Ledger';
 import type { Lemonade } from '../play/Lemonade';
 import type { Villager } from '../play/VillageLife';
-import type { Place, Task } from '../play/Worker';
+import { type Place, TASKS } from '../play/Worker';
 import { formatMoney, formatTime, percent } from './format';
 import { DEVELOPMENT_CSS, DevelopmentWindow } from './DevelopmentWindow';
 import { ICON_HTML } from './icons';
 import { INSIGHTS_CSS, InsightsWindow } from './InsightsWindow';
 import type { ObjectiveEvent } from '../play/Objectives';
 import { OBJECTIVES_CSS, ObjectivesPanel } from './ObjectivesPanel';
-import { PANEL_CSS } from './panel';
+import { GROW, PANEL_CSS, btn } from './panel';
 import { PEOPLE_CSS, PeopleWindow } from './PeopleWindow';
 import { playChapterDone, playObjectiveDone } from './sound';
 import { REMARK_TEXT, RecipeWorkshop, WORKSHOP_CSS } from './RecipeWorkshop';
@@ -19,7 +20,9 @@ import { SUPPLY_CSS, SupplyWindow } from './SupplyWindow';
 export { formatMoney } from './format';
 
 /** The menus of the toolbar, plus windows about one thing in the world. */
-export type WindowId = 'stand' | 'recipe' | 'people' | 'market' | 'finances' | 'build' | 'villager';
+const WINDOW_IDS = ['stand', 'recipe', 'people', 'market', 'finances', 'build', 'villager'] as const;
+export type WindowId = (typeof WINDOW_IDS)[number];
+export const isWindowId = (id: string): id is WindowId => (WINDOW_IDS as readonly string[]).includes(id);
 /** Windows shown big, in the middle of the screen. */
 const WIDE: readonly WindowId[] = ['stand', 'recipe', 'people', 'market', 'finances', 'build'];
 
@@ -133,9 +136,8 @@ function meter(fraction: number, kind: boolean | string = false): string {
 
 
 
-const btn = (action: string, label: string, enabled = true): string => `<button data-a="${action}"${enabled ? '' : ' disabled'}>${label}</button>`;
 const row = (...cells: string[]): string => `<div class="lh-row">${cells.join('')}</div>`;
-const grow = '<span class="lh-grow"></span>';
+const grow = GROW;
 
 const OCCUPATION_TEXT: Record<Occupation, string> = { worker: 'Works in town', shopkeeper: 'Shopkeeper', farmer: 'Farmer', retired: 'Retired' };
 
@@ -316,13 +318,20 @@ export class GameHud {
     else this.show('market');
   }
 
-  /** A button in the window: `name:argument`. */
+  /** A button in the window: `name`, `name:argument` or `name:argument:argument`. A number is always the last argument. */
   private act(action: string): void {
     const sim = this.sim;
     if (!sim) return;
     const [name, arg = '', arg2 = ''] = action.split(':');
-    const n = Number(arg2 || arg);
-    if (this.workshop.act(sim, name, arg) || this.standWindow.act(name) || this.supplyWindow.act(sim, name, arg, n) || this.insightsWindow.act(name, arg) || this.peopleWindow.act(name, arg) || this.developmentWindow.act(sim, name, arg)) {
+    const amount = Number(arg2 || arg);
+    const handledByWindow =
+      this.workshop.act(sim, name, arg) ||
+      this.standWindow.act(name) ||
+      this.supplyWindow.act(sim, name, arg, amount) ||
+      this.insightsWindow.act(name, arg) ||
+      this.peopleWindow.act(name, arg) ||
+      this.developmentWindow.act(sim, name, arg);
+    if (handledByWindow) {
       this.winHtml = '';
       this.renderWindow();
       return;
@@ -332,24 +341,25 @@ export class GameHud {
         this.show(null);
         return;
       case 'price':
-        sim.changePrice(n);
+        sim.changePrice(amount);
         break;
       case 'show':
-        this.show(arg as WindowId);
+        if (isWindowId(arg)) this.show(arg);
         return;
       case 'open':
       case 'close-at':
-        sim.changeHours(name === 'open' ? 'open' : 'close', n);
+        sim.changeHours(name === 'open' ? 'open' : 'close', amount);
         break;
       case 'build':
-        sim.build(arg as UpgradeId);
+        if (isUpgrade(arg)) sim.build(arg);
         break;
       case 'hire':
-        sim.hire(n);
+        sim.hire(amount);
         break;
       case 'task': {
         const w = sim.workers[Number(arg)];
-        if (w) sim.toggleTask(w, arg2 as Task);
+        const task = TASKS.find((t) => t === arg2);
+        if (w && task) sim.toggleTask(w, task);
         break;
       }
       default:
@@ -375,7 +385,7 @@ export class GameHud {
   update(sim: Lemonade, speed: number, seconds: number): void {
     this.sim = sim;
     this.speed = speed;
-    const sun = sim.minutes >= 6 * 60 && sim.minutes < 20 * 60 ? '☀' : '☾';
+    const sun = sim.minutes >= NIGHT_UNTIL && sim.minutes < SUN_DOWN ? '☀' : '☾';
     this.set('clock', `${sun} Day ${sim.day} · ${formatTime(sim.minutes)}`);
     this.set('money', formatMoney(sim.money));
     this.set('badge', sim.open ? 'Open' : 'Closed');
@@ -452,7 +462,7 @@ export class GameHud {
   }
 
   private windowHtml(sim: Lemonade, id: WindowId): string {
-    const title = (ic: string, text: string): string => `<h2>${ICON_HTML[ic] ?? ''}${text}${btn('close', '×')}</h2>`.replace('<button', '<button class="lh-close"');
+    const title = (ic: string, text: string): string => `<h2>${ICON_HTML[ic] ?? ''}${text}${btn('close', '×', true, 'lh-close')}</h2>`;
     switch (id) {
       case 'stand':
         return this.standWindow.html(sim);

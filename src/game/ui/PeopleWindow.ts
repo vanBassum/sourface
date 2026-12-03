@@ -5,7 +5,7 @@ import { ITEMS } from '../play/Storage';
 import { type Candidate, TASKS, type Task, type Worker, activityOf } from '../play/Worker';
 import { escapeHtml, formatMoney, percent } from './format';
 import { icon } from './icons';
-import { lw, sprite } from './panel';
+import { GROW, lw, sprite, windowHead } from './panel';
 import { portrait, workerPortrait } from './portraits';
 
 type PeopleTab = 'team' | 'hire';
@@ -112,7 +112,7 @@ export const PEOPLE_CSS = `
 .lh .lp-tabs button.on { color: ${C.ink}; background: #f6c94a; box-shadow: inset 0 -4px 0 #d79e24, 0 3px 0 #2e1d12; }
 .lh .lp-tabs button:disabled { opacity: 0.55; }
 .lp-tabs .lh-icon { width: 22px; }
-.lw-head .lp-close { width: 40px; height: 40px; font-size: 22px; }
+.lw-head:has(.lp-tabs) .lh-close { width: 40px; height: 40px; font-size: 22px; }
 .lp-sheet { display: grid; grid-template-columns: 270px minmax(0, 1fr); margin: 12px 14px 14px; background: ${C.sheet}; border: 3px solid #4a2f1e; border-radius: 12px; box-shadow: inset 0 0 0 3px #f6dfae; overflow: hidden; }
 @media (max-width: 1000px) { .lp-sheet { grid-template-columns: minmax(0, 1fr); } }
 .lp-left { padding: 12px; border-right: 3px solid ${C.line}; }
@@ -238,7 +238,7 @@ export class PeopleWindow {
     const tabs = TABS.map(
       ([id, name, ic]) => `<button data-a="p-tab:${id}"${id === this.tab ? ' class="on"' : ''}>${icon(ic, 2)}${name}</button>`,
     ).join('');
-    const head = `<div class="lw-head"><span class="lw-plate">${icon('person', 3)}People</span><div class="lp-tabs">${tabs}</div><span class="lh-grow"></span><button class="lh-close lp-close" data-a="close">×</button></div>`;
+    const head = windowHead(icon('person', 3), 'People', `<div class="lp-tabs">${tabs}</div>${GROW}`);
     const right = this.tab === 'hire' ? this.hire(sim) : this.member(sim, sim.workers[this.picked], this.picked);
     return head + lw('lp-sheet', this.team(sim), right);
   }
@@ -274,7 +274,7 @@ export class PeopleWindow {
       'lp-top',
       face(w.look, 120, 8),
       `<div class="lp-name"><b>${w.name}${owner ? icon('crown', 3) : ''}</b><div>${this.role(sim, w)}</div><q>${this.quote(sim, w)}</q></div>`,
-      `<div class="lp-wage" title="Paid for every hour the stand is open, at bedtime. Better helpers ask more.">${icon('coins', 5)}${wage}${icon('info', 2).replace('lh-icon', 'lh-icon lp-i')}</div>`,
+      `<div class="lp-wage" title="Paid for every hour the stand is open, at bedtime. Better helpers ask more.">${icon('coins', 5)}${wage}${icon('info', 2, {}, 'lp-i')}</div>`,
     );
   }
 
@@ -302,7 +302,7 @@ export class PeopleWindow {
     const feeling = (t: Task): string => (t === w.likes ? '<span class="lp-like">♥</span>' : t === w.dislikes ? '<span class="lp-dislike">✗</span>' : '');
     const tasks = TASK_ORDER.map(
       (t) =>
-        `<button class="lp-task${w.tasks[t] ? ' on' : ''}" data-a="task:${index}:${t}"><span class="lp-check">${w.tasks[t] ? '✓' : ''}</span>${icon(TASK_TEXT[t].icon, 2)}<span>${TASK_TEXT[t].name}</span>${feeling(t)}${icon('grip', 2).replace('lh-icon', 'lh-icon lp-grip')}</button>`,
+        `<button class="lp-task${w.tasks[t] ? ' on' : ''}" data-a="task:${index}:${t}"><span class="lp-check">${w.tasks[t] ? '✓' : ''}</span>${icon(TASK_TEXT[t].icon, 2)}<span>${TASK_TEXT[t].name}</span>${feeling(t)}${icon('grip', 2, {}, 'lp-grip')}</button>`,
     );
     const personality = w.trait ? `<div class="lp-sub">Personality</div>${traitChip(w.trait)}${preferences(w)}` : '';
     const nobody = TASKS.filter((t) => !sim.workers.some((x) => x.tasks[t]));

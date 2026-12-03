@@ -4,7 +4,7 @@ import { cupsOf } from '../play/Recipe';
 import { ITEMS, type Store, type Stored } from '../play/Storage';
 import { escapeHtml, formatMoney, formatTime, percent } from './format';
 import { ICON_HTML, ITEM_ICON, icon } from './icons';
-import { lw, sprite } from './panel';
+import { GROW, btn, lw, sceneSprite, sprite, windowHead } from './panel';
 import { bottle } from './RecipeWorkshop';
 
 const ITEM_ONE: Record<Stored, string> = { lemons: 'A lemon', sugar: 'A bag of sugar', water: 'A bucket of water', cup: 'A cup of lemonade' };
@@ -61,8 +61,6 @@ function gridHtml(sim: Lemonade, store: Store, cell = CELL, cls = ''): string {
   return `<div class="lh-grid${cls ? ` ${cls}` : ''}" style="${size}">${items.join('')}</div>`;
 }
 
-const btn = (action: string, label: string, enabled = true, cls = ''): string =>
-  `<button data-a="${action}"${cls ? ` class="${cls}"` : ''}${enabled ? '' : ' disabled'}>${label}</button>`;
 const stepper = (action: string, value: string): string => `${btn(`${action}:-1`, '−')}<span class="lh-value">${value}</span>${btn(`${action}:1`, '+')}`;
 
 /**
@@ -80,27 +78,26 @@ export class StandWindow {
   }
 
   html(sim: Lemonade): string {
-    const head = `<div class="lw-head"><span class="lw-plate">${icon('lemon', 3)}Lemonade Stand</span><span class="lh-grow"></span><span class="ls-pill${sim.open ? '' : ' closed'}">${sim.open ? 'Open' : 'Closed'}</span><button class="lh-close" data-a="close">×</button></div>`;
+    const head = windowHead(icon('lemon', 3), 'Lemonade Stand', `${GROW}<span class="ls-pill${sim.open ? '' : ' closed'}">${sim.open ? 'Open' : 'Closed'}</span>`);
     return head + `<div class="ls-cols">${this.scene(sim)}${this.inventory(sim)}${lw('ls-right', this.recipe(sim), this.production(sim), this.cards(sim), this.today(sim))}</div>`;
   }
 
   /** The stand itself, drawn with the game's own sprites. */
   private scene(sim: Lemonade): string {
-    const at = (html: string, left: number, bottom: number, z = 0): string => html.replace('style="', `style="left:${left}px;bottom:${bottom}px;z-index:${z};`);
     const parts = [
-      at(sprite('lemon_tree', 4), -14, 236),
-      at(sprite('lamp', 4), 154, 150, 1),
-      at(sprite('stand_big', 4), 6, 146, 2),
-      at(sprite(sim.built.jug ? 'pitcher_big' : 'pitcher', 4), 66, 206, 3),
-      at(sprite('cup', 4), 112, 206, 3),
-      sim.built.shed ? at(sprite('storage_crate', 3), 104, 44, 2) : at(sprite('crate', 4), 122, 46, 2),
-      at(sprite('barrel', 4), 10, 40, 2),
-      at(sprite('sugar_bag', 4), 66, 42, 3),
-      at(sprite('water_bucket', 4), 86, 40, 3),
-      at(sprite('flowers_purple', 4), 4, 4, 3),
-      at(sprite('flowers_pink', 4), 128, 6, 3),
+      sceneSprite('lemon_tree', 4, -14, 236),
+      sceneSprite('lamp', 4, 154, 150, 1),
+      sceneSprite('stand_big', 4, 6, 146, 2),
+      sceneSprite(sim.built.jug ? 'pitcher_big' : 'pitcher', 4, 66, 206, 3),
+      sceneSprite('cup', 4, 112, 206, 3),
+      sim.built.shed ? sceneSprite('storage_crate', 3, 104, 44, 2) : sceneSprite('crate', 4, 122, 46, 2),
+      sceneSprite('barrel', 4, 10, 40, 2),
+      sceneSprite('sugar_bag', 4, 66, 42, 3),
+      sceneSprite('water_bucket', 4, 86, 40, 3),
+      sceneSprite('flowers_purple', 4, 4, 4, 3),
+      sceneSprite('flowers_pink', 4, 128, 6, 3),
     ];
-    if (!sim.open) parts.push(at(sprite('sign_closed', 4), 120, 150, 4));
+    if (!sim.open) parts.push(sceneSprite('sign_closed', 4, 120, 150, 4));
     return `<div class="ls-scene">${parts.join('')}</div>`;
   }
 

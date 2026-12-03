@@ -4,7 +4,7 @@ import { ITEMS, type Item } from '../play/Storage';
 import { FLAVOURS, type Flavour, REMARKS, type Recipe, type Remark, type Taste, cupsOf, match, mostOf, sameRecipe, score, spaceOf, tasteOf, tipShare } from '../play/Recipe';
 import { escapeHtml, formatMoney, percent } from './format';
 import { ICON_HTML, ITEM_ICON, icon } from './icons';
-import { lw } from './panel';
+import { btn, lw, windowHead } from './panel';
 
 const ITEM_NAME: Record<Item, string> = { lemons: 'Lemons', sugar: 'Sugar', water: 'Water' };
 const FLAVOUR_NAME: Record<Flavour, string> = { sour: 'Sour', sweet: 'Sweet', light: 'Light' };
@@ -100,8 +100,6 @@ export const bottle = (r: Recipe, scale = 2): string => {
   return icon('bottle', scale, { L: hex(rgb), D: hex(rgb.map((v) => v * 0.78)) });
 };
 
-const btn = (action: string, label: string, enabled = true, cls = ''): string =>
-  `<button data-a="${action}"${cls ? ` class="${cls}"` : ''}${enabled ? '' : ' disabled'}>${label}</button>`;
 
 /** A bar of `total` blocks, the first `filled` in colour `color`. */
 const segments = (filled: number, total: number, color: string): string =>
@@ -191,7 +189,7 @@ export class RecipeWorkshop {
 
   html(sim: Lemonade): string {
     const r = this.current(sim);
-    const head = `<div class="lw-head"><span class="lw-plate">${icon('bottle', 3, { L: '#f4cf3a', D: '#d49a1c' })}Lemonade Workshop</span><span class="lh-grow"></span><button class="lh-close" data-a="close">×</button></div>`;
+    const head = windowHead(icon('bottle', 3, { L: '#f4cf3a', D: '#d49a1c' }), 'Lemonade Workshop');
     const cost = sim.cupCost(r);
     const perCup = Math.round(cost.lemons + cost.sugar + cost.water);
     const foot = lw(

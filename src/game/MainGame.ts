@@ -15,7 +15,7 @@ import { Town } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { deleteSave, lastPlayedSeed, readSave, writeSave } from './saves';
 import { randomSeed, readCameraFromUrl, readIntParam, readSeedFromUrl, writeSeedToUrl } from './seed';
-import { CHEAT_SPEEDS, GameHud, type WindowId } from './ui/GameHud';
+import { CHEAT_SPEEDS, GameHud, isWindowId } from './ui/GameHud';
 import { Hud } from './ui/Hud';
 import type { World } from './world/World';
 import { generateWorld } from './world/gen/generateWorld';
@@ -166,15 +166,15 @@ export class MainGame implements Game {
   private workerLabels(sim: Lemonade): { text: string; progress: number | null; x: number; y: number }[] {
     const { town } = sim;
     const labels: { text: string; progress: number | null; x: number; y: number }[] = [];
-    sim.workers.forEach((w, i) => {
-      const at = workerSpot(w, i);
+    for (const w of sim.workers) {
+      const at = workerSpot(w, w === sim.kid);
       const foot = this.camera.worldToScreen(town.worldX(at.x), town.worldY(at.y));
       const x = foot.x / dpr();
       let y = (foot.y - (w.inside ? 30 : 24) * ART * this.camera.zoom) / dpr();
       while (labels.some((l) => Math.abs(l.x - x) < 120 && Math.abs(l.y - y) < 24)) y -= 26;
       const act = activityOf(w, w === sim.kid);
       labels.push({ text: act.text, progress: act.progress, x, y });
-    });
+    }
     return labels;
   }
 
@@ -246,41 +246,53 @@ export class MainGame implements Game {
     const params = new URLSearchParams(location.search);
     const seed = this.world.seed;
     if (params.has('new')) deleteSave(seed);
+    this.sim = this.gameInFirstVillage(seed);
+    if (this.sim) {
+      this.view = new GameView(this.assets, this.sim);
+      this.applyDevelopmentAids(this.sim, params);
+    }
+    this.speed = 1;
+    this.setPlaying(true);
+    const menu = params.get('menu');
+    if (this.sim && menu && isWindowId(menu)) this.gameHud.show(menu);
+    if (!this.sim) this.gotoVillage(0);
+  }
+
+  /** A game in the first village with room for it, continued from this world's saved game if there is one. */
+  private gameInFirstVillage(seed: string): Lemonade | null {
     for (const site of this.world.villages) {
       const layout = this.local.villageAt(Math.floor(site.x * LOCAL_SCALE), Math.floor(site.y * LOCAL_SCALE));
       // The game needs a home for the player, a well (the only water) and a market (the only shop) on the square.
       if (!layout?.home || !layout.well || !layout.market) continue;
       const home = layout.home;
       const newGame = (): Lemonade => new Lemonade(new Town(this.local, layout, home), seed);
-      this.sim = newGame();
+      const sim = newGame();
       const saved = readSave(seed);
-      if (saved) {
-        try {
-          this.sim.load(saved);
-        } catch (e) {
-          console.warn('[save] could not continue the saved game, starting a new one', e);
-          this.sim = newGame();
-        }
+      if (!saved) return sim;
+      try {
+        sim.load(saved);
+        return sim;
+      } catch (e) {
+        console.warn('[save] could not continue the saved game, starting a new one', e);
+        return newGame();
       }
-      this.view = new GameView(this.assets, this.sim);
-      break;
     }
-    // Development aids: ?build=jug,shed,... builds for free (moving on to the upgrade's chapter if it comes later);
-    // ?skip=<game minutes> starts the game that much later.
+    return null;
+  }
+
+  /**
+   * Development aids in the URL: ?build=jug,shed,... builds for free (moving on to the upgrade's chapter if it comes
+   * later); ?skip=<game minutes> starts the game that much later. (?menu=<window> opens a window, see `startGame`.)
+   */
+  private applyDevelopmentAids(sim: Lemonade, params: URLSearchParams): void {
     for (const id of params.get('build')?.split(',') ?? []) {
-      if (!this.sim || !isUpgrade(id) || this.sim.built[id]) continue;
-      const goals = this.sim.objectives;
+      if (!isUpgrade(id) || sim.built[id]) continue;
+      const goals = sim.objectives;
       goals.chapter = Math.max(goals.chapter, chapterOf(id));
-      this.sim.money += UPGRADES[id].cost;
-      this.sim.build(id);
+      sim.money += UPGRADES[id].cost;
+      sim.build(id);
     }
-    for (let left = (readIntParam('skip', 0, 100000) ?? 0) * 30; this.sim && left > 0; left--) this.sim.update(1 / 60, 1);
-    this.speed = 1;
-    this.setPlaying(true);
-    // Development aid: ?menu=<window> opens a window of the management interface.
-    const menu = new URLSearchParams(location.search).get('menu');
-    if (menu && this.sim) this.gameHud.show(menu as WindowId);
-    if (!this.sim) this.gotoVillage(0);
+    for (let left = (readIntParam('skip', 0, 100000) ?? 0) * 30; left > 0; left--) sim.update(1 / 60, 1);
   }
 
   frame(dt: number, { input }: EngineContext): void {

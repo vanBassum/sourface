@@ -3,7 +3,7 @@ import type { Lemonade } from '../play/Lemonade';
 import { CHAPTERS, type Chapter, type Feature, UNLOCKABLES, UPGRADES, type UnlockId, isUpgrade } from '../play/progression';
 import { formatMoney } from './format';
 import { ICON_HTML, icon } from './icons';
-import { lw } from './panel';
+import { btn, lw, windowHead } from './panel';
 
 export const DEVELOPMENT_CSS = `
 .ld-rows { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 12px; }
@@ -36,8 +36,6 @@ const MENU: Record<Feature, { action: string; label: string }> = {
   people: { action: 'show:people', label: 'Open People' },
 };
 
-const btn = (action: string, label: string, enabled = true): string => `<button data-a="${action}"${enabled ? '' : ' disabled'}>${label}</button>`;
-
 /**
  * Everything the player can develop, one row per chapter of progression.yaml. Reaching a chapter opens its whole row;
  * upgrades are bought here and nowhere else.
@@ -47,13 +45,13 @@ export class DevelopmentWindow {
   act(sim: Lemonade, name: string, arg: string): boolean {
     if (!CHEATS) return false;
     if (name === 'cheat-chapter') sim.jumpToChapter(Number(arg));
-    else if (name === 'cheat-build') sim.buildFree(arg as UpgradeId);
+    else if (name === 'cheat-build' && isUpgrade(arg)) sim.buildFree(arg);
     else return false;
     return true;
   }
 
   html(sim: Lemonade): string {
-    const head = `<div class="lw-head"><span class="lw-plate">${icon('hammer', 3)}Development</span><span class="lh-grow"></span><button class="lh-close" data-a="close">×</button></div>`;
+    const head = windowHead(icon('hammer', 3), 'Development');
     const rows = CHAPTERS.map((chapter, i) => this.row(sim, chapter, i)).join('');
     return head + `<div class="ld-rows">${CHEATS ? this.cheats(sim) : ''}${rows}</div>`;
   }

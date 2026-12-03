@@ -41,8 +41,8 @@ const ICONS: Record<string, readonly string[]> = {
   hammer: ['.kkkkkk...', 'kIIIIIIk..', 'kiiiiiik..', '.kkkknk...', '....knk...', '....knk...', '....knk...', '....knk...', '....knk...', '....kkk...'],
 };
 
-/** An icon as inline SVG; `colors` overrides palette letters (e.g. the colour of a drink). */
-export function icon(name: string, scale = 2, colors: Record<string, string> = {}): string {
+/** An icon as inline SVG; `colors` overrides palette letters (e.g. the colour of a drink), `cls` is an extra CSS class. */
+export function icon(name: string, scale = 2, colors: Record<string, string> = {}, cls = ''): string {
   const rows = ICONS[name];
   const w = Math.max(...rows.map((r) => r.length));
   let rects = '';
@@ -52,7 +52,7 @@ export function icon(name: string, scale = 2, colors: Record<string, string> = {
       if (c) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}"/>`;
     }
   });
-  return `<svg class="lh-icon" width="${w * scale}" height="${rows.length * scale}" viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges">${rects}</svg>`;
+  return `<svg class="lh-icon${cls ? ` ${cls}` : ''}" width="${w * scale}" height="${rows.length * scale}" viewBox="0 0 ${w} ${rows.length}" shape-rendering="crispEdges">${rects}</svg>`;
 }
 export const ICON_HTML: Record<string, string> = Object.fromEntries(Object.keys(ICONS).map((k) => [k, icon(k)]));
 export const ITEM_ICON: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar', water: 'water', cup: 'cup' };

@@ -2,7 +2,7 @@ import { type Ledger, profit, spent } from '../play/Ledger';
 import type { Lemonade } from '../play/Lemonade';
 import { formatMoney, percent } from './format';
 import { icon } from './icons';
-import { lw } from './panel';
+import { lw, windowHead } from './panel';
 
 /** The tabs of the window; more insight (customers, recipes) comes later as tabs of its own. */
 type InsightTab = 'finances';
@@ -79,7 +79,7 @@ export class InsightsWindow {
   }
 
   html(sim: Lemonade): string {
-    const head = `<div class="lw-head"><span class="lw-plate">${icon('coins', 3)}Insights</span><span class="lh-grow"></span><button class="lh-close" data-a="close">×</button></div>`;
+    const head = windowHead(icon('coins', 3), 'Insights');
     const tabs = TABS.map(([id, name, ic]) => `<button data-a="i-tab:${id}"${id === this.tab ? ' class="on"' : ''}>${icon(ic, 2)}${name}</button>`).join('');
     return head + `<div class="li-tabs">${tabs}</div>` + lw('li-body', ...this.finances(sim));
   }

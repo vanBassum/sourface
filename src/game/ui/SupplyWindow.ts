@@ -1,7 +1,7 @@
 import { BOUGHT, type Bought, type Lemonade } from '../play/Lemonade';
 import { formatMoney } from './format';
 import { ITEM_ICON, icon } from './icons';
-import { lw, sprite } from './panel';
+import { btn, lw, sceneSprite, sprite, windowHead } from './panel';
 
 const NAME: Record<Bought, string> = { lemons: 'Lemons', sugar: 'Sugar' };
 
@@ -35,8 +35,6 @@ export const SUPPLY_CSS = `
   background: #5aa83a; border: 2px solid #2e5a1e; flex: none; }
 `;
 
-const btn = (action: string, label: string, enabled: boolean): string => `<button data-a="${action}"${enabled ? '' : ' disabled'}>${label}</button>`;
-
 /** The ingredients the player buys so far, one after the other as they come (see `Lemonade.buys`). */
 const boughtNow = (sim: Lemonade): Bought[] => BOUGHT.filter((item) => sim.buys(item));
 
@@ -53,7 +51,7 @@ export class SupplyWindow {
   }
 
   html(sim: Lemonade): string {
-    const head = `<div class="lw-head"><span class="lw-plate">${icon('crate', 3)}Supplies</span><span class="lh-grow"></span><button class="lh-close" data-a="close">×</button></div>`;
+    const head = windowHead(icon('crate', 3), 'Supplies');
     const auto = lw(
       'lw-panel ss-auto',
       sprite('cart', 2),
@@ -65,17 +63,16 @@ export class SupplyWindow {
 
   /** A corner of the storeroom, drawn with the game's own sprites. */
   private scene(): string {
-    const at = (html: string, left: number, bottom: number, z = 0): string => html.replace('style="', `style="left:${left}px;bottom:${bottom}px;z-index:${z};`);
     return lw(
       'ss-scene',
-      at(sprite('bush_0', 4), -18, 150),
-      at(sprite('crate_stack', 4), 30, 30, 1),
-      at(sprite('barrel', 4), 4, 10, 2),
-      at(sprite('lemon', 4), 64, 68, 3),
-      at(sprite('lemon', 4), 78, 64, 3),
-      at(sprite('lemon', 4), 72, 76, 3),
-      at(sprite('sugar_bag', 5), 128, 10, 3),
-      at(sprite('water_bucket', 5), 96, 8, 3),
+      sceneSprite('bush_0', 4, -18, 150),
+      sceneSprite('crate_stack', 4, 30, 30, 1),
+      sceneSprite('barrel', 4, 4, 10, 2),
+      sceneSprite('lemon', 4, 64, 68, 3),
+      sceneSprite('lemon', 4, 78, 64, 3),
+      sceneSprite('lemon', 4, 72, 76, 3),
+      sceneSprite('sugar_bag', 5, 128, 10, 3),
+      sceneSprite('water_bucket', 5, 96, 8, 3),
     );
   }
 

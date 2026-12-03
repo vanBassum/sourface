@@ -23,7 +23,22 @@ export const PANEL_CSS = `
 /** A div with classes around some cells. */
 export const lw = (cls: string, ...cells: string[]): string => `<div class="${cls}">${cells.join('')}</div>`;
 
+/** A button of a window: clicking it does `action` (`name:argument`, see `GameHud.act`). */
+export const btn = (action: string, label: string, enabled = true, cls = ''): string =>
+  `<button data-a="${action}"${cls ? ` class="${cls}"` : ''}${enabled ? '' : ' disabled'}>${label}</button>`;
+
+/** Takes up the free room in a row, pushing what follows to the right. */
+export const GROW = '<span class="lh-grow"></span>';
+
+/** The head of a big window: its name plate, then `middle`, then the button that closes it. */
+export const windowHead = (plateIcon: string, name: string, middle = GROW): string =>
+  `<div class="lw-head"><span class="lw-plate">${plateIcon}${name}</span>${middle}${btn('close', '×', true, 'lh-close')}</div>`;
+
 const ATLAS: { width: number; height: number; sprites: Record<string, { x: number; y: number; w: number; h: number }> } = spritesMeta;
+
+/** A sprite in a painted scene: its corner `left` and `bottom` pixels from the scene's, in layer `z`. */
+export const sceneSprite = (name: string, scale: number, left: number, bottom: number, z = 0): string =>
+  sprite(name, scale, `left:${left}px;bottom:${bottom}px;z-index:${z};`);
 
 /** A sprite of the game's art, `scale` times its size, as a pixelated block (empty if it is missing). */
 export function sprite(name: string, scale: number, style = ''): string {

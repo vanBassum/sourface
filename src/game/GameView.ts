@@ -1,7 +1,7 @@
 import type { Lemonade } from './play/Lemonade';
 import type { Villager } from './play/VillageLife';
 import { type Place, type Worker, carriedAs } from './play/Worker';
-import { ITEM_SIZE } from './play/balance';
+import { ITEM_SIZE, NIGHT_UNTIL, SUN_DOWN } from './play/balance';
 import type { Store, Stored } from './play/Storage';
 import type { GameAssets } from './render/assets';
 import type { Actor } from './render/SpriteRenderer';
@@ -24,9 +24,9 @@ const MUM = { climbFrom: 2, paintFrom: 6, paintUntil: 14, walkIn: 17.5, done: 19
 /** How one stored ingredient looks. */
 const LOOK: Record<Stored, string> = { lemons: 'lemon', sugar: 'sugar_bag', water: 'water_bucket', cup: 'cup' };
 
-/** Where a worker is drawn, in cells: employees stand a little aside, so two at the same spot do not overlap. */
-export function workerSpot(w: Worker, index: number): { x: number; y: number } {
-  return index === 0 ? { x: w.x, y: w.y } : { x: w.x + 0.45, y: w.y - 0.2 };
+/** Where a worker is drawn, in cells: employees stand a little aside of the `owner`, so two at the same spot do not overlap. */
+export function workerSpot(w: Worker, owner: boolean): { x: number; y: number } {
+  return owner ? { x: w.x, y: w.y } : { x: w.x + 0.45, y: w.y - 0.2 };
 }
 
 type RGB = readonly [number, number, number];
@@ -94,15 +94,15 @@ export class GameView {
     };
 
     // --- the workers, and what they carry ---
-    sim.workers.forEach((w, i) => {
-      if (w.inside) return;
-      const { x, y } = workerSpot(w, i);
+    for (const w of sim.workers) {
+      if (w.inside) continue;
+      const { x, y } = workerSpot(w, w === sim.kid);
       walker(w.look, x, y, w.stride, w.walking);
       const carried = carriedAs(w);
       if (carried) put(`carry_${carried}`, wx(x), wy(y), 6, { shift: 4, bias: 0.5 });
       // Workers are kids, shorter than the grown-ups: their bubble sits lower.
       if (w.exhausted || w.energy < 0.25) put('bubble_tired', wx(x), wy(y), 15, { overlay: true });
-    });
+    }
 
     // --- villagers ---
     for (const v of sim.villagers) {
@@ -149,7 +149,7 @@ export class GameView {
     if (server && server.workTotal > 0 && server.work > 0) {
       const slot = home.queue[0];
       const t = Math.min(1, server.work / server.workTotal);
-      const from = workerSpot(server, sim.workers.indexOf(server)).x;
+      const from = workerSpot(server, server === sim.kid).x;
       put('cup', wx(from + (slot.x + 0.5 - from) * t), sy - (1 - t) * counter.d * ART, counter.h + 2);
     }
     if (!sim.open) put('sign_closed', sx + (counter.w / 2 + 6) * ART, sy + 2 * ART);
@@ -167,7 +167,7 @@ export class GameView {
     for (const s of sim.spills) put('spilled_cup', wx(s.x), wy(s.y), 0, { bias: -4 });
 
     // --- lamplight at night ---
-    const dark = sim.minutes >= 20 * 60 || sim.minutes < 6 * 60 + 30;
+    const dark = sim.minutes >= SUN_DOWN || sim.minutes < NIGHT_UNTIL;
     if (dark) for (const l of this.lamps) put('glow', wx(l.x), wy(l.y + 0.3), 0, { overlay: true });
     return actors;
   }
@@ -281,8 +281,8 @@ export class GameView {
       return Math.abs(p.x) < w && p.y > -down && p.y < up;
     };
     const person = (x: number, y: number): boolean => box(x, y, 7, 26, 4);
-    for (const [i, w] of sim.workers.entries()) {
-      const at = workerSpot(w, i);
+    for (const w of sim.workers) {
+      const at = workerSpot(w, w === sim.kid);
       if (!w.inside && person(at.x, at.y)) return { kind: 'worker', worker: w };
     }
     let best: Villager | null = null;
