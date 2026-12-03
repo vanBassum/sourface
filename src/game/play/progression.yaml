@@ -35,8 +35,8 @@ chapters:
     # Lemons from the tree, water from the well, sugar from mum, one fixed recipe: just make it and sell it.
     # No objective asks for profit (money is for investing), and none for a total that comes by just waiting:
     # each chapter asks for a better day than before, so the player runs into what limits them.
-    # Nothing to develop yet: the one tree is what holds the stand back (about 10 cups a day; the first day, with the
-    # tree full of lemons, 11-18). Measured over 8 villages: reports/chapters.txt.
+    # A one-day tutorial with nothing to develop (the Develop menu stays hidden): the one tree holds the stand back,
+    # about 10 cups a day; the first day, with the tree full of lemons, 11-18. Measured over 8 villages: reports/chapters.txt.
     objectives:
       - text: Collect your first ingredients
         metric: collected
@@ -76,19 +76,20 @@ chapters:
       - text: Buy your first ingredients
         metric: bought
         goal: 1
-      - text: Sell 150 cups
+      - text: Sell 120 cups
         metric: chapterSold
-        goal: 150
+        goal: 120
     items: [supplies, finances, lemonBuying, shelf, jug, shed]
 
   - title: Growing Business
-    # Sam alone sells about 43 a day; one helper 65, two with the bigger stand (two can serve at once) about 78, in a
-    # village with a far well 45-55. The lunch rush and the walk to the well are what is left to hold them back.
+    # Sam alone sells about 45 a day; one helper about 74, two with the bigger stand (two can serve at once) about 84.
+    # Where few pass the stand, the sign on the square brings the village to it (one village: 39 to 62); where the well
+    # is far, the yard well saves walks. What is left: the lunch rush, and a village that simply has no more thirst.
     objectives:
       - text: Sell 60 cups in a single day
         metric: daySold
         goal: 60
-    items: [people, stand]
+    items: [people, stand, sign, yardWell]
 
   # To do: what this chapter is about, and its objectives.
   - title: To Do
@@ -149,3 +150,13 @@ items:
     name: People
     icon: person
     text: "Help at last: hire someone who fetches, brews or sells next to Sam, for an hourly wage. In the People menu."
+  yardWell:
+    name: Well in the yard
+    icon: water
+    cost: 2500
+    text: A well of your own in the back yard, a few steps from the stand. It holds 8 buckets and fills up again slowly, so fewer long walks to the village well.
+  sign:
+    name: Sign on the square
+    icon: stand
+    cost: 1500
+    text: 'A sign on the village square shows the way to your stand: everybody knows where to get a cup, not only who has had one. Worth most when few pass the stand.'

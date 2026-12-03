@@ -164,6 +164,9 @@ export class GameView {
       put('storage_crate', cx, cy);
       this.storeActors(sim.shed, cx, cy - ART, CRATE.h, CRATE.w, CRATE.d, actors);
     }
+    const square = sim.well.cell;
+    if (sim.built.sign) put('noticeboard', wx(square.x + 1.5), wy(square.y + 1.8));
+    if (sim.built.yardWell) put(sim.yardWell.water > 0 ? 'well_yard' : 'well_yard_dry', wx(home.well.x + 0.5), wy(home.well.y + 0.8));
 
     // --- the girl next door, and what she leaves behind ---
     this.neighbourActors(sim, time, put);

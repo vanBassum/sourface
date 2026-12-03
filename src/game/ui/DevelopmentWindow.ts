@@ -52,7 +52,8 @@ export class DevelopmentWindow {
 
   html(sim: Lemonade): string {
     const head = windowHead(icon('hammer', 3), 'Development');
-    const rows = CHAPTERS.map((chapter, i) => this.row(sim, chapter, i)).join('');
+    // A chapter with nothing to develop (the first one, a tutorial) gets no row.
+    const rows = CHAPTERS.map((chapter, i) => (chapter.items.length > 0 ? this.row(sim, chapter, i) : '')).join('');
     return head + `<div class="ld-rows">${CHEATS ? this.cheats(sim) : ''}${rows}</div>`;
   }
 
@@ -66,8 +67,7 @@ export class DevelopmentWindow {
     const state = reached ? '' : `${ICON_HTML.lock}<span class="lh-dim">Finish chapter ${index}: ${CHAPTERS[index - 1].title}</span>`;
     const head = lw('ld-head', `<small>Chapter ${index + 1}</small>`, `<span class="lh-grow">${chapter.title}</span>`, state);
     const tiles = chapter.items.map((id) => this.tile(sim, id, reached)).join('');
-    const body = tiles ? lw('ld-tiles', tiles) : '<span class="lh-dim">Nothing to develop yet: sell, and see what holds you back.</span>';
-    return lw(`lw-panel ld-row${reached ? '' : ' locked'}`, head, body);
+    return lw(`lw-panel ld-row${reached ? '' : ' locked'}`, head, lw('ld-tiles', tiles));
   }
 
   private tile(sim: Lemonade, id: UnlockId, reached: boolean): string {

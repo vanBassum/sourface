@@ -1,5 +1,5 @@
 import { NIGHT_UNTIL, type Occupation, SUN_DOWN } from '../play/balance';
-import { isUpgrade } from '../play/progression';
+import { CHAPTERS, isUpgrade } from '../play/progression';
 import { type Ledger, spent } from '../play/Ledger';
 import type { Lemonade } from '../play/Lemonade';
 import type { Villager } from '../play/VillageLife';
@@ -35,7 +35,10 @@ const MENUS: readonly [WindowId, string, string][] = [
   ['build', 'Develop', 'hammer'],
 ];
 
-/** Menus come one by one, with the chapters of progression.yaml (Finances is bought); the others are always there. */
+/**
+ * Menus come one by one, with the chapters of progression.yaml (Finances is bought; Develop once a reached chapter has
+ * something to develop, or always in a development build, for its cheats); the others are always there.
+ */
 function hasWindow(sim: Lemonade, id: WindowId): boolean {
   switch (id) {
     case 'recipe':
@@ -46,6 +49,8 @@ function hasWindow(sim: Lemonade, id: WindowId): boolean {
       return sim.objectives.isAvailable('people');
     case 'finances':
       return sim.built.finances;
+    case 'build':
+      return import.meta.env.DEV || CHAPTERS.some((chapter, i) => i <= sim.objectives.chapter && chapter.items.length > 0);
     default:
       return true;
   }

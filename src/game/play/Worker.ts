@@ -5,7 +5,7 @@ import { ITEMS, type Item, type Stock, emptyStock, stockTotal } from './Storage'
 import type { Walker } from './walking';
 
 /** Places the workers walk to. `home` is the front door. */
-export type Place = 'home' | 'stand' | 'shed' | 'tree0' | 'tree1' | 'well' | 'market';
+export type Place = 'home' | 'stand' | 'shed' | 'tree0' | 'tree1' | 'well' | 'yardWell' | 'market';
 /** The places that are lemon trees, in the order of `Lemonade.trees`. */
 export const TREE_PLACES: readonly Place[] = ['tree0', 'tree1'];
 /** Where things are bought: so far only the market stall. */
@@ -137,6 +137,7 @@ const PLACE_NAME: Record<Place, string> = {
   tree0: 'the lemon tree',
   tree1: 'the young lemon tree',
   well: 'the village well',
+  yardWell: 'the yard well',
   market: 'the market',
 };
 

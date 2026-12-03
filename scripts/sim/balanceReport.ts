@@ -9,8 +9,8 @@ import { DOINGS, type JugState, type Result, type SetUp } from './play';
 import { type About, cell, cups, dollars, share, signed } from './table';
 
 /** The upgrades that change what the business can do (finances and market research only show things). */
-const UPGRADE_LIST: readonly UpgradeId[] = ['jug', 'shelf', 'shed', 'tree', 'stand', 'lemonBuying'];
-const SHORT: Record<string, string> = { jug: 'jug', shelf: 'shelf', shed: 'crate', tree: 'tree', stand: 'stand', lemonBuying: 'lemons' };
+const UPGRADE_LIST: readonly UpgradeId[] = ['jug', 'shelf', 'shed', 'tree', 'stand', 'yardWell', 'sign', 'lemonBuying'];
+const SHORT: Record<string, string> = { jug: 'jug', shelf: 'shelf', shed: 'crate', tree: 'tree', stand: 'stand', yardWell: 'well', sign: 'sign', lemonBuying: 'lemons' };
 const CHAPTER = chapterOf('people');
 const HELPERS = [0, 1, 2, 3];
 

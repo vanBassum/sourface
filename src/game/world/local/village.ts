@@ -63,6 +63,8 @@ export interface HomePlot {
   tree2: Cell;
   /** The lemonade stand in the front yard, facing the road (drawn by the game, not by the layout). */
   stand: Cell;
+  /** Where a well of their own can be dug, in the back yard. */
+  well: Cell;
   /** Where a storage crate can go, next to the stand. */
   shed: Cell;
   /** Where customers line up on the road: first in line first. */
@@ -486,6 +488,7 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       door: { x: doorX, y: bottom + 1 },
       tree,
       tree2: { x: left + 1, y: top - 4 },
+      well: { x: left - 1, y: top - 4 },
       stand,
       shed: { x: standX + 2, y: s.y - 2 },
       queue: Array.from({ length: QUEUE_LENGTH }, (_, k) => ({ x: stand.x + k, y: s.y })),

@@ -3,7 +3,7 @@ import type { Cell } from '../world/local/village';
 import {
   BEDTIME, CARRY, CLOSE_AT, CUP_SCORE, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, LIKING, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
   NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, PREFERENCE, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP,
-  THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH,
+  MUM_HELPS_UP_TO, THIRST, TIP_STEP, TREE_CAPACITY, UPGRADE_IDS, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK, WORTH, YARD_WELL,
 } from './balance';
 import { type Ledger, newLedger } from './Ledger';
 import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
@@ -58,7 +58,7 @@ export interface Spill {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -96,6 +96,7 @@ export interface GameSave {
   output: StoreSave;
   trees: LemonTree[];
   well: { water: number; timer: number };
+  yardWell: { water: number; timer: number };
   market: Record<Bought, number> | null;
   goal: Record<Stored, number>;
   today: Ledger;
@@ -159,7 +160,7 @@ export class Lemonade {
   readonly heard = new TasteNotes();
   openAt = OPEN_AT;
   closeAt = CLOSE_AT;
-  readonly built: Record<UpgradeId, boolean> = { stand: false, shelf: false, jug: false, shed: false, tree: false, lemonBuying: false, finances: false, marketResearch: false };
+  readonly built: Record<UpgradeId, boolean> = { stand: false, shelf: false, jug: false, shed: false, tree: false, yardWell: false, sign: false, lemonBuying: false, finances: false, marketResearch: false };
 
   readonly stand = new Store(STANDS.small.grid.w, STANDS.small.grid.h);
   readonly shed = new Store(SHED_GRID.w, SHED_GRID.h);
@@ -168,6 +169,8 @@ export class Lemonade {
   readonly trees: LemonTree[] = [];
   /** The village well on the square: the only water. */
   readonly well: Well;
+  /** The family's own well in the back yard: water only once it is dug (`built.yardWell`). */
+  readonly yardWell: Well;
   /** What the market stall has left today; null if the village has no market. */
   readonly market: Record<Bought, number> | null;
   /** How much of everything to keep: the kid gathers and buys up to it, and brews until this many cups are ready. */
@@ -216,11 +219,13 @@ export class Lemonade {
       tree0: near(home.tree),
       tree1: near(home.tree2),
       well: near(wellCell),
+      yardWell: near(home.well),
       market: layout.market ? near(layout.market) : -1,
     };
     this.trees.push(this.newTree(home.tree, this.spots.tree0, 0));
     this.trees[0].ripe = TREE_CAPACITY;
     this.well = { cell: wellCell, spot: this.spots.well, water: WELL.capacity, capacity: WELL.capacity, refillMinutes: WELL.refillMinutes, timer: 0 };
+    this.yardWell = { cell: home.well, spot: this.spots.yardWell, water: YARD_WELL.capacity, capacity: YARD_WELL.capacity, refillMinutes: YARD_WELL.refillMinutes, timer: 0 };
     this.market = layout.market ? { ...MARKET.stock } : null;
     for (const place of Object.keys(this.spots) as Place[]) {
       const spot = this.spots[place];
@@ -502,6 +507,7 @@ export class Lemonade {
   private construct(id: UpgradeId): void {
     const { name } = UPGRADES[id];
     this.built[id] = true;
+    this.life.signOnSquare = this.built.sign;
     this.blockBuilt(id);
     if (id === 'stand') this.stand.resize(STANDS.big.grid.w, STANDS.big.grid.h);
     if (id === 'shelf') this.output.resize(SHELF.big.w, SHELF.big.h);
@@ -515,6 +521,7 @@ export class Lemonade {
   private blockBuilt(id: UpgradeId): void {
     if (id === 'shed') this.town.block(this.town.home.shed);
     if (id === 'tree') this.town.block(this.town.home.tree2);
+    if (id === 'yardWell') this.town.block(this.town.home.well);
   }
 
   // --- saved games ---
@@ -542,6 +549,7 @@ export class Lemonade {
       output: store(this.output),
       trees: this.trees,
       well: { water: this.well.water, timer: this.well.timer },
+      yardWell: { water: this.yardWell.water, timer: this.yardWell.timer },
       market: this.market,
       goal: this.goal,
       today: this.today,
@@ -572,12 +580,14 @@ export class Lemonade {
     this.openAt = data.openAt;
     this.closeAt = data.closeAt;
     Object.assign(this.built, data.built);
+    this.life.signOnSquare = this.built.sign;
     for (const id of UPGRADE_IDS) if (this.built[id]) this.blockBuilt(id);
     this.stand.load(data.stand.w, data.stand.h, data.stand.items);
     this.shed.load(data.shed.w, data.shed.h, data.shed.items);
     this.output.load(data.output.w, data.output.h, data.output.items);
     this.trees.splice(0, this.trees.length, ...data.trees);
     Object.assign(this.well, data.well);
+    Object.assign(this.yardWell, data.yardWell);
     if (this.market && data.market) Object.assign(this.market, data.market);
     Object.assign(this.goal, data.goal);
     this.today = data.today;
@@ -636,7 +646,7 @@ export class Lemonade {
     this.objectives.update(this);
   }
 
-  /** Lemons ripen in daylight, the well fills up. */
+  /** Lemons ripen in daylight, the wells fill up. */
   private grow(dt: number): void {
     const daylight = this.minutes >= SUN_UP && this.minutes < SUN_DOWN;
     for (const t of this.trees) {
@@ -652,8 +662,8 @@ export class Lemonade {
         t.ripe++;
       }
     }
-    const w = this.well;
-    if (w.water < w.capacity) {
+    for (const w of [this.well, this.yardWell]) {
+      if (w.water >= w.capacity) continue;
       w.timer += dt;
       if (w.timer >= w.refillMinutes) {
         w.timer -= w.refillMinutes;
@@ -682,10 +692,14 @@ export class Lemonade {
     this.neighbour.planNight(this.rng, this.objectives.isAvailable('recipe'));
   }
 
-  /** Midnight: mum and the market restock, pocket money, stragglers are sent home. */
+  /**
+   * Midnight: the market restocks, villagers get pocket money, stragglers are sent home. A kid who spent everything
+   * gets a little from mum, or with no money for sugar the stand could never sell again.
+   */
   private newDay(): void {
     this.day++;
     if (this.market) Object.assign(this.market, MARKET.stock);
+    this.money = Math.max(this.money, MUM_HELPS_UP_TO);
     for (const w of this.workers) w.log = { walk: 0, work: 0, wait: 0 };
     this.candidates = this.rollCandidates();
     this.queue.length = 0;
@@ -773,6 +787,8 @@ export class Lemonade {
       }
       case 'well':
         return item === 'water' ? this.well.water : 0;
+      case 'yardWell':
+        return item === 'water' && this.built.yardWell ? this.yardWell.water : 0;
       case 'home':
         return item === 'sugar' && this.mumGivesSugar ? Infinity : 0;
       case 'stand':
@@ -784,7 +800,7 @@ export class Lemonade {
 
   /** The nearest place with some `item` for free (the crate counts when `crate` is set). */
   private bestSource(item: Item, crate: boolean): Place | null {
-    const places: Place[] = ['shed', 'tree0', 'tree1', 'home', 'well'];
+    const places: Place[] = ['shed', 'tree0', 'tree1', 'home', 'yardWell', 'well'];
     let best: Place | null = null;
     let bestD = Infinity;
     for (const p of places) {
@@ -1067,7 +1083,7 @@ export class Lemonade {
     w.log.work += dt;
     this.practise(w, 'stamina', dt * SKILL.staminaShare);
     if (step.kind === 'serve') this.practise(w, 'charisma', dt);
-    const skilled = step.kind === 'brew' ? skillFactor(w.stats.craft) : 1;
+    const skilled = step.kind === 'brew' ? skillFactor(w.stats.craft) : step.kind === 'serve' ? skillFactor(w.stats.charisma) : 1;
     if (step.kind === 'brew') this.practise(w, 'craft', dt);
     w.work += dt * pace * skilled * this.keenness(w, step.kind);
     if (w.work < w.workTotal) return;
@@ -1146,6 +1162,7 @@ export class Lemonade {
     if (n <= 0) return false;
     if (tree) tree.ripe -= n;
     else if (place === 'well') this.well.water -= n;
+    else if (place === 'yardWell') this.yardWell.water -= n;
     else if (place === 'shed') for (let q = 0; q < n; q++) this.shed.remove(item);
     else if (place === 'stand') for (let q = 0; q < n; q++) this.stand.remove(item);
     w.carry[item] += n;

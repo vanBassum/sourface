@@ -11,13 +11,20 @@ import type { Worker } from '@game/play/Worker';
 const STEP = 0.5;
 const MINUTES_PER_STEP = STEP * MINUTES_PER_SECOND;
 
-/** What a game is played with. The game stays in `chapter` (0-based): what a later chapter brings does not work. */
+/**
+ * What a game is played with. The game stays in `chapter` (0-based): what a later chapter brings does not work.
+ * Helpers come from the kids looking for work on the first day: `hire` says which (0 the beginner .. 2 the most
+ * experienced, see `SKILL.hireTiers`); without it, the most experienced one left, each time. `price` in cents, 50 if not
+ * given.
+ */
 export interface SetUp {
   chapter: number;
   build: readonly UpgradeId[];
   helpers: number;
+  hire?: number;
+  price?: number;
 }
-export const keyOf = (setUp: SetUp): string => `${setUp.chapter}|${[...setUp.build].sort().join('+')}|${setUp.helpers}`;
+export const keyOf = (setUp: SetUp): string => `${setUp.chapter}|${[...setUp.build].sort().join('+')}|${setUp.helpers}|${setUp.hire ?? ''}|${setUp.price ?? ''}`;
 
 export interface Options {
   days: number;
@@ -141,6 +148,7 @@ export interface Played {
 export function play(make: () => Lemonade, setUp: SetUp, options: Options): Played {
   const sim = make();
   sim.money = 1_000_000;
+  if (setUp.price) sim.price = setUp.price;
   sim.jumpToChapter(setUp.chapter);
   // As in the game, an upgrade comes with the one it requires.
   for (const id of setUp.build) {
@@ -150,7 +158,7 @@ export function play(make: () => Lemonade, setUp: SetUp, options: Options): Play
   }
   if (sim.objectives.isAvailable('recipe')) sim.saveRecipe(0, bestRecipe(sim));
   if (sim.objectives.isAvailable('supplies')) setGoals(sim);
-  for (let k = 0; k < setUp.helpers; k++) sim.hire(sim.candidates.length - 1);
+  for (let k = 0; k < setUp.helpers; k++) sim.hire(Math.min(setUp.hire ?? Infinity, sim.candidates.length - 1));
   // With two helpers or more, the first minds the counter and the others fetch and brew (set in the People menu).
   if (sim.employees.length >= 2) sim.employees.forEach((w, k) => {
     w.tasks.sell = k === 0;
@@ -178,6 +186,8 @@ export interface Result {
   /** The most cups sold on one day, in any village. */
   bestDay: number;
   profit: number;
+  /** Paid to helpers. */
+  wages: number;
   /** Thirsty passers-by a day who found the stand sold out, found it too dear, left the line angry, or found the line full. */
   soldOut: number;
   tooDear: number;
@@ -207,6 +217,7 @@ export function summarise(played: Played[]): Result {
     cups,
     bestDay: Math.max(...days.map((l) => l.sold)),
     profit: perDay(profit),
+    wages: perDay((l) => l.wages),
     soldOut,
     tooDear,
     leftLine,

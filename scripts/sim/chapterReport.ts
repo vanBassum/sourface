@@ -18,7 +18,7 @@ const PAYBACK_DAYS = { from: 3, to: 10 };
 
 /** Upgrades that only show things: they change nothing a day can measure. */
 const SHOWS_ONLY: readonly UpgradeId[] = ['finances', 'marketResearch'];
-const SHORT: Record<UpgradeId, string> = { jug: 'jug', shelf: 'shelf', shed: 'crate', tree: 'tree', stand: 'stand', lemonBuying: 'lemons', finances: 'finances', marketResearch: 'research' };
+const SHORT: Record<UpgradeId, string> = { jug: 'jug', shelf: 'shelf', shed: 'crate', tree: 'tree', stand: 'stand', yardWell: 'well', sign: 'sign', lemonBuying: 'lemons', finances: 'finances', marketResearch: 'research' };
 const HELPERS = [1, 2, 3];
 
 /** The upgrades chapter `chapter` (0-based) brings that change what the business can do. */
@@ -51,6 +51,11 @@ function rowsOf(chapter: number): Row[] {
       if (earlier.length > 0) rows.push({ name: `arrives + ${helpers}`, setUp: at(earlier, helpers) });
       rows.push({ name: `all + ${helpers}`, setUp: at(bought, helpers) });
     }
+    // One helper of each kind looking for work: what experience is worth against the wage it asks.
+    rows.push({ name: 'all + 1 new', setUp: { ...at(bought, 1), hire: 0 } });
+    rows.push({ name: 'all + 1 some', setUp: { ...at(bought, 1), hire: 1 } });
+    // Demand is far above what is sold: a player charges more, which is what pays the wages.
+    for (const helpers of [0, 1, 2]) rows.push({ name: `all+${helpers} 70c`, setUp: { ...at(bought, helpers), price: 70 } });
   }
   return rows;
 }
@@ -129,15 +134,15 @@ export function writeChapters(run: (setUp: SetUp) => Result, say: (text: string)
 
     const staffed = rows.filter((row) => row.setUp.helpers > 0);
     if (staffed.length > 0) {
-      say(`\n${'staff'.padEnd(13)}${cell('Δ cups')}${cell('Δ profit')}  against the same upgrades without helpers`);
+      say(`\n${'staff'.padEnd(13)}${cell('Δ cups')}${cell('Δ profit')}${cell('wages')}  against the same upgrades without helpers ("new": a beginner, "some": some experience, else the most experienced)`);
       for (const { name, setUp } of staffed) {
-        const alone = run({ ...setUp, helpers: 0 });
+        const alone = run({ ...setUp, helpers: 0, hire: undefined });
         const r = run(setUp);
-        say(`${name.padEnd(13)}${cell(signed(r.cups - alone.cups, cups))}${cell(signed(r.profit - alone.profit, dollars))}`);
+        say(`${name.padEnd(13)}${cell(signed(r.cups - alone.cups, cups))}${cell(signed(r.profit - alone.profit, dollars))}${cell(dollars(r.wages))}`);
       }
       // What the chapter's own upgrades are worth to a business with staff: some only pay off with more hands.
       const price = added.reduce((sum, row) => sum + (row.adds ? UPGRADES[row.adds.id].cost : 0), 0);
-      const own = staffed.filter((row) => row.name.startsWith('all'));
+      const own = staffed.filter((row) => row.name.startsWith('all') && row.setUp.hire === undefined && row.setUp.price === undefined);
       if (added.length > 0 && own.length > 0) {
         say(`\n${'upgrades'.padEnd(13)}${cell('Δ cups')}${cell('Δ profit')}${cell('price')}${cell('pays back', 11)}  the chapter's upgrades together, against "arrives" with as many helpers`);
         for (const { name, setUp } of own) {

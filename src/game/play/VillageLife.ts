@@ -130,6 +130,8 @@ function doingAt(v: Villager, minutes: number): Doing {
  */
 export class VillageLife {
   readonly villagers: Villager[] = [];
+  /** A sign on the square shows the way to the stand: then everybody knows it, not only who has had a cup there. */
+  signOnSquare = false;
   private readonly town: Town;
   /** The game's own stream, shared with `Lemonade`. */
   private readonly rng: Rng;
@@ -284,7 +286,7 @@ export class VillageLife {
    * find it by passing it), and regulars go there gladly.
    */
   private wantsADrink(v: Villager, standOpen: boolean): boolean {
-    if (v.bought === 0) return false;
+    if (v.bought === 0 && !this.signOnSquare) return false;
     const chance = v.liking > STAND_VISIT.regular ? STAND_VISIT.regularChance : v.liking > STAND_VISIT.avoids ? STAND_VISIT.otherChance : 0;
     return standOpen && v.thirst > THIRST.goesToStand && this.rng.next() < chance;
   }

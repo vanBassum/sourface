@@ -29,11 +29,15 @@ export const LEMON_MINUTES = 150;
 export const SAPLING_MINUTES = 12 * 60;
 /** The well on the village square, the only water there is: it holds jugfuls and slowly fills up again. */
 export const WELL = { capacity: 16, refillMinutes: 20 };
+/** A well of their own in the back yard, once dug: smaller and slower than the village well, but a few steps away. */
+export const YARD_WELL = { capacity: 8, refillMinutes: 40 };
 /**
  * The market stall on the square: the only shop, a long walk. Restocked every night. (Mum lets the kid take all the
  * sugar they want from her kitchen until she has had enough of it, when the Supplies menu comes: see progression.yaml.)
  */
 export const MARKET = { stock: { lemons: 48, sugar: 36 }, price: { lemons: 15, sugar: 30 } };
+/** Mum tops the cash box up to this many cents every midnight when there is less: enough for a jug or two of sugar. */
+export const MUM_HELPS_UP_TO = 200;
 
 // --- recipe and equipment ---
 export const PRICE_STEP = 10;
@@ -249,8 +253,8 @@ export const NEIGHBOUR = {
 /**
  * Employees (as many as the player hires): the names of the kids looking for work. Their wage (cents an hour
  * the stand is open, paid at bedtime) follows their stats, see `SKILL`. Paying for open hours makes long opening hours cost more once there is staff.
- * Measured (reports/chapters.txt): with every upgrade of chapters 1-4, one or two experienced helpers sell 24-33 more
- * cups a day and earn $5-7 a day more than their wage; a third adds little.
+ * Measured (reports/chapters.txt): with every upgrade of chapters 1-4 and a price of 70c, one helper earns $10-13 a
+ * day more than the wage, two $15; an experienced one more than the extra they ask. At 50c they earn $4-5.
  */
 export const STAFF = {
   names: ['Robin', 'Juno', 'Max', 'Lena', 'Noor', 'Tess', 'Finn', 'Mila', 'Bram', 'Ivy'],
@@ -260,9 +264,9 @@ export const STAFF = {
 
 /**
  * Worker stats (see Skills.ts): levels `min`..`max`. At `min` (where Sam starts) a stat plays as the game did before
- * stats; at `max` it makes one twice as good, and the levels between scale evenly: tips (charisma), how much one carries
- * in one go (strength, of `CARRY`), brewing (craft) and keeping going (stamina) all go up to 2×; charisma also makes customers up to `liking`
- * happier with a cup. A stat grows by doing its work: `minutesPerLevel` of it at level `min`, each level after
+ * stats; at `max` it makes one twice as good, and the levels between scale evenly: tips and serving speed (charisma),
+ * how much one carries in one go (strength, of `CARRY`), brewing (craft) and keeping going (stamina) all go up to 2×;
+ * charisma also makes customers up to `liking` happier with a cup. A stat grows by doing its work: `minutesPerLevel` of it at level `min`, each level after
  * `slowerPerLevel` of that longer. Stamina grows from all work, at `staminaShare` of the pace.
  * Wage, cents an hour the stand is open: `baseWage` for a helper at `min` in everything, `wagePerLevel` more for every
  * level above it, summed over the stats.
@@ -276,8 +280,8 @@ export const SKILL = {
   minutesPerLevel: 45,
   slowerPerLevel: 0.06,
   staminaShare: 0.25,
-  baseWage: 35,
-  wagePerLevel: 0.015,
+  baseWage: 50,
+  wagePerLevel: 0.01,
   minWage: 20,
   hireTiers: [
     [1, 6],
@@ -319,5 +323,5 @@ export const PREFERENCE = { liked: 1.25, disliked: 0.8 };
  * What the player can buy once, in the Develop menu: things to build, and a few skills (`lemonBuying`: lemons may be
  * bought at the market; `finances`: the Finances menu; `marketResearch`: what the village likes, in the Recipe menu). Name, cost, text and chapter are in progression.yaml.
  */
-export const UPGRADE_IDS = ['jug', 'shed', 'shelf', 'tree', 'stand', 'lemonBuying', 'finances', 'marketResearch'] as const;
+export const UPGRADE_IDS = ['jug', 'shed', 'shelf', 'tree', 'stand', 'yardWell', 'sign', 'lemonBuying', 'finances', 'marketResearch'] as const;
 export type UpgradeId = (typeof UPGRADE_IDS)[number];
