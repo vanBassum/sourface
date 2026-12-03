@@ -12,7 +12,8 @@
  * git so a change in balance shows as a change in the file.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { type Ledger, type Lemonade, profit } from '@game/play/Lemonade';
+import { type Ledger, profit } from '@game/play/Ledger';
+import type { Lemonade } from '@game/play/Lemonade';
 import type { UpgradeId } from '@game/play/balance';
 import { type Recipe, match, tasteOf } from '@game/play/Recipe';
 import { CHAPTERS, UPGRADES, chapterOf } from '@game/play/progression';

@@ -217,9 +217,9 @@ function neighbourHome(town: Town): { door: Cell; house: House | null } {
   const home = town.home.door;
   // The village builds her a house right next to the home when there is room.
   const next = town.layout.neighbourDoor;
-  const nextHouse = next && town.walkable(next.x + 0.5, next.y + 0.5) ? houseBehind(town, next) : null;
+  const nextHouse = next && town.walkableCell(next) ? houseBehind(town, next) : null;
   if (next && nextHouse) return { door: next, house: nextHouse };
-  const doors = town.layout.doors.filter((d) => town.walkable(d.x + 0.5, d.y + 0.5) && town.path(town.index(d), town.index(home)) !== null);
+  const doors = town.layout.doors.filter((d) => town.walkableCell(d) && town.path(town.index(d), town.index(home)) !== null);
   const distance = (d: Cell): number => Math.hypot(d.x - home.x, d.y - home.y);
   let best: { door: Cell; house: House | null } = { door: doors[0] ?? home, house: null };
   for (const door of doors) {

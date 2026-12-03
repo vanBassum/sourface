@@ -10,6 +10,7 @@ import { ambientActors } from './render/Ambience';
 import { type Actor, SpriteRenderer } from './render/SpriteRenderer';
 import { UPGRADES, chapterOf, isUpgrade } from './play/progression';
 import { Lemonade } from './play/Lemonade';
+import { activityOf } from './play/Worker';
 import { Town } from './play/Town';
 import { WorldRenderer } from './render/WorldRenderer';
 import { deleteSave, lastPlayedSeed, readSave, writeSave } from './saves';
@@ -171,7 +172,7 @@ export class MainGame implements Game {
       const x = foot.x / dpr();
       let y = (foot.y - (w.inside ? 30 : 24) * ART * this.camera.zoom) / dpr();
       while (labels.some((l) => Math.abs(l.x - x) < 120 && Math.abs(l.y - y) < 24)) y -= 26;
-      const act = sim.activity(w);
+      const act = activityOf(w, w === sim.kid);
       labels.push({ text: act.text, progress: act.progress, x, y });
     });
     return labels;

@@ -1,7 +1,7 @@
 import { ITEM_SIZE } from '../play/balance';
-import { ITEMS, type Lemonade, type Store } from '../play/Lemonade';
+import type { Lemonade } from '../play/Lemonade';
 import { cupsOf } from '../play/Recipe';
-import type { Stored } from '../play/Storage';
+import { ITEMS, type Store, type Stored } from '../play/Storage';
 import { escapeHtml, formatMoney, formatTime, percent } from './format';
 import { ICON_HTML, ITEM_ICON, icon } from './icons';
 import { lw, sprite } from './panel';

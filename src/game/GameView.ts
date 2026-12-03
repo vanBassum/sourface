@@ -1,4 +1,6 @@
-import type { Lemonade, Place, Villager, Worker } from './play/Lemonade';
+import type { Lemonade } from './play/Lemonade';
+import type { Villager } from './play/VillageLife';
+import { type Place, type Worker, carriedAs } from './play/Worker';
 import { ITEM_SIZE } from './play/balance';
 import type { Store, Stored } from './play/Storage';
 import type { GameAssets } from './render/assets';
@@ -96,7 +98,7 @@ export class GameView {
       if (w.inside) return;
       const { x, y } = workerSpot(w, i);
       walker(w.look, x, y, w.stride, w.walking);
-      const carried = sim.carrying(w);
+      const carried = carriedAs(w);
       if (carried) put(`carry_${carried}`, wx(x), wy(y), 6, { shift: 4, bias: 0.5 });
       // Workers are kids, shorter than the grown-ups: their bubble sits lower.
       if (w.exhausted || w.energy < 0.25) put('bubble_tired', wx(x), wy(y), 15, { overlay: true });

@@ -1,24 +1,27 @@
 import { Rng, clamp } from '@engine';
 import type { Cell } from '../world/local/village';
 import {
-  BEDTIME, CARRY, CLOSE_AT, type Doing, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE,
-  MAX_VILLAGERS, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED, NIGHT_UNTIL, OCCUPATIONS, type Occupation, OPEN_AT, PATIENCE, PRICE_STEP,
-  PREFERENCE, ROUTINE_SHIFT, ROUTINES, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, type Trait, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP, THIRST, TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK,
+  BEDTIME, CARRY, CLOSE_AT, DRINK_MINUTES, ENERGY, JUGS, KID_SPEED, LEMON_MINUTES, MARKET, MAX_PRICE, MINUTES_PER_SECOND, NEIGHBOUR, NIGHT_FROM, NIGHT_SPEED,
+  NIGHT_UNTIL, OPEN_AT, PATIENCE, PRICE_STEP, PREFERENCE, SAPLING_MINUTES, RECIPE, SHED_GRID, TRAIT_IDS, SHELF, SKILL, STAFF, STOCK, STANDS, SUN_DOWN, SUN_UP,
+  TREE_CAPACITY, type UpgradeId, VILLAGER_SPEED, WAKE, WELL, WORK,
 } from './balance';
-import { type Flavour, type Recipe, type SavedRecipe, type Remark, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, personalTaste, tasteOf, tipShare, villageTaste } from './Recipe';
+import { type Ledger, newLedger } from './Ledger';
+import { type Recipe, type SavedRecipe, type Taste, TasteNotes, complaint, remarkOn, cupsOf, fitRecipe, sameRecipe, spaceOf, match, tasteOf, tipShare, villageTaste } from './Recipe';
 import { ITEMS, type Item, type Placed, type Stock, Store, type Stored, emptyStock, stockTotal } from './Storage';
 import { Neighbour, type NeighbourSave } from './Neighbour';
 import { Objectives, type ObjectivesSave } from './Objectives';
 import { UPGRADES, cupsSoldEver } from './progression';
-import { type Stat, type Stats, minutesToGrow, skillFactor, startingStats, traitEffect, wageFor } from './Skills';
+import { type Stat, minutesToGrow, skillFactor, startingStats, traitEffect, wageFor } from './Skills';
 import type { Town } from './Town';
+import { type Mood, type Villager, VillageLife } from './VillageLife';
+import { stepTowards, walkAlong } from './walking';
+import { type Candidate, type GatherStep, ITEM_NAME, type Person, type Place, type Shop, type Step, type StepKind, TASKS, TASK_OF, TREE_PLACES, type Task, type Worker, newWorker } from './Worker';
 
 const HOUR = 60;
 const DAY = 24 * HOUR;
 /** Real seconds a thought bubble stays. */
 const MOOD_SECONDS = 2.5;
 
-export { ITEMS, type Item, type Stock, Store, stockTotal } from './Storage';
 
 /** What can be bought. */
 export type Bought = 'lemons' | 'sugar';
@@ -47,234 +50,11 @@ export interface Well {
   timer: number;
 }
 
-/** Places the kid walks to. `home` is the front door. */
-export type Place = 'home' | 'stand' | 'shed' | 'tree0' | 'tree1' | 'well' | 'market';
-/** The places that are lemon trees, in the order of `Lemonade.trees`. */
-const TREE_PLACES: readonly Place[] = ['tree0', 'tree1'];
-/** Where things are bought: so far only the market stall. */
-export type Shop = 'market';
-
-export type Mood = 'love' | 'happy' | 'yuck' | 'bleh' | 'angry' | 'pricey' | 'thirsty' | 'wait';
-
 /** A cup of salty lemonade someone threw down, in cells; `minutes` until it is gone. */
 export interface Spill {
   x: number;
   y: number;
   minutes: number;
-}
-type Goal = 'home' | 'visit' | 'stroll' | 'queue' | 'work' | 'shop';
-
-export interface Villager {
-  name: string;
-  /** Which sprite. */
-  look: number;
-  /** Cell in front of their own front door. */
-  home: number;
-  occupation: Occupation;
-  /** Cell they work at: a door they go in at, or a spot outside (a farm, the market stall); -1 for the retired. */
-  work: number;
-  worksOutside: boolean;
-  /** Minutes this villager keeps their occupation's day later (or earlier, below 0). */
-  shift: number;
-  /** The part of their day they are acting on. */
-  doing: Doing;
-  /** Position in cells. */
-  x: number;
-  y: number;
-  /** Small fixed offset, so people on the same road do not walk in one line. */
-  offX: number;
-  offY: number;
-  /** `home` and `inside` (visiting someone, or at work indoors) are out of sight. */
-  state: 'home' | 'inside' | 'walk' | 'idle' | 'queue';
-  goal: Goal;
-  path: number[];
-  step: number;
-  /** Game minutes left at home, inside or idling. */
-  timer: number;
-  /** Cells walked: drives the walk cycle. */
-  stride: number;
-  /** Cents. */
-  money: number;
-  /** 0 (not at all) .. 1 (parched). */
-  thirst: number;
-  thirstRate: number;
-  /** How they like their lemonade. */
-  taste: Taste;
-  /** How much the last cup they bought was to their taste (0..1), null if they never bought one. */
-  lastMatch: number | null;
-  /** What they thought of their last cup. */
-  lastRemark: Remark | null;
-  /** How easily they part with money. */
-  generosity: number;
-  /** What they think of the stand: -1 .. 1. */
-  liking: number;
-  /** Has made up their mind about the stand on this pass. */
-  decided: boolean;
-  /** Game minutes spent in line. */
-  waited: number;
-  /** Game minutes left of the cup they carry around. */
-  drinking: number;
-  /** Where they were going before they got in line. */
-  resumeCell: number;
-  resumeGoal: Goal;
-  mood: Mood | null;
-  moodTime: number;
-  /** Cups bought, ever. */
-  bought: number;
-}
-
-/** Walker of a path of cells. */
-type Walker = Pick<Villager, 'x' | 'y' | 'stride' | 'path' | 'step'>;
-
-/** The books of one day. */
-export interface Ledger {
-  day: number;
-  sold: number;
-  /** Cents. */
-  revenue: number;
-  /** Spent on ingredients. */
-  supplies: number;
-  /** Spent on building. */
-  building: number;
-  /** Thirsty passers-by who found the stand sold out. */
-  missed: number;
-  /** Thirsty passers-by who found it too expensive. */
-  pricey: number;
-  /** Customers who left the line angry. */
-  angry: number;
-  /** Tips on top of the price, cents. */
-  tips: number;
-  /** Summed match (0..1) of the cups sold: divided by `sold`, how much to people's taste they were. */
-  liked: number;
-  /** Customers who found their cup too sour, too sweet or too watery. */
-  complaints: Record<Flavour, number>;
-  /** What customers thought of their cups: how many thought each. */
-  remarks: Record<Remark, number>;
-  /** Paid to employees. */
-  wages: number;
-}
-const newLedger = (day: number): Ledger => ({
-  day, sold: 0, revenue: 0, supplies: 0, building: 0, missed: 0, pricey: 0, angry: 0, tips: 0, liked: 0, complaints: { sour: 0, sweet: 0, light: 0 }, wages: 0,
-  remarks: { perfect: 0, lessSour: 0, moreSour: 0, lessSweet: 0, moreSweet: 0, lessLight: 0, moreLight: 0 },
-});
-
-/** Money spent on a day: ingredients, building and wages. */
-export const spent = (l: Ledger): number => l.supplies + l.building + l.wages;
-/** Money earned on a day minus what was spent. */
-export const profit = (l: Ledger): number => l.revenue + l.tips - spent(l);
-
-/**
- * One piece of a job: walk to `place`, then work there.
- * gather: pick up `item` (up to `want`) from the place; buy: shop for the shopping list at `shop`;
- * drop: put what is carried into the place's store; wait / rest / sleep last until there is something better.
- */
-type GatherStep = { kind: 'gather'; place: Place; item: Item; want: number };
-type Step =
-  | GatherStep
-  | { kind: 'buy'; place: Place; shop: Shop }
-  | { kind: 'drop'; place: 'stand' | 'shed' }
-  | { kind: 'brew' | 'serve' | 'wait'; place: 'stand' }
-  | { kind: 'rest' | 'sleep'; place: 'home' };
-type StepKind = Step['kind'];
-
-/** The kinds of work the player hands out: fetching and buying ingredients, brewing, serving customers. */
-export type Task = 'supply' | 'brew' | 'sell';
-export const TASKS: readonly Task[] = ['supply', 'brew', 'sell'];
-/** The task a step is part of; resting and sleeping are no work. */
-const TASK_OF: Record<StepKind, Task | null> = { gather: 'supply', buy: 'supply', drop: 'supply', brew: 'brew', serve: 'sell', wait: 'sell', rest: null, sleep: null };
-
-/** Someone working for the business: the kid who owns it, or an employee. */
-export interface Worker {
-  name: string;
-  /** Sprite, without the walk-cycle suffix. */
-  look: string;
-  /** Null for Sam. */
-  trait: Trait | null;
-  /** The task they like doing, and the one they do not (null: no preference). */
-  likes: Task | null;
-  dislikes: Task | null;
-  /** Cell in front of the door of the house they sleep in. */
-  home: number;
-  /** What the player lets them do. */
-  tasks: Record<Task, boolean>;
-  /** What they are good at; grows by doing the work. Their wage follows it (see `wageFor`). */
-  stats: Stats;
-  /** Their latest level-ups, newest first (a few). */
-  rises: { stat: Stat; level: number; day: number }[];
-  /** Game minutes the stand was open today while they worked here: what today's wage pays for. */
-  onClock: number;
-  /** Game minutes spent walking, working and waiting today, for the people window. */
-  log: { walk: number; work: number; wait: number };
-  /** Position in cells. */
-  x: number;
-  y: number;
-  /** Cells walked: drives the walk cycle. */
-  stride: number;
-  /** What is in their hands. */
-  carry: Stock;
-  /** Bought at the shops: carried in a crate. */
-  crate: boolean;
-  /** What is left to do: the first step is being done. */
-  steps: Step[];
-  /** On the way to the step's place (true) or doing it (false). */
-  walking: boolean;
-  path: number[];
-  /** Index into `path`. */
-  step: number;
-  /** Game minutes into the current piece of work, and how long it takes (0 = until something better comes up). */
-  work: number;
-  workTotal: number;
-  /** In the house: out of sight. */
-  inside: boolean;
-  /** 1 = fresh .. 0 = exhausted. */
-  energy: number;
-  exhausted: boolean;
-  /** Why they are waiting, when there is a reason worth telling. */
-  note: string;
-}
-
-/** A kid looking for work: who the player can hire today. */
-export interface Candidate {
-  name: string;
-  look: string;
-  stats: Stats;
-  trait: Trait;
-  likes: Task;
-  dislikes: Task;
-}
-
-/** Who someone is, as far as working goes. */
-type Person = Pick<Worker, 'name' | 'look' | 'stats' | 'trait' | 'likes' | 'dislikes'>;
-
-function newWorker(p: Person, home: number, at: Cell): Worker {
-  return {
-    name: p.name,
-    look: p.look,
-    trait: p.trait,
-    likes: p.likes,
-    dislikes: p.dislikes,
-    home,
-    tasks: { supply: true, brew: true, sell: true },
-    stats: p.stats,
-    rises: [],
-    onClock: 0,
-    log: { walk: 0, work: 0, wait: 0 },
-    x: at.x + 0.5,
-    y: at.y + 0.5,
-    stride: 0,
-    carry: emptyStock(),
-    crate: false,
-    steps: [{ kind: 'rest', place: 'home' }],
-    walking: false,
-    path: [],
-    step: 0,
-    work: 0,
-    workTotal: 0,
-    inside: true,
-    energy: 1,
-    exhausted: false,
-    note: '',
-  };
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
@@ -335,93 +115,12 @@ export interface GameSave {
   wasOpen: boolean;
 }
 
-/** What a worker is doing, for the label above their head. `progress` is 0..1, or null for open-ended. */
-export interface Activity {
-  text: string;
-  progress: number | null;
-}
-
-const ITEM_NAME: Record<Item, string> = { lemons: 'lemons', sugar: 'sugar', water: 'water' };
 const STAT_NAME: Record<Stat, string> = { charisma: 'selling', strength: 'carrying', craft: 'brewing', stamina: 'keeping going' };
-const PLACE_NAME: Record<Place, string> = {
-  home: 'the house',
-  stand: 'the stand',
-  shed: 'the crate',
-  tree0: 'the lemon tree',
-  tree1: 'the young lemon tree',
-  well: 'the village well',
-  market: 'the market',
-};
-function carryText(w: Worker): string {
-  const parts = ITEMS.filter((i) => w.carry[i] > 0).map((i) => `${w.carry[i]} ${ITEM_NAME[i]}`);
-  return parts.join(' and ') || 'nothing';
-}
-
-const NAMES = [
-  'Ada', 'Bram', 'Cleo', 'Dirk', 'Elif', 'Finn', 'Greta', 'Hugo', 'Ines', 'Jasper', 'Kai', 'Lotte', 'Milo', 'Noor', 'Otto', 'Pien',
-  'Quinn', 'Rosa', 'Sem', 'Tess', 'Ulla', 'Vince', 'Wim', 'Xena', 'Yara', 'Zep', 'Mr. Bakker', 'Mrs. Visser',
-];
 
 const NAME_START = ['Lemon', 'Sun', 'Honey', 'Mill', 'Brook', 'Oak', 'Clover', 'Amber', 'Willow', 'Hazel', 'Harbour', 'Bramble'];
 const NAME_END = ['field', 'ford', 'haven', 'wick', 'stead', 'dale', 'by', 'ton', 'well', 'mere'];
 function villageName(rng: Rng): string {
   return NAME_START[rng.int(0, NAME_START.length)] + NAME_END[rng.int(0, NAME_END.length)];
-}
-
-/** Where villagers can work: spots by the pens of farm animals, and the doors round the square (shops and workshops). */
-interface Workplaces {
-  farms: number[];
-  centre: number[];
-}
-
-/** `doors`: the villagers' front doors, `wellSpot`: where people stand at the well; all walkable cells. */
-function findWorkplaces(town: Town, doors: number[], wellSpot: number): Workplaces {
-  const fromSquare = (d: number): number => Math.abs(town.cellX(d) - town.cellX(wellSpot)) + Math.abs(town.cellY(d) - town.cellY(wellSpot));
-  const centre = [...doors].sort((a, b) => fromSquare(a) - fromSquare(b)).slice(0, Math.ceil(doors.length / 3));
-  const farms: number[] = [];
-  for (const pen of town.layout.pens) {
-    const spot = besidePen(town, pen);
-    // A pen behind a hedge may have no way to it.
-    if (spot >= 0 && town.path(spot, wellSpot) !== null) farms.push(spot);
-  }
-  return { farms, centre };
-}
-
-/** A walkable cell just outside the pen's fence, or -1. */
-function besidePen(town: Town, pen: { x0: number; y0: number; x1: number; y1: number }): number {
-  for (let ring = 1; ring <= 3; ring++) {
-    for (let x = pen.x0 - ring; x <= pen.x1 + ring; x++) {
-      for (const y of [pen.y1 + ring, pen.y0 - ring]) if (town.walkable(x + 0.5, y + 0.5)) return town.index({ x, y });
-    }
-    for (let y = pen.y0 - ring; y <= pen.y1 + ring; y++) {
-      for (const x of [pen.x0 - ring, pen.x1 + ring]) if (town.walkable(x + 0.5, y + 0.5)) return town.index({ x, y });
-    }
-  }
-  return -1;
-}
-
-type Job = Pick<Villager, 'occupation' | 'work' | 'worksOutside' | 'shift'>;
-
-function chooseJob(rng: Rng, home: number, places: Workplaces): Job {
-  const shift = Math.round(rng.range(-ROUTINE_SHIFT, ROUTINE_SHIFT));
-  const r = rng.next();
-  if (r < OCCUPATIONS.retired) return { occupation: 'retired', work: -1, worksOutside: false, shift };
-  if (r < OCCUPATIONS.retired + OCCUPATIONS.farmer && places.farms.length > 0) {
-    return { occupation: 'farmer', work: places.farms[rng.int(0, places.farms.length)], worksOutside: true, shift };
-  }
-  const occupation = r < OCCUPATIONS.retired + OCCUPATIONS.farmer + OCCUPATIONS.shopkeeper ? 'shopkeeper' : 'worker';
-  // Not at their own front door, if there is another.
-  const k = rng.int(0, places.centre.length);
-  const work = places.centre[k] === home && places.centre.length > 1 ? places.centre[(k + 1) % places.centre.length] : places.centre[k];
-  return { occupation, work, worksOutside: false, shift };
-}
-
-/** The part of the day a villager is in at `minutes` past midnight: their occupation's day, moved by their shift. */
-function doingAt(v: Villager, minutes: number): Doing {
-  const day = ROUTINES[v.occupation];
-  let doing = day[0][1];
-  for (const [hour, d] of day) if (minutes >= hour * HOUR + v.shift) doing = d;
-  return doing;
 }
 
 /**
@@ -431,7 +130,8 @@ function doingAt(v: Villager, minutes: number): Doing {
  */
 export class Lemonade {
   readonly town: Town;
-  readonly villagers: Villager[] = [];
+  /** The villagers and their days; what they do at the stand is decided here. */
+  private readonly life: VillageLife;
   /** Customers in line, first in line first. */
   readonly queue: Villager[] = [];
   /** The kid first, then employees. */
@@ -529,53 +229,7 @@ export class Lemonade {
     const sam: Person = { name: 'Sam', look: 'kid', stats: startingStats(), trait: null, likes: null, dislikes: null };
     this.workers.push(newWorker(sam, this.spots.home, home.door));
 
-    const rng = this.rng;
-    const doors = layout.doors.map((d) => town.index(d)).filter((d) => town.walkable(town.cellX(d), town.cellY(d)));
-    const count = Math.min(MAX_VILLAGERS, doors.length * 2);
-    const workplaces = findWorkplaces(town, doors, this.spots.well);
-    const jobRng = rng.fork('jobs');
-    for (let i = 0; i < count; i++) {
-      const door = doors[i % doors.length];
-      this.villagers.push({
-        name: NAMES[i % NAMES.length],
-        look: rng.int(0, 8),
-        home: door,
-        ...chooseJob(jobRng, door, workplaces),
-        doing: 'home',
-        x: town.cellX(door) + 0.5,
-        y: town.cellY(door) + 0.5,
-        offX: rng.range(-0.3, 0.3),
-        offY: rng.range(-0.25, 0.25),
-        state: 'home',
-        goal: 'home',
-        path: [],
-        step: 0,
-        timer: rng.range(0, 120),
-        stride: 0,
-        money: rng.int(2, 12) * 100,
-        thirst: rng.range(0.1, 0.7),
-        thirstRate: rng.range(0.6, 1.6),
-        taste: personalTaste(this.villageTaste, rng),
-        lastMatch: null,
-        lastRemark: null,
-        generosity: rng.range(0.6, 1.6),
-        liking: 0,
-        decided: false,
-        waited: 0,
-        drinking: 0,
-        resumeCell: door,
-        resumeGoal: 'home',
-        mood: null,
-        moodTime: 0,
-        bought: 0,
-      });
-    }
-    // The market stall has a keeper, standing behind it.
-    const keeper = this.villagers.find((v) => v.occupation === 'shopkeeper');
-    if (keeper && this.spots.market >= 0) {
-      keeper.work = this.spots.market;
-      keeper.worksOutside = true;
-    }
+    this.life = new VillageLife(town, this.rng, this.villageTaste, this.spots.well, this.spots.market);
     this.candidates = this.rollCandidates();
     this.neighbour = new Neighbour(town);
   }
@@ -609,6 +263,10 @@ export class Lemonade {
   }
 
   // --- what the player decides ---
+
+  get villagers(): Villager[] {
+    return this.life.villagers;
+  }
 
   /** The kid who owns the business. */
   get kid(): Worker {
@@ -646,7 +304,7 @@ export class Lemonade {
     const hired = this.candidates.splice(index, 1)[0];
     const town = this.town;
     const door = town.home.door;
-    const doors = town.layout.doors.filter((d) => town.walkable(d.x + 0.5, d.y + 0.5));
+    const doors = town.layout.doors.filter((d) => town.walkableCell(d));
     const near = doors.reduce((a, b) => (Math.hypot(b.x - door.x, b.y - door.y) < Math.hypot(a.x - door.x, a.y - door.y) ? b : a), doors[0] ?? door);
     this.workers.push(newWorker(hired, town.index(near), near));
     this.say(`${hired.name} starts working for you`);
@@ -1026,18 +684,7 @@ export class Lemonade {
     for (const w of this.workers) w.log = { walk: 0, work: 0, wait: 0 };
     this.candidates = this.rollCandidates();
     this.queue.length = 0;
-    const rng = this.rng;
-    for (const v of this.villagers) {
-      v.state = 'home';
-      v.doing = 'home';
-      v.x = this.town.cellX(v.home) + 0.5;
-      v.y = this.town.cellY(v.home) + 0.5;
-      v.timer = rng.range(10, 150);
-      v.mood = null;
-      v.drinking = 0;
-      v.thirst = rng.range(0.1, 0.5);
-      v.money = Math.min(3000, v.money + rng.int(2, 7) * 100);
-    }
+    this.life.sendHome();
   }
 
   /** An employee works `minutes` more while the stand is open: today's books count the wage as it is earned. */
@@ -1072,53 +719,6 @@ export class Lemonade {
   }
 
   // --- the workers ---
-
-  /** What a worker is up to, for the label above their head. */
-  activity(k: Worker): Activity {
-    const step = k.steps[0];
-    if (!step) return { text: '', progress: null };
-    if (k.walking) {
-      const to = PLACE_NAME[step.place];
-      if (step.kind === 'drop') return { text: `Bringing ${carryText(k)} to ${to}`, progress: null };
-      if (step.kind === 'sleep') return { text: 'Going home', progress: null };
-      if (step.kind === 'rest') return { text: k === this.kid ? 'Going home' : 'Taking a break', progress: null };
-      if (step.kind === 'buy') return { text: 'Off to the market', progress: null };
-      if (step.kind === 'gather') return { text: `Off to ${to} for ${ITEM_NAME[step.item]}`, progress: null };
-      return { text: `Going to ${to}`, progress: null };
-    }
-    const progress = k.workTotal > 0 ? Math.min(1, k.work / k.workTotal) : null;
-    switch (step.kind) {
-      case 'gather':
-        return {
-          text: TREE_PLACES.includes(step.place) ? 'Picking lemons' : step.item === 'water' ? 'Drawing water' : step.place === 'shed' ? `Taking ${ITEM_NAME[step.item]}` : 'Getting sugar',
-          progress,
-        };
-      case 'buy':
-        return { text: 'Shopping', progress };
-      case 'drop':
-        return { text: 'Putting things away', progress };
-      case 'brew':
-        return { text: 'Making lemonade', progress };
-      case 'serve':
-        return { text: k.work === 0 ? 'Waiting for the customer' : 'Pouring a cup', progress };
-      case 'sleep':
-        return { text: 'Asleep', progress: null };
-      case 'rest':
-        return { text: k.exhausted ? 'Exhausted, resting' : k.note || (k === this.kid ? 'At home' : 'On a break'), progress: null };
-      default:
-        return { text: k.note || 'Waiting for customers', progress: null };
-    }
-  }
-
-  /** What a worker is carrying, for the sprite in their hands. */
-  carrying(k: Worker): 'crate' | 'bucket' | 'basket' | 'sack' | null {
-    const c = k.carry;
-    if (stockTotal(c) === 0) return null;
-    if (k.crate) return 'crate';
-    if (c.water > 0) return 'bucket';
-    if (c.lemons > 0) return 'basket';
-    return 'sack';
-  }
 
   private canBrew(): boolean {
     const need = this.jugNeeds;
@@ -1314,7 +914,7 @@ export class Lemonade {
     w.inside = false;
     w.work = 0;
     w.workTotal = 0;
-    const path = this.town.path(this.town.index({ x: Math.floor(w.x), y: Math.floor(w.y) }), spot);
+    const path = this.town.path(this.town.cellAt(w.x, w.y), spot);
     if (!path) {
       // Cut off (should not happen): just be there.
       w.x = this.town.cellX(spot) + 0.5;
@@ -1371,7 +971,7 @@ export class Lemonade {
       const loaded = w.crate || stockTotal(w.carry) > 0;
       if (loaded) this.practise(w, 'strength', dt);
       this.practise(w, 'stamina', dt * SKILL.staminaShare);
-      this.advance(w, dt * KID_SPEED * pace * this.keenness(w, step.kind));
+      walkAlong(this.town, w, dt * KID_SPEED * pace * this.keenness(w, step.kind));
       if (w.step >= w.path.length) {
         w.walking = false;
         this.beginWork(w);
@@ -1550,181 +1150,31 @@ export class Lemonade {
   // --- villagers ---
 
   private updateVillager(v: Villager, dt: number): void {
-    const noon = this.minutes >= 12 * 60 && this.minutes < 16 * 60;
-    v.thirst = Math.min(1, v.thirst + dt * THIRST.perMinute * v.thirstRate * (noon ? 1.5 : 1));
-    if (v.drinking > 0) v.drinking = Math.max(0, v.drinking - dt);
-
-    // A new part of their day: whoever is somewhere (not on their way) sets out for it.
-    if (v.state === 'home' || v.state === 'inside' || v.state === 'idle') {
-      const doing = doingAt(v, this.minutes);
-      if (doing !== v.doing) {
-        v.doing = doing;
-        this.setOut(v);
-        return;
-      }
-    }
-
+    this.life.getThirstier(v, dt, this.minutes);
     switch (v.state) {
-      case 'home':
-        // A glass of water from their own tap.
-        if (v.thirst > 0.8) v.thirst = 0.15;
-        // Free time is for going out now and then; otherwise, once home, they stay in.
-        if (v.doing !== 'free') return;
-        v.timer -= dt;
-        if (v.timer <= 0) this.setOut(v);
-        return;
-      case 'inside':
-      case 'idle':
-        v.timer -= dt;
-        if (v.timer <= 0) this.moveOn(v);
-        return;
       case 'walk':
-        this.advance(v, dt * VILLAGER_SPEED);
-        if (v.step >= v.path.length) this.arrive(v);
+        walkAlong(this.town, v, dt * VILLAGER_SPEED);
+        if (v.step >= v.path.length) this.life.arrive(v);
         else if (v.goal !== 'queue') this.noticeStand(v);
         return;
-      case 'queue': {
-        const slot = this.town.home.queue[this.queue.indexOf(v)];
-        this.stepTowards(v, slot.x + 0.5, slot.y + 0.5, dt * VILLAGER_SPEED);
-        v.waited += dt;
-        if (v.waited > PATIENCE) {
-          this.think(v, 'angry');
-          v.liking = Math.max(-1, v.liking - 0.3);
-          this.today.angry++;
-          this.leaveQueue(v);
-        }
-        return;
-      }
-    }
-  }
-
-  /** Sets out for what this part of their day is for. */
-  private setOut(v: Villager): void {
-    const { town, rng } = this;
-    const market = this.spots.market;
-    const square = town.plaza.length > 0 ? town.plaza : town.roads;
-    v.decided = false;
-    switch (v.doing) {
-      case 'home':
-        return this.walkTo(v, v.home, 'home');
-      case 'work':
-        return v.work >= 0 ? this.walkTo(v, v.work, 'work') : this.walkTo(v, v.home, 'home');
-      case 'shopping':
-        return market >= 0 ? this.walkTo(v, market, 'shop') : this.walkTo(v, v.home, 'home');
-      case 'lunch':
-        if (this.wantsADrink(v)) return this.walkTo(v, this.standLine(), 'stroll');
-        if (market >= 0 && rng.next() < 0.5) return this.walkTo(v, market, 'stroll');
-        return this.walkTo(v, square[rng.int(0, square.length)], 'stroll');
-      case 'free': {
-        if (this.wantsADrink(v)) return this.walkTo(v, this.standLine(), 'stroll');
-        const r = rng.next();
-        if (r < 0.35) return this.walkTo(v, square[rng.int(0, square.length)], 'stroll');
-        if (r < 0.7) return this.walkTo(v, this.villagers[rng.int(0, this.villagers.length)].home, 'visit');
-        return this.walkTo(v, town.roads[rng.int(0, town.roads.length)], 'stroll');
-      }
-    }
-  }
-
-  /** Done where they are (its timer ran out): on to what this part of their day asks next. */
-  private moveOn(v: Villager): void {
-    switch (v.doing) {
-      case 'work':
-        v.timer = 30;
-        return;
-      case 'lunch':
-        return this.setOut(v);
-      case 'free':
-        return this.rng.next() < 0.45 ? this.walkTo(v, v.home, 'home') : this.setOut(v);
-      case 'shopping':
-      case 'home':
-        return this.walkTo(v, v.home, 'home');
-    }
-  }
-
-  /** Thirsty in their own time: everybody knows where the kid's stand is, and regulars go there gladly. */
-  private wantsADrink(v: Villager): boolean {
-    const keen = v.liking > 0.3 ? 0.6 : v.liking > -0.2 ? 0.3 : 0;
-    return this.open && v.thirst > 0.45 && this.rng.next() < keen;
-  }
-
-  /** The end of the line at the stand: walking there brings them past it. */
-  private standLine(): number {
-    const queue = this.town.home.queue;
-    return this.town.index(queue[queue.length - 1]);
-  }
-
-  private cellOf(v: Walker): number {
-    return this.town.index({ x: Math.floor(v.x), y: Math.floor(v.y) });
-  }
-
-  private walkTo(v: Villager, cell: number, goal: Goal): void {
-    const path = this.town.path(this.cellOf(v), cell);
-    if (!path) {
-      // Nowhere to go: stay in for a while.
-      v.state = 'home';
-      v.x = this.town.cellX(v.home) + 0.5;
-      v.y = this.town.cellY(v.home) + 0.5;
-      v.timer = 30;
-      return;
-    }
-    v.path = path;
-    v.step = 0;
-    v.goal = goal;
-    v.state = 'walk';
-  }
-
-  private arrive(v: Villager): void {
-    const rng = this.rng;
-    switch (v.goal) {
-      case 'home':
-        v.state = 'home';
-        v.timer = rng.range(40, 160);
-        return;
-      case 'visit':
-        v.state = 'inside';
-        v.timer = rng.range(15, 60);
-        return;
-      case 'stroll':
-        v.state = 'idle';
-        v.timer = v.doing === 'lunch' ? rng.range(15, 35) : rng.range(4, 25);
-        return;
-      case 'work':
-        v.state = v.worksOutside ? 'idle' : 'inside';
-        v.timer = 30;
-        return;
-      case 'shop':
-        v.state = 'idle';
-        v.timer = rng.range(5, 15);
-        return;
       case 'queue':
-        v.state = 'queue';
+        this.waitInLine(v, dt);
+        return;
+      default:
+        this.life.passTime(v, dt, this.minutes, this.open);
     }
   }
 
-  /** Moves up to `distance` cells towards a point; returns what is left when it got there. */
-  private stepTowards(v: Walker, x: number, y: number, distance: number): number {
-    const dx = x - v.x;
-    const dy = y - v.y;
-    const d = Math.hypot(dx, dy);
-    if (d <= distance) {
-      v.x = x;
-      v.y = y;
-      v.stride += d;
-      return distance - d;
-    }
-    v.x += (dx / d) * distance;
-    v.y += (dy / d) * distance;
-    v.stride += distance;
-    return 0;
-  }
-
-  private advance(v: Walker, distance: number): void {
-    const town = this.town;
-    while (distance > 0 && v.step < v.path.length) {
-      const c = v.path[v.step];
-      distance = this.stepTowards(v, town.cellX(c) + 0.5, town.cellY(c) + 0.5, distance);
-      if (distance > 0) v.step++;
-    }
+  /** Shuffles up in the line; whoever waits too long walks off angry. */
+  private waitInLine(v: Villager, dt: number): void {
+    const slot = this.town.home.queue[this.queue.indexOf(v)];
+    stepTowards(v, slot.x + 0.5, slot.y + 0.5, dt * VILLAGER_SPEED);
+    v.waited += dt;
+    if (v.waited <= PATIENCE) return;
+    this.think(v, 'angry');
+    v.liking = Math.max(-1, v.liking - 0.3);
+    this.today.angry++;
+    this.leaveQueue(v);
   }
 
   // --- the stand ---
@@ -1770,14 +1220,14 @@ export class Lemonade {
     v.resumeCell = v.path[v.path.length - 1];
     v.waited = 0;
     this.queue.push(v);
-    this.walkTo(v, this.town.index(this.town.home.queue[this.queue.length - 1]), 'queue');
+    this.life.walkTo(v, this.town.index(this.town.home.queue[this.queue.length - 1]), 'queue');
     if (v.state !== 'walk') this.queue.pop();
   }
 
   private leaveQueue(v: Villager): void {
     const i = this.queue.indexOf(v);
     if (i >= 0) this.queue.splice(i, 1);
-    this.walkTo(v, v.resumeCell, v.resumeGoal);
+    this.life.walkTo(v, v.resumeCell, v.resumeGoal);
   }
 
   /** The stand closes: whoever is still in line goes on their way. */

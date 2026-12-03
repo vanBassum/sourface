@@ -1,4 +1,5 @@
-import { type Lemonade, type Ledger, profit, spent } from '../play/Lemonade';
+import { type Ledger, profit, spent } from '../play/Ledger';
+import type { Lemonade } from '../play/Lemonade';
 import { formatMoney, percent } from './format';
 import { icon } from './icons';
 import { lw } from './panel';

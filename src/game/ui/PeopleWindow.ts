@@ -1,6 +1,8 @@
 import { PREFERENCE, SKILL, TRAITS, type Trait } from '../play/balance';
 import { STATS, type Stat, type Stats, minutesToGrow, skillFactor, wageFor } from '../play/Skills';
-import { type Candidate, ITEMS, type Lemonade, TASKS, type Task, type Worker } from '../play/Lemonade';
+import type { Lemonade } from '../play/Lemonade';
+import { ITEMS } from '../play/Storage';
+import { type Candidate, TASKS, type Task, type Worker, activityOf } from '../play/Worker';
 import { escapeHtml, formatMoney, percent } from './format';
 import { icon } from './icons';
 import { lw, sprite } from './panel';
@@ -295,7 +297,7 @@ export class PeopleWindow {
   }
 
   private job(sim: Lemonade, w: Worker, index: number): string {
-    const doing = sim.activity(w).text || w.note || 'Nothing to do';
+    const doing = activityOf(w, w === sim.kid).text || w.note || 'Nothing to do';
     const carried = ITEMS.filter((i) => w.carry[i] > 0).map((i) => `${w.carry[i]} ${i}`).join(', ');
     const feeling = (t: Task): string => (t === w.likes ? '<span class="lp-like">♥</span>' : t === w.dislikes ? '<span class="lp-dislike">✗</span>' : '');
     const tasks = TASK_ORDER.map(

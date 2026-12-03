@@ -1,5 +1,6 @@
 import { UPGRADE_IDS, type UpgradeId } from './balance';
-import type { Lemonade, Ledger } from './Lemonade';
+import type { Ledger } from './Ledger';
+import type { Lemonade } from './Lemonade';
 import progressionFile from './progression.yaml';
 
 /** How far one objective is: `now` of `goal`. */

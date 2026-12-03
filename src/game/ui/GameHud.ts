@@ -1,5 +1,8 @@
 import type { Occupation, UpgradeId } from '../play/balance';
-import { type Lemonade, type Ledger, type Place, type Task, type Villager, spent } from '../play/Lemonade';
+import { type Ledger, spent } from '../play/Ledger';
+import type { Lemonade } from '../play/Lemonade';
+import type { Villager } from '../play/VillageLife';
+import type { Place, Task } from '../play/Worker';
 import { formatMoney, formatTime, percent } from './format';
 import { DEVELOPMENT_CSS, DevelopmentWindow } from './DevelopmentWindow';
 import { ICON_HTML } from './icons';

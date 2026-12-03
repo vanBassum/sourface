@@ -62,6 +62,15 @@ export class Town {
     return Math.floor(i / SIZE);
   }
 
+  /** The cell the point (in cells) lies in. */
+  cellAt(x: number, y: number): number {
+    return Math.floor(y) * SIZE + Math.floor(x);
+  }
+
+  walkableCell(c: Cell): boolean {
+    return this.walkable(c.x, c.y);
+  }
+
   /** Whether the point (in cells) is on ground that can be walked on. */
   walkable(x: number, y: number): boolean {
     const cx = Math.floor(x);

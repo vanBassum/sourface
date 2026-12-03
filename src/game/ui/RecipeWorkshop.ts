@@ -1,5 +1,6 @@
 import { RECIPE, TASTE } from '../play/balance';
-import { ITEMS, type Item, type Lemonade } from '../play/Lemonade';
+import type { Lemonade } from '../play/Lemonade';
+import { ITEMS, type Item } from '../play/Storage';
 import { FLAVOURS, type Flavour, REMARKS, type Recipe, type Remark, type Taste, cupsOf, match, mostOf, sameRecipe, score, spaceOf, tasteOf, tipShare } from '../play/Recipe';
 import { escapeHtml, formatMoney, percent } from './format';
 import { ICON_HTML, ITEM_ICON, icon } from './icons';
