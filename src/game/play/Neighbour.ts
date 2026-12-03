@@ -213,14 +213,18 @@ export class Neighbour {
 }
 
 /** Houses that have a skylight sprite (see scripts/assets/iso-models.ts): facing south, as their names without a suffix. */
-const SOUTH_FACING_HOUSE = /^(house_d|cottage_d|workshop)$/;
+const SOUTH_FACING_HOUSE = /^(house_\d|cottage_\d|workshop)$/;
 
 /**
- * Her house: the one nearest to the player's whose front faces the viewer (south), so the skylight in its front roof
- * can be seen; the nearest of all (without a skylight) if there is none.
+ * Her house: the one the village built next to the home; otherwise the one nearest to the player's whose front faces the
+ * viewer (south), so the skylight in its front roof can be seen; the nearest of all (without a skylight) if there is none.
  */
 function neighbourHome(town: Town): { door: Cell; house: House | null } {
   const home = town.home.door;
+  // The village builds her a house right next to the home when there is room.
+  const next = town.layout.neighbourDoor;
+  const nextHouse = next && town.walkable(next.x + 0.5, next.y + 0.5) ? houseBehind(town, next) : null;
+  if (next && nextHouse) return { door: next, house: nextHouse };
   const doors = town.layout.doors.filter((d) => town.walkable(d.x + 0.5, d.y + 0.5) && town.path(town.index(d), town.index(home)) !== null);
   const distance = (d: Cell): number => Math.hypot(d.x - home.x, d.y - home.y);
   let best: { door: Cell; house: House | null } = { door: doors[0] ?? home, house: null };

@@ -1,47 +1,47 @@
 4 villages, days 2-10, chapter "Growing Business", best recipe, price 50c. Per day.
 
-Without upgrades or helpers: 26.3 cups, $13.84 profit.
+Without upgrades or helpers: 25.1 cups, $13.10 profit.
 
 EACH UPGRADE ALONE
 upgrade        cups   Δ cups   profit Δ profit    price  pays back
-jug             6.7    -19.6    $3.16  -$10.68   $45.00      never
-shelf          23.1     -3.2   $11.48   -$2.36   $20.00      never
-crate          26.3     +0.0   $13.71   -$0.13   $30.00      never
-tree           26.3     +0.0   $13.84   +$0.00   $12.00      never
-stand          29.8     +3.5   $15.54   +$1.70  $150.00    89 days
-lemons         26.7     +0.3   $12.82   -$1.01   $50.00      never
+jug             6.6    -18.5    $3.09  -$10.01   $45.00      never
+shelf          26.3     +1.1   $13.39   +$0.29   $20.00    70 days
+crate          26.8     +1.7   $13.91   +$0.81   $30.00    37 days
+tree           25.1     +0.0   $13.10   +$0.00   $12.00      never
+stand          30.1     +4.9   $15.62   +$2.51  $150.00    60 days
+lemons         26.3     +1.2   $12.84   -$0.27   $50.00      never
 
 CUPS WITH TWO UPGRADES (diagonal: that one alone)
                 jug    shelf    crate     tree    stand   lemons
-jug             6.7     25.3      6.6      6.7      7.4      6.7
-shelf          25.3     23.1     25.7     23.1     28.7     23.8
-crate           6.6     25.7     26.3     26.5     28.9     26.8
-tree            6.7     23.1     26.5     26.3     29.6     26.7
-stand           7.4     28.7     28.9     29.6     29.8     28.7
-lemons          6.7     23.8     26.8     26.7     28.7     26.7
+jug             6.6     25.3      7.1      6.9      7.5      6.6
+shelf          25.3     26.3     25.2     26.3     30.6     26.2
+crate           7.1     25.2     26.8     26.9     28.9     26.4
+tree            6.9     26.3     26.9     25.1     29.9     26.3
+stand           7.5     30.6     28.9     29.9     30.1     30.1
+lemons          6.6     26.2     26.4     26.3     30.1     26.3
 
 PROFIT WITH TWO UPGRADES
                 jug    shelf    crate     tree    stand   lemons
-jug           $3.16   $12.96    $2.95    $3.16    $3.46    $3.16
-shelf        $12.96   $11.48   $12.69   $11.48   $14.44   $11.28
-crate         $2.95   $12.69   $13.71   $13.80   $15.02   $12.33
-tree          $3.16   $11.48   $13.80   $13.84   $15.46   $12.82
-stand         $3.46   $14.44   $15.02   $15.46   $15.54   $13.10
-lemons        $3.16   $11.28   $12.33   $12.82   $13.10   $12.82
+jug           $3.09   $13.43    $3.24    $3.19    $3.52    $3.09
+shelf        $13.43   $13.39   $12.84   $13.39   $15.97   $12.87
+crate         $3.24   $12.84   $13.91   $13.96   $14.91   $12.41
+tree          $3.19   $13.39   $13.96   $13.10   $15.56   $12.84
+stand         $3.52   $15.97   $14.91   $15.56   $15.62   $14.19
+lemons        $3.09   $12.87   $12.41   $12.84   $14.19   $12.84
 
 TOGETHER VS APART, CUPS (two together minus both effects added up: + they help each other, - they overlap)
                 jug    shelf    crate     tree    stand   lemons
-jug               ·    +21.8     -0.1     +0.0     -2.8     -0.3
-shelf         +21.8        ·     +2.5     +0.0     +2.1     +0.4
-crate          -0.1     +2.5        ·     +0.1     -0.9     +0.1
-tree           +0.0     +0.0     +0.1        ·     -0.2     +0.0
-stand          -2.8     +2.1     -0.9     -0.2        ·     -1.5
-lemons         -0.3     +0.4     +0.1     +0.0     -1.5        ·
+jug               ·    +17.5     -1.2     +0.3     -4.1     -1.2
+shelf         +17.5        ·     -2.8     +0.0     -0.6     -1.2
+crate          -1.2     -2.8        ·     +0.1     -2.8     -1.5
+tree           +0.3     +0.0     +0.1        ·     -0.1     +0.0
+stand          -4.1     -0.6     -2.8     -0.1        ·     -1.1
+lemons         -1.2     -1.2     -1.5     +0.0     -1.1        ·
 
 HELPERS
 helpers                no upgrades            all upgrades
                cups         profit     cups         profit
-0              26.3         $13.84     27.7         $13.18
-1              26.8         -$7.10     31.2         -$5.07
-2              28.8        -$20.62     31.4        -$18.81
-3              29.0        -$31.94     29.3        -$31.03
+0              25.1         $13.10     31.2         $15.89
+1              28.8         -$6.09     31.8         -$4.19
+2              28.9        -$20.39     32.4        -$18.25
+3              29.0        -$32.27     32.9        -$28.83

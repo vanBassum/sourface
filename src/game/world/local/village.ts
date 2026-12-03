@@ -198,6 +198,8 @@ export class VillageLayout {
   readonly doors: Cell[] = [];
   /** The player's home, if the village has room for one. */
   home: HomePlot | null = null;
+  /** In front of the door of the house next to the home, where the girl next door lives; null if none fitted. */
+  neighbourDoor: Cell | null = null;
   /** The well on the square, and the market stall that sells lemons and sugar. */
   well: Cell | null = null;
   market: Cell | null = null;
@@ -488,6 +490,16 @@ export function buildVillage(site: VillageSite, seed: string, isWater: (lx: numb
       shed: { x: standX + 2, y: s.y - 2 },
       queue: Array.from({ length: QUEUE_LENGTH }, (_, k) => ({ x: stand.x + k, y: s.y })),
     };
+    // The girl next door's house: right beside the home, facing the same road, so the skylight in its roof is in view
+    // whenever the stand is. West of the home if it fits, else east; a different house, so the two are not mixed up.
+    const NEIGHBOUR = HOUSES[2];
+    const nTop = bottom - NEIGHBOUR.d + 1;
+    const spots = [0, 1, 2].flatMap((extra) => [L - 1 - NEIGHBOUR.w - extra, R + 2 + extra]);
+    for (const nx of spots) {
+      if (!tryHouse(NEIGHBOUR, Face.South, nx, nTop)) continue;
+      v.neighbourDoor = houses[houses.length - 1].door;
+      break;
+    }
     break;
   }
 

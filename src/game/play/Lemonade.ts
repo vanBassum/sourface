@@ -276,7 +276,7 @@ function newWorker(p: Person, home: number, at: Cell): Worker {
 }
 
 /** Bumped whenever `GameSave` changes shape: older saves are then not loaded. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** Counted since the start of the game, for the objectives. */
 export interface Totals {
@@ -949,8 +949,9 @@ export class Lemonade {
   /** Advances the game. `seconds` is real time, `speed` the time factor (0 = paused). */
   update(seconds: number, speed: number): void {
     if (speed <= 0) return;
-    let dt = seconds * speed * MINUTES_PER_SECOND;
-    // While the girl next door is up, the night goes at day speed: there is something to see.
+    // While the girl next door is up, time goes at normal speed, faster settings and the fast night too: there is
+    // something to see.
+    let dt = seconds * (this.neighbour.up ? Math.min(speed, 1) : speed) * MINUTES_PER_SECOND;
     if (this.night && !this.neighbour.up) dt *= NIGHT_SPEED;
     const before = this.minutes;
     this.minutes += dt;
