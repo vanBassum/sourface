@@ -35,7 +35,7 @@ function yaml(): Plugin {
 
 export default defineConfig({
   plugins: [pageSlash(), yaml()],
-  // Relative asset URLs, so the build works under any subpath (GitHub Pages serves it at /pleps/).
+  // Relative asset URLs, so the build works under any subpath (GitHub Pages serves it at /sourface/).
   base: './',
   resolve: {
     alias: [
